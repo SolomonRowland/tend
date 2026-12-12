@@ -354,8 +354,8 @@ function renderLayer() {
   } else {
     layer.querySelectorAll('.scrim').forEach(function (x) { x.remove(); });
     if (S.sheet) {
-      layer.insertAdjacentHTML('afterbegin', '<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true">' + S.sheet.html() + '<div class="err" hidden></div></div></div>');
-      S.sheet.drawn = true; var dlg = layer.querySelector('.sheet'), f = layer.querySelector('[autofocus]'); dlg.tabIndex = -1; if (f && window.innerWidth > 700) f.focus(); else { try { dlg.focus({ preventScroll: true }); } catch (e) {} }
+      layer.insertAdjacentHTML('afterbegin', '<div class="scrim' + (S.sheet.cls ? ' ' + S.sheet.cls : '') + '" data-a="scrim"><div class="sheet' + (S.sheet.cls ? ' ' + S.sheet.cls : '') + '" role="dialog" aria-modal="true">' + S.sheet.html() + '<div class="err" hidden></div></div></div>');
+      S.sheet.drawn = true; var dlg = layer.querySelector('.sheet'), f = layer.querySelector('[autofocus]'); dlg.tabIndex = -1; if (f && (window.innerWidth > 700 || S.sheet.focus)) f.focus(); else { try { dlg.focus({ preventScroll: true }); } catch (e) {} }
       if (S.sheet.after) S.sheet.after(layer.querySelector('.sheet'));
       refreshSheetErr();
     }
@@ -830,7 +830,7 @@ function viewShell() {
   var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: 'Directory', mine: 'My Stuff' }[S.tab];
   var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : '';
   return head(title, sub, logoMark(),
-      (S.tab === 'events' ? addBtn('New Event', 'new-event') : '') + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
+      (S.tab === 'events' ? '<button class="btn sm newev" data-a="new-event" aria-label="New Event">' + IC.plus + '<span> New Event</span></button>' : '') + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
     '<main>' + body + demoNote() + '</main>' +
     mainNav(S.tab, '');
 }
@@ -1080,6 +1080,9 @@ function viewHome() {
   var mr = myRefs(), my = stuffFor(mr, myNames()), myOpen = my.tasks.filter(function (x) { return !x.t.done; }), myLate = myOpen.filter(function (x) { return x.t.due_on && x.t.due_on < TODAY; }).length, remLeft = reminders().filter(function (r) { return !remSent(r.key); }).length;
   var myBits = [plural(myOpen.length, 'open task'), myLate ? myLate + ' overdue' : '', my.lead.length ? plural(my.lead.length, 'segment') + ' to lead' : '', my.cards.length ? plural(my.cards.length, 'card') + ' to follow up' : '', remLeft ? plural(remLeft, 'reminder') + ' to send' : ''].filter(Boolean);
   h += '<button class="card remcard mycard" data-a="nav" data-v="mine"><span class="docic">' + IC.user + '</span><span class="main"><b>My Stuff</b><span>' + esc(myBits.join(' · ')) + '</span></span><span class="chev">' + IC.chev + '</span></button>';
+  var bkAt = +lget('ed.backup.at') || 0;
+  if (S.acct.role === 'owner' && DB.mode === 'cloud' && T('ed_events').length && Date.now() - bkAt > 30 * 864e5)
+    h += '<button class="card remcard" data-a="open-settings" data-v="backup"><span class="docic">' + IC.box + '</span><span class="main"><b>Time For A Backup</b><span>' + (bkAt ? 'It’s been over a month since this device saved a copy.' : 'Save a copy of your ministry’s contacts, events and sign-ups.') + ' It takes one tap.</span></span><span class="chev">' + IC.chev + '</span></button>';
   h += secHead('Next Up');
   if (next) {
     var days = next.starts_on ? dayDiff(next.starts_on, TODAY) : null, ts = evRows('ed_tasks', next), td = ts.filter(function (t) { return t.done; }).length;
@@ -1278,22 +1281,23 @@ function sw(on, act, id, label) { return '<button class="switch" role="switch" a
 function kv(pairs) {
   return '<div class="kv">' + pairs.map(function (p) { return '<div><span>' + esc(p[0]) + '</span><b>' + (p[1] ? esc(p[1]) : '<em class="muted">Not Set</em>') + '</b></div>'; }).join('') + '</div>';
 }
-function viewSettings() {
+function settingsBody(sec) {
   var a = S.acct, o = a.org, owner = a.role === 'owner', me = myMember(), p = prefs();
-  var h = head('Settings', '', '<button class="iconbtn" data-a="close-settings" aria-label="Back">' + IC.back + '</button>', '', o.name) + '<main class="settings">';
-  h += secHead('Ministry Profile', owner ? '<button class="link" data-a="edit-org">Edit</button>' : '') +
+  var h = '';
+  if (sec === 'ministry') h += secHead('Ministry Profile', owner ? '<button class="link" data-a="edit-org">Edit</button>' : '') +
     '<div class="card profile"><div class="sheethead">' + logoMark('big') + '<div><h3>' + esc(o.name) + '</h3><p class="lead">' + esc(o.about || (owner ? 'Add a short description of your ministry.' : '')) + '</p></div></div>' +
     (owner ? '<div class="logo-row"><label class="btn sm plain filebtn">' + (o.logo ? 'Change Logo' : 'Upload Logo') + '<input type="file" accept="image/*" data-change="logo-file" hidden></label>' + (o.logo ? '<button class="btn sm plain" data-a="logo-remove">Remove</button>' : '') + '<span class="small muted">Shown on your share pages, printed sheets and QR posters.</span></div>' : '') +
     kv([['Phone', o.phone], ['Email', o.email], ['Website', o.website], ['Address', o.address], ['Online Giving', o.giving_link], ['Time Zone', (TIMEZONES.find(function (z) { return z[0] === (o.timezone || 'America/Chicago'); }) || [, o.timezone])[1]]]) +
     actions({ phone: o.phone, email: o.email, website: o.website, address: o.address }) + '</div>' +
     (owner ? '' : '<p class="small muted">Only the account owner can change the ministry profile.</p>');
-  h += secHead('My Profile', '<button class="link" data-a="edit-me">Edit</button>') +
+  if (sec === 'me') h += secHead('My Profile', '<button class="link" data-a="edit-me">Edit</button>') +
     '<div class="card"><div class="sheethead">' + avatar(me.name || S.user.email) + '<div><h3>' + esc(me.name || 'Add Your Name') + '</h3><p class="lead">' + (owner ? 'Account Owner' : 'Member') + '</p></div></div>' +
     kv(S.user.phone && !S.user.email ? [['Phone', me.phone || prettyPhone(S.user.phone)], ['Signs In With', 'A text code to ' + prettyPhone(S.user.phone)]] : [['Phone', me.phone], ['Login Email', S.user.email || me.email]]) +
     (S.user.phone && !S.user.email ? '<p class="small muted">To change your sign-in number, sign out and sign in with the new number, then ask the account owner to invite it.</p>' : '<div class="btnrow"><button class="btn sm ghost" data-a="change-email">Change Login Email</button><button class="btn sm ghost" data-a="change-pw">Change Password</button></div>') + '</div>';
   var live = notifyLive(), chs = notifyChannels(), chLbl = chs.map(function (c) { return c === 'text' ? 'texts' : 'emails'; }).join(' and ');
-  h += accessSection(a, owner) + calSection();
-  h += secHead('Notifications') + '<div class="card">' + (live
+  if (sec === 'team') h += accessSection(a, owner);
+  if (sec === 'calendar') h += calSection();
+  if (sec === 'notify') h += secHead('Notifications') + '<div class="card">' + (live
     ? '<div class="nstat on">' + IC.check + '<span><b>Automatic ' + esc(chLbl || 'notices') + ' are on.</b> They go out as things happen and each morning at 7.</span></div>' + '<div class="btnrow"><button class="btn sm ghost" data-a="notify-test">Send Me A Test</button></div>'
     : '<div class="nstat"><span><b>Automatic texts and emails aren’t on yet.</b> ' + (owner ? 'They need a sending service connected to your account (about 20 minutes, one time). The steps are in the setup guide.' : 'Your account owner can turn them on.') + ' Your choices below are saved for then. Until then, <button class="link inline" data-a="nav" data-v="mine">My Stuff</button> has reminders you can send in a tap.</span></div>') +
     (owner ? '<div class="swlist"><div class="swrow"><div class="main"><b>Automatic Reminders</b><span>For the whole ministry: the day before, text or email everyone serving or bringing food, and anyone with a task due.</span></div>' + sw(o.auto_remind, 'auto-remind', 'auto', 'Automatic Reminders') + '</div></div><h4 class="nsub">Just For You</h4>' : '') +
@@ -1302,14 +1306,51 @@ function viewSettings() {
     ((p.channel !== 'email') && !me.phone ? '<p class="small danger">Add your phone number under My Profile to get texts.</p>' : '') +
     (live && p.channel !== 'email' && chs.indexOf('text') < 0 ? '<p class="small danger">Texting isn’t set up for your ministry yet, so these come by email only.</p>' : '') + '</div>';
   var lastBk = +lget('ed.backup.at') || 0;
-  h += secHead('Back Up Your Data') + '<div class="card"><p class="small muted notenote">Download everything as spreadsheets (contacts, events, tasks, sign-ups, money, connection cards, prayer and more) plus a full copy, in one .zip file. Keep it somewhere safe; it has names, phone numbers and prayer requests.</p>' +
+  if (sec === 'backup') h += secHead('Back Up Your Data') + '<div class="card"><p class="small muted notenote">Download everything as spreadsheets (contacts, events, tasks, sign-ups, money, connection cards, prayer and more) plus a full copy, in one .zip file. Keep it somewhere safe; it has names, phone numbers and prayer requests.</p>' +
     '<div class="btnrow"><button class="btn sm" data-a="backup">Download A Backup</button><span class="small muted">' + (lastBk ? 'Last backup from this device: ' + esc(new Date(lastBk).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'No backup from this device yet.') + '</span></div></div>';
-  h += secHead('Help') + '<div class="list">' + row({ act: 'tour', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.cal + '</span>', title: 'Watch The Quick Tour', sub: 'Two minutes on what Tent & Table does and how to plan your first event' }) + '</div>';
-  h += secHead('Account') + '<div class="list">' +
+  if (sec === 'help') h += helpSection();
+  if (sec === 'version') h += versionSection();
+  return h;
+}
+// Settings is a short menu; each part opens on its own page (side by side with the menu on a computer).
+var SETSECS = [
+  ['You', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'text'], ['calendar', 'Calendar', 'cal']]],
+  ['Ministry', [['ministry', 'Ministry Profile', 'tent'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box']]],
+  ['Help', [['help', 'Help Center', 'book'], ['version', 'App Version', 'check']]]];
+function setSub(k) {
+  var a = S.acct, o = a.org, me = myMember(), p = prefs(), lastBk = +lget('ed.backup.at') || 0;
+  if (k === 'me') return esc([me.name || 'Add your name', a.role === 'owner' ? 'Account Owner' : 'Member'].join(' · '));
+  if (k === 'notify') return notifyLive() ? 'On · by ' + ({ email: 'email', text: 'text', both: 'email and text' }[p.channel] || 'email') : 'Not turned on yet';
+  if (k === 'calendar') return calRow() ? 'Your calendar link is on' : 'Put your events in your phone’s calendar';
+  if (k === 'ministry') return esc(o.name);
+  if (k === 'team') return (a.members.length === 1 ? '1 person' : a.members.length + ' people') + ' · invites and roles';
+  if (k === 'backup') return lastBk ? 'Last backup ' + esc(new Date(lastBk).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'No backup from this device yet';
+  if (k === 'help') return 'How-to guides with pictures, and the quick tour';
+  if (k === 'version') return esc(APP_VER) + ' · Update App';
+  return '';
+}
+function settingsMenu(cur) {
+  var a = S.acct;
+  return SETSECS.map(function (g) {
+    return '<div class="setgrp"><h4 class="setgh">' + esc(g[0]) + '</h4><div class="list">' + g[1].map(function (x) {
+      return row({ act: 'set-sec', id: x[0], cls: cur === x[0] ? 'on' : '', lead: '<span class="avatar ic tone-red">' + IC[x[2]] + '</span>', title: esc(x[1]), sub: setSub(x[0]) });
+    }).join('') + '</div></div>';
+  }).join('') +
+  '<div class="setgrp"><h4 class="setgh">Account</h4><div class="list">' +
     (DB.mode === 'demo' ? row({ act: 'reset-demo', id: 'x', title: 'Reset The Demo', sub: 'Put the sample ministry back the way it started' }) : '') +
     row({ act: 'signout', id: 'x', title: 'Sign Out', sub: esc(S.user.email || '') }) +
-    row({ act: 'leave-org', id: 'x', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and Directory' }) + '</div>';
-  return h + '<p class="small muted center" style="margin-top:22px">Tent &amp; Table</p></main>' + mainNav('settings', 'deskonly');
+    row({ act: 'leave-org', id: 'x', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and Directory' }) + '</div></div>' +
+  '<p class="small muted center setfoot">Tent &amp; Table · ' + esc(APP_VER) + '</p>';
+}
+function viewSettings() {
+  var o = S.acct.org, desk = isDesk(), sec = S.setSec || (desk ? 'me' : '');
+  var label = sec ? (SETSECS.reduce(function (m, g) { return m.concat(g[1]); }, []).find(function (x) { return x[0] === sec; }) || [, 'Settings'])[1] : 'Settings';
+  var back = '<button class="iconbtn" data-a="' + (sec && !desk ? 'set-back' : 'close-settings') + '" aria-label="Back">' + IC.back + '</button>';
+  var h = head('Settings', '', back, srchBtn(), o.name);
+  if (desk) h += '<main class="settings setsplit"><nav class="setnav" aria-label="Settings">' + settingsMenu(sec) + '</nav><div class="setpane">' + settingsBody(sec) + '</div></main>';
+  else if (sec) h += '<main class="settings">' + settingsBody(sec) + '</main>';
+  else h += '<main class="settings">' + settingsMenu('') + '</main>';
+  return h + mainNav('settings', 'deskonly');
 }
 var TIMEZONES = [['America/New_York', 'Eastern'], ['America/Chicago', 'Central'], ['America/Denver', 'Mountain'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific'], ['America/Anchorage', 'Alaska'], ['Pacific/Honolulu', 'Hawaii']];
 var F_ORG = [
@@ -1410,7 +1451,7 @@ function viewWorkspace() {
   var e = S.ev = byId('ed_events', S.ev.id) || S.ev;
   var areas = AREAS.filter(function (x) { return areaOn(x[0]); });
   if (S.evTab !== 'share' && !areas.some(function (x) { return x[0] === S.evTab; })) S.evTab = 'overview';
-  var menu = '<button class="iconbtn' + (S.evTab === 'share' ? ' on' : '') + '" data-a="ev-tab" data-id="sharepage" aria-label="Share And Print">' + IC.share + '</button><button class="iconbtn" data-a="event-menu" aria-label="Event Menu">' + IC.more + '</button>';
+  var menu = srchBtn() + '<button class="iconbtn' + (S.evTab === 'share' ? ' on' : '') + '" data-a="ev-tab" data-id="sharepage" aria-label="Share And Print">' + IC.share + '</button><button class="iconbtn" data-a="event-menu" aria-label="Event Menu">' + IC.more + '</button>';
   var h = head(e.title, [fmtRange(e.starts_on, e.ends_on), e.time_label, e.place].filter(Boolean).join(' · '), '<button class="iconbtn" data-a="close-event" aria-label="Back To Events">' + IC.back + '</button>', menu, org().name);
   h = h.replace(/<\/header>$/, tabs(areas, S.evTab, 'ev-tab', 'areabar') + '</header>');
   var body;
@@ -2239,6 +2280,147 @@ function editAssign(t, a) {
   // the team of a person can change; the required check uses the first field
 }
 
+/* ================================================================ help center, app version, pull down to refresh */
+// The version number matches the cache name in sw.js; raise both together with each release.
+var APP_VER = 'Version 59';
+var CHANGES = [
+  ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
+  ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
+  ['2026-11-25', ['Sign in screen: Create Account and Sign In side by side, Show Password, and your phone can save the login', 'A desktop layout: a sidebar, cards side by side, and forms in a panel on the right', 'Cards and tiles never touch or overlap']]];
+function versionSection() {
+  var v = S.verCheck || {};
+  return secHead('App Version') + '<div class="card"><h3>Tent &amp; Table</h3><p class="small muted">' + esc(APP_VER) + '. ' +
+    (v.busy ? 'Checking for a newer version…' : v.newer ? '<b>A newer version is ready.</b> Tap Update App.' : v.done ? 'You have the newest version.' : '') + '</p>' +
+    '<div class="btnrow"><button class="btn sm" data-a="update-app">Update App</button><button class="btn sm ghost" data-a="check-ver">Check For Updates</button></div>' +
+    '<p class="small muted">In the Home Screen app you can also pull down from the top of any page to refresh.</p></div>' +
+    secHead('Recent Changes') + CHANGES.map(function (c) { return '<div class="card chg"><h3>' + esc(fmtDay(c[0], { month: 'long', day: 'numeric', year: 'numeric' })) + '</h3><ul>' + c[1].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>'; }).join('');
+}
+function checkVer() {
+  S.verCheck = { busy: true }; render();
+  fetch('sw.js?check=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+    var n = +((/tent-table-v(\d+)/.exec(t) || [])[1] || 0), mine = +((/\d+/.exec(APP_VER) || [])[0] || 0);
+    S.verCheck = { done: true, newer: n > mine }; render();
+  }).catch(function () { S.verCheck = null; render(); toast('Couldn’t check right now. Try again when you have a signal.'); });
+}
+function updateApp() {
+  if (navigator.onLine === false) { toast('No connection. Try again when you have a signal.'); return; }
+  toast('Updating…');
+  var reg = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
+  Promise.race([reg.then(function (r) { return r && r.update(); }), new Promise(function (ok) { setTimeout(ok, 3000); })]).catch(function () {}).then(function () { location.reload(); });
+}
+// Pull down from the top of the page to refresh: only in the Home Screen app, since the browser already does this itself.
+(function pullToRefresh() {
+  var standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (!standalone || !('ontouchstart' in window)) return;
+  var y0 = null, pull = 0, ind = null;
+  function show(d) {
+    if (!ind) { ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>'; document.body.appendChild(ind); }
+    ind.style.transform = 'translate(-50%,' + (Math.min(d, 90) - 50) + 'px) rotate(' + d * 3 + 'deg)'; ind.classList.toggle('go', d > 80);
+  }
+  function hide() { if (ind) { ind.parentNode.removeChild(ind); ind = null; } }
+  document.addEventListener('touchstart', function (e) { y0 = window.scrollY <= 0 && !S.sheet && !(e.target.closest && e.target.closest('input,textarea,select,.scrim')) ? e.touches[0].clientY : null; pull = 0; }, { passive: true });
+  document.addEventListener('touchmove', function (e) { if (y0 === null) return; pull = (e.touches[0].clientY - y0) * 0.5; if (pull > 5 && window.scrollY <= 0) show(pull); else hide(); }, { passive: true });
+  document.addEventListener('touchend', function () { if (y0 === null) return; y0 = null; if (pull > 80) { show(90); ind.classList.add('spin'); updateApp(); } else hide(); }, { passive: true });
+})();
+// Help Center: how-to guides with pictures. The words and pictures load the first time it opens, from help/, so the app stays small.
+function helpLoad(then) {
+  if (window.ED_HELP) return then();
+  if (S.helpLoading) return; S.helpLoading = true;
+  var sc = document.createElement('script'); sc.src = 'help/guides.js?v=' + encodeURIComponent(APP_VER);
+  sc.onload = function () { S.helpLoading = false; then(); };
+  sc.onerror = function () { S.helpLoading = false; sc.parentNode.removeChild(sc); toast('Couldn’t load the guides. Check the connection and try again.'); };
+  document.head.appendChild(sc);
+}
+function helpRow(k, g) { return '<button class="row helprow" data-a="help-guide" data-id="' + k + '" data-name="' + esc((g.t + ' ' + g.s + ' ' + (g.keys || '')).toLowerCase()) + '"><span class="avatar ic tone-red">' + (IC[g.ic] || IC.book) + '</span><div class="main"><div class="t">' + esc(g.t) + '</div><div class="s">' + esc(g.s) + '</div></div><span class="chev">' + IC.chev + '</span></button>'; }
+function helpSection() {
+  if (!window.ED_HELP) { setTimeout(function () { helpLoad(function () { if (S.tab === 'settings' && S.setSec === 'help') render(); }); }, 0); return secHead('Help Center') + '<div class="card"><p class="muted">Loading the guides…</p></div>'; }
+  var H = window.ED_HELP;
+  return secHead('Help Center') + '<p class="small muted helpintro">Step-by-step guides with pictures. New here? Start with <button class="link inline" data-a="help-guide" data-id="first">Plan Your First Event</button>.</p>' +
+    '<label class="search block">' + IC.search + '<input type="search" placeholder="Search the guides, like volunteers or RSVP" data-input="help-q" aria-label="Search the guides" autocomplete="off"></label>' +
+    H.groups.map(function (g) { return '<div class="helpgrp"><h4 class="setgh">' + esc(g.t) + '</h4><div class="list">' + g.ids.filter(function (k) { return H.guides[k]; }).map(function (k) { return helpRow(k, H.guides[k]); }).join('') + '</div></div>'; }).join('') +
+    '<p class="small muted hnone" hidden>No guides match that. Try a shorter word.</p>' +
+    '<div class="helpgrp"><h4 class="setgh">Video</h4><div class="list">' + row({ act: 'tour', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.cal + '</span>', title: 'Watch The Quick Tour', sub: 'Two minutes on what Tent & Table does' }) + '</div></div>';
+}
+function helpGuide(k) {
+  var H = window.ED_HELP, g = H && H.guides[k]; if (!g) return;
+  openSheet(function () {
+    return '<h3>' + esc(g.t) + '</h3><p class="lead">' + esc(g.intro || g.s) + '</p>' +
+      '<ol class="hsteps">' + g.steps.map(function (st) {
+        return '<li><b>' + esc(st[0]) + '</b><p>' + st[1] + '</p>' + (st[2] ? '<img class="hshot" src="help/img/' + esc(st[2]) + '.webp" alt="' + esc(st[0]) + '" loading="lazy">' : '') + '</li>';
+      }).join('') + '</ol>' +
+      ((g.tips || []).length ? '<div class="card tip"><b>Tips</b><ul>' + g.tips.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></div>' : '') +
+      ((g.see || []).filter(function (x) { return H.guides[x]; }).length ? '<h4 class="setgh">Related Guides</h4><div class="list">' + g.see.filter(function (x) { return H.guides[x]; }).map(function (x) { return helpRow(x, H.guides[x]); }).join('') + '</div>' : '') +
+      '<div class="acts"><span class="grow"></span><button class="btn" data-a="close">Done</button></div>';
+  }, null, { cls: 'helpsheet' });
+  var sh = $('#layer .sheet'); if (sh) sh.scrollTop = 0;
+}
+
+/* ================================================================ search (the magnifying glass at the top right of every screen)
+   One box finds anything in the ministry: events, contacts, vendors, equipment, and inside events the tasks, agenda,
+   schedule, sign-ups, connection cards, prayer and set lists. Tapping a result opens it right where it lives. */
+var SRCH_GROUPS = [['event', 'Events'], ['person', 'Contacts'], ['vendor', 'Vendors'], ['contact', 'Other Contacts'], ['equip', 'Equipment'], ['task', 'Tasks'], ['agenda', 'Agenda'], ['sched', 'Schedule'], ['signup', 'Sign-Ups And RSVPs'], ['card', 'Connection Cards'], ['prayer', 'Prayer'], ['setlist', 'Set Lists']];
+function srchIndex() {
+  var out = [], evs = {};
+  T('ed_events').forEach(function (e) { evs[e.id] = e; });
+  function add(k, r, title, sub, hay, extra) { out.push(Object.assign({ k: k, id: r.id, title: title || '', sub: sub || '', hay: (title + ' ' + hay.filter(Boolean).join(' ')).toLowerCase(), digits: hay.concat(title).join(' ').replace(/\D/g, '') }, extra || {})); }
+  T('ed_events').forEach(function (e) { add('event', e, e.title, [fmtRange(e.starts_on, e.ends_on), e.place].filter(Boolean).join(' · '), [e.place, e.address, e.theme, e.time_label, e.about]); });
+  T('ed_people').forEach(function (p) { add('person', p, p.name, [ctypeOne(personTypes(p)[0]), p.title, p.status === 'previous' ? 'Previous' : '', prettyPhone(p.phone) || p.email].filter(Boolean).join(' · '), [p.phone, p.email, p.title, (p.groups || []).join(' '), p.address, p.notes]); });
+  T('ed_vendors').forEach(function (v) { add('vendor', v, v.name, [v.category, v.contact_name, prettyPhone(v.phone)].filter(Boolean).join(' · '), [v.category, v.contact_name, v.phone, v.email, v.notes]); });
+  T('ed_contacts').forEach(function (c) { add('contact', c, c.name, [c.role, c.organization, prettyPhone(c.phone)].filter(Boolean).join(' · '), [c.role, c.organization, c.phone, c.email, c.notes]); });
+  T('ed_equipment').forEach(function (g) { add('equip', g, g.name, [g.category, g.location ? 'Stored At ' + g.location : '', 'Own ' + num(g.quantity)].filter(Boolean).join(' · '), [g.category, g.location, g.notes]); });
+  function ev(r) { return evs[r.event_id]; }
+  function inEv(k, t, titleOf, subOf, hayOf) { T(t).forEach(function (r) { var e = ev(r); if (!e) return; add(k, r, titleOf(r), [subOf(r), e.title].filter(Boolean).join(' · '), hayOf(r).concat([e.title]), { ev: e.id }); }); }
+  inEv('task', 'ed_tasks', function (r) { return r.title; }, function (r) { return [r.done ? 'Done' : r.due_on ? 'Due ' + fmtDay(r.due_on) : '', r.owner].filter(Boolean).join(' · '); }, function (r) { return [r.owner, r.task_owner, r.area, r.notes]; });
+  inEv('agenda', 'ed_agenda', function (r) { return r.title; }, function (r) { var who = refContact(r.leader_ref); return [r.on_date ? fmtDay(r.on_date) : '', r.start_time ? fmtTime(r.start_time) : '', who ? who.name : r.leader].filter(Boolean).join(' · '); }, function (r) { var who = refContact(r.leader_ref); return [r.leader, who && who.name, r.notes]; });
+  inEv('sched', 'ed_schedule', function (r) { return r.title; }, function (r) { return [r.on_date ? fmtDay(r.on_date) : '', r.start_time ? fmtTime(r.start_time) : '', r.location].filter(Boolean).join(' · '); }, function (r) { return [r.location, r.owner, r.notes]; });
+  inEv('signup', 'ed_signups', function (r) { return r.name; }, function (r) { var it = byId('ed_items', r.item_id); return [it && it.title, prettyPhone(r.phone) || r.email].filter(Boolean).join(' · '); }, function (r) { var it = byId('ed_items', r.item_id); return [r.phone, r.email, r.note, it && it.title]; });
+  inEv('card', 'ed_cards', function (r) { return r.name; }, function (r) { return [prettyPhone(r.phone) || r.email, r.status === 'new' ? 'New' : ''].filter(Boolean).join(' · '); }, function (r) { return [r.phone, r.email, r.prayer, r.notes, (r.responses || []).join(' ')]; });
+  inEv('prayer', 'ed_prayer', function (r) { return r.title; }, function (r) { return { verse: 'Scripture', declare: 'Declaration', intercede: 'Prayer Need' }[r.kind] || ''; }, function (r) { return [r.body, r.answer]; });
+  inEv('setlist', 'ed_setlists', function (r) { return r.title || 'Set List'; }, function (r) { return r.on_date ? fmtDay(r.on_date) : ''; }, function (r) { return [r.songs, r.rehearsal]; });
+  return out;
+}
+function srchFind(q) {
+  q = String(q || '').trim().toLowerCase(); if (!q) return [];
+  var words = q.split(/\s+/), dq = q.replace(/\D/g, ''), idx = S.srchIdx || (S.srchIdx = srchIndex());
+  return idx.filter(function (x) { return words.every(function (w) { return x.hay.indexOf(w) >= 0; }) || (dq.length >= 3 && dq.length >= q.replace(/[\s()+.-]/g, '').length && x.digits.indexOf(dq) >= 0); })
+    .sort(function (a, b) { var at = a.title.toLowerCase().indexOf(q) === 0 ? 0 : 1, bt = b.title.toLowerCase().indexOf(q) === 0 ? 0 : 1; return at - bt || a.title.localeCompare(b.title); });
+}
+function srchResults(q) {
+  if (!String(q || '').trim()) return '<div class="srchhint"><p><b>Find anything in your ministry.</b></p><p class="small muted">Type a name, phone number, event, task, song or place. Results show as you type.</p></div>';
+  var hits = srchFind(q);
+  if (!hits.length) return '<div class="srchhint"><p><b>Nothing matches “' + esc(String(q).trim()) + '”.</b></p><p class="small muted">Try fewer letters, or just a first name.</p></div>';
+  var more = S.srchMore || {};
+  return SRCH_GROUPS.map(function (g) {
+    var list = hits.filter(function (x) { return x.k === g[0]; }); if (!list.length) return '';
+    var show = more[g[0]] ? list : list.slice(0, 6);
+    return '<section class="srchgrp"><div class="srchgh"><h4>' + esc(g[1]) + '</h4><span>' + list.length + '</span></div><div class="list">' + show.map(function (x) {
+      return '<button class="row" data-a="srch-go" data-k="' + x.k + '" data-id="' + x.id + '"><div class="main"><div class="t">' + esc(x.title) + '</div>' + (x.sub ? '<div class="s">' + esc(x.sub) + '</div>' : '') + '</div><span class="chev">' + IC.chev + '</span></button>';
+    }).join('') + '</div>' + (list.length > show.length ? '<button class="link srchmore" data-a="srch-more" data-k="' + g[0] + '">Show All ' + list.length + '</button>' : '') + '</section>';
+  }).join('');
+}
+function openSearch() {
+  S.srchIdx = null; S.srchMore = {}; var q0 = S.srchQ || '';
+  openSheet(function () {
+    return '<h3 class="sr">Search</h3><div class="srchbar"><label class="search block">' + IC.search + '<input type="search" id="gsq" value="' + esc(q0) + '" placeholder="Search everything" data-input="gsearch" aria-label="Search everything" enterkeyhint="search" autocomplete="off" autofocus></label><button class="btn plain" data-a="close">Done</button></div>' +
+      '<div class="srchres" id="gsres">' + srchResults(S.srchQ || '') + '</div>';
+  }, null, { cls: 'searchsheet', focus: true });
+}
+function srchBtn() { return '<button class="iconbtn" data-a="search" aria-label="Search">' + IC.search + '</button>'; }
+var SRCH_GO = { task: ['tasks', 'edit-task'], agenda: ['agenda', 'edit-agenda'], sched: ['calendar', 'edit-sched'], card: ['followup', 'edit-card'], prayer: ['prayer', 'edit-prayer'], setlist: ['setlists', 'edit-setlist'] };
+function srchGo(k, id) {
+  var dirT = { person: 'ed_people', vendor: 'ed_vendors', contact: 'ed_contacts', equip: 'ed_equipment' }[k];
+  closeSheet();
+  if (k === 'event') { openEvent(id); return; }
+  if (dirT) { openDirRecord(dirT, id); return; }
+  var t = { task: 'ed_tasks', agenda: 'ed_agenda', sched: 'ed_schedule', signup: 'ed_signups', card: 'ed_cards', prayer: 'ed_prayer', setlist: 'ed_setlists' }[k], r = byId(t, id); if (!r) return;
+  if (!S.ev || S.ev.id !== r.event_id) openEvent(r.event_id);
+  var go = SRCH_GO[k];
+  if (k === 'signup') { var it = byId('ed_items', r.item_id) || {}; go = [it.kind === 'attend' ? 'guests' : it.kind === 'meal' ? 'food' : 'volunteers', 'edit-signup']; }
+  if (k === 'agenda' && r.on_date) S.sub.agDay = { ev: r.event_id, d: r.on_date };
+  goArea(go[0]); render(); window.scrollTo(0, 0);
+  if (A[go[1]]) A[go[1]](null, id);
+}
+
 /* ================================================================ public pages */
 function loadPublic() {
   S.pubErr = '';
@@ -2604,6 +2786,10 @@ document.addEventListener('change', function (ev) {
 document.addEventListener('input', function (ev) {
   var k = ev.target.getAttribute('data-input');
   if (k === 'dir-q') { S.dirQ = ev.target.value; var pos = ev.target.selectionStart; render(); var el = $('#dir_q'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }
+  if (k === 'help-q') { var hq = ev.target.value.trim().toLowerCase(), anyH = false, root = ev.target.closest('main, .sheet') || document;
+    $$('.helpgrp', root).forEach(function (g) { var vis = 0; $$('.helprow', g).forEach(function (r) { var hit = !hq || hq.split(/\s+/).every(function (w) { return r.getAttribute('data-name').indexOf(w) >= 0; }); r.hidden = !hit; if (hit) vis++; }); g.hidden = !vis && !!hq && !!g.querySelector('.helprow'); if (vis) anyH = true; });
+    var hn = $('.hnone', root); if (hn) hn.hidden = !hq || anyH; }
+  if (k === 'gsearch') { S.srchQ = ev.target.value; S.srchMore = {}; var gr = $('#gsres'); if (gr) { gr.innerHTML = srchResults(S.srchQ); gr.scrollTop = 0; } }
   if (k === 'pick-q') { var q = ev.target.value.toLowerCase(); $$('#layer .pickrow').forEach(function (r) { r.hidden = q && r.getAttribute('data-name').indexOf(q) < 0; });
     $$('#layer .cpick-g').forEach(function (g) { var n = g.nextElementSibling, any = false; while (n && n.classList.contains('pickrow')) { if (!n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !any; }); }
 });
@@ -2640,6 +2826,12 @@ function toggle(t, id, field, valFn) {
   put(t, v); render(); buzz(); DB.save(t, v).then(function (x) { put(t, x); }, function (e) { put(t, r); render(); toast(errMsg(e)); });
 }
 var A = {
+  'search': function () { openSearch(); },
+  'update-app': function () { updateApp(); },
+  'check-ver': function () { checkVer(); },
+  'help-guide': function (t, id) { helpLoad(function () { helpGuide(id); }); },
+  'srch-go': function (t, id) { srchGo(t.getAttribute('data-k'), id); },
+  'srch-more': function (t) { S.srchMore[t.getAttribute('data-k')] = true; var gr = $('#gsres'); if (gr) { var y = gr.scrollTop; gr.innerHTML = srchResults(S.srchQ); gr.scrollTop = y; } },
   close: closeSheet,
   // One save at a time: a second tap while the first is still going is ignored, so nothing is ever created twice.
   'type-open': function () { if (!S.sheet) return; S.sheet.typeOpen = true; if (S.sheet.reflow) S.sheet.reflow(); },
@@ -2833,8 +3025,10 @@ var A = {
   'cancel-invite': function (t, id) { DB.cancelInvite(id).then(function () { S.acct.invites = S.acct.invites.filter(function (i) { return i.code !== id; }); render(); }); },
   'remove-member': function (t, id) { var m = S.acct.members.find(function (x) { return x.user_id === id; }); ask('Remove ' + (m.name || m.email) + ' from the ministry?', 'Remove', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: id }), 'Removed').then(function () { S.acct.members = S.acct.members.filter(function (x) { return x.user_id !== id; }); render(); }); }); },
   'leave-org': function () { ask('Leave ' + org().name + '?', 'Leave', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: S.user.id })).then(function () { S.acct = null; S.db = {}; render(); }); }, 'You’ll lose access to its events and Directory.'); },
-  'open-settings': function () { S.prevTab = S.tab; S.tab = 'settings'; render(); window.scrollTo(0, 0); },
-  'close-settings': function () { S.tab = S.prevTab || 'home'; render(); window.scrollTo(0, 0); },
+  'open-settings': function (t) { if (S.tab !== 'settings') S.prevTab = S.tab; S.tab = 'settings'; S.setSec = (t && t.getAttribute && t.getAttribute('data-v')) || null; closeSheet(); render(); window.scrollTo(0, 0); },
+  'set-sec': function (t, id) { S.setSec = id; render(); if (!isDesk()) window.scrollTo(0, 0); },
+  'set-back': function () { S.setSec = null; render(); window.scrollTo(0, 0); },
+  'close-settings': function () { S.setSec = null; S.tab = S.prevTab || 'home'; render(); window.scrollTo(0, 0); },
   'open-event-tab': function (t, id) { openEvent(id); goArea(t.getAttribute('data-v') || 'overview'); render(); },
   'logo-remove': function () { var o = org(); ask('Remove the ministry logo?', 'Remove', function () { return busy(DB.updateOrg(o.id, { logo: '' }), 'Logo removed').then(function () { o.logo = ''; closeSheet(); render(); }); }); },
   // Texting someone: as yourself, or on behalf of the ministry (it opens your phone's Messages either way).
@@ -2903,6 +3097,11 @@ document.addEventListener('submit', function (ev) {
   }
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.sheet) closeSheet(); });
+// Ctrl+K (Cmd+K on a Mac), or / when not typing, opens Search
+document.addEventListener('keydown', function (e) {
+  if (!S.acct || S.pubMode || S.sheet) return; var el = document.activeElement, typing = el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+  if (((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); }
+});
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Tab' || !S.sheet) return; var sh = $('#layer .sheet'); if (!sh) return;
   var f = sh.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])'); if (!f.length) return;

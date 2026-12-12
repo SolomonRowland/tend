@@ -37,7 +37,12 @@ On a phone, open the live app and add it to your home screen (iPhone: Safari > S
 - **Event day.** While an event is happening, its Overview opens with today's schedule and one-tap Check-In, Run Of Show and Phone List.
 - **Notes for next year.** After an event ends, write down what worked and what to change. The notes stay with the event when you choose Start Next Year.
 - **Add to calendar.** Public sign-up and RSVP pages have an Add To Calendar button.
-- **Quick tour.** Settings > Help plays a narrated tour under two minutes long. Rebuild it with the scripts in `tour-src/` after the screens change.
+- **Search.** The magnifying glass at the top right of every screen (or Ctrl+K, Cmd+K or / on a computer) searches events, contacts, vendors, other contacts, equipment, and inside events the tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. Results are grouped and show as you type; a phone number matches with or without dashes. Tapping a result opens it where it lives (a task opens in its event, ready to edit).
+- **Settings.** A short menu in three groups (You: My Profile, Notifications, Calendar; Ministry: Ministry Profile, Team And Access, Back Up Your Data; Help: Help Center, App Version) plus Sign Out. Each part opens on its own page; on a computer the menu stays on the left with the open part beside it.
+- **Help Center.** Settings > Help Center has step-by-step guides with pictures for every part of the app, with its own search. The words are in `help/guides.js` and the pictures in `help/img/` (taken from the demo ministry, so only made-up people). Both load the first time someone opens it, so the app itself stays small. Retake the pictures after a screen changes.
+- **App Version and refresh.** Settings > App Version shows the version (`APP_VER` in `app.js`, which matches the cache name in `sw.js`), what changed lately (`CHANGES` in `app.js`; add each release to the top), Check For Updates and Update App. In the Home Screen app, pulling down from the top of a page does the same as Update App.
+- **Backup reminder.** For the account owner, Home shows Time For A Backup when this device hasn't saved a backup in over a month.
+- **Quick tour.** Settings > Help Center plays a narrated tour under two minutes long. Rebuild it with the scripts in `tour-src/` after the screens change.
 - **Share and print.** The share button in an event's header opens one page with every link and QR code (volunteers, guest RSVP, connection card) and printable sheets: event summary, task list, run of show, volunteer roster, meal sign-ups, guest list, contact sheet, equipment checklist and payments owed. Everything you can share, links and QR codes included, can be copied as text, sent with the phone's share menu, or printed or saved as a PDF.
 - **Ministry logo.** The owner uploads it in Settings. It is resized in the browser and shows in the app header, on share pages, on printed sheets and QR posters.
 - **Annual events.** Open last year's event and choose **Start Next Year**: dates move to the new year, tasks and checklists reset, vendor payments reset, and sign-ups, volunteers and money are cleared (each is a checkbox). **Duplicate As A New Event** uses an event as a template for another.
@@ -48,7 +53,8 @@ On a phone, open the live app and add it to your home screen (iPhone: Safari > S
 - `index.html` holds the styles and loads the scripts.
 - `data.js` is the data layer: `CloudDB` (Supabase) and `DemoDB` (browser storage, same API) plus the demo ministry.
 - `app.js` is the screens, and `mail.js` is the email builder.
-- `sw.js` keeps the app working offline; bump its cache name with every release. `events/` only forwards old links.
+- `help/guides.js` and `help/img/` are the Help Center's guides and pictures.
+- `sw.js` keeps the app working offline; bump its cache name with every release, and `APP_VER` in `app.js` with it. `events/` only forwards old links.
 - `supabase/functions/ed-mail/` sends event emails (`supabase/EMAIL.md`) and `supabase/functions/ed-cal/` serves the calendar link (`supabase/CALENDAR.md`).
 - `supabase/functions/ed-notify/` sends the automatic texts and emails; `supabase/notify-schedule.sql` runs it every 15 minutes. See `supabase/NOTIFY.md`.
 - `supabase/schema.sql` sets up the database. Paste it into Supabase's SQL Editor and run it; it is safe to run again. Every table starts with `ed_`. Row-level security keeps each ministry's rows to its own members, and the public pages go through a few `security definer` functions.
