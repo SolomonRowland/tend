@@ -20,7 +20,7 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   const A = await phone('Solomon');
   await A.goto(APP); await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.click('#authForm button[type=submit]');
   await A.waitForSelector('#houseName'); await A.click('[data-act=house-create]'); await A.waitForSelector('.welcome [data-act=example]'); await A.click('.welcome [data-act=example]'); await A.waitForSelector('.stats');
-  await A.evaluate(() => go('settings', {}, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink'); const link = await A.evaluate(() => C.inviteLink);
+  await A.evaluate(() => go('set', { sec: 'house' }, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink'); const link = await A.evaluate(() => C.inviteLink);
   const B = await phone('Kelly');
   await B.goto(link); await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.click('#authForm button[type=submit]');
   await waitFor(B, () => window.db && db.tasks.length > 10);

@@ -81,7 +81,7 @@ function scrHome() {
   var need = c.overdue + c.due, T = today();
   var attn = R.filter(function (r) { return r.i.status === 'overdue' || r.i.status === 'due'; });
   var h = '<header class="head round"><div class="headrow"><span class="eyebrow">' + DAYS[T.getDay()] + ', ' + MON[T.getMonth()] + ' ' + T.getDate() + '</span>' +
-    '<button class="iconbtn" data-act="settings" aria-label="Settings and backup">' + ic('gear') + '</button></div>' +
+    '<span class="hbtns">' + searchBtn() + '<button class="iconbtn" data-act="settings" aria-label="Settings">' + ic('gear') + '</button></span></div>' +
     '<h1>Hi, ' + esc(db.user) + '</h1><span class="sub">' + (need ? need + (need === 1 ? ' thing needs' : ' things need') + ' attention' : 'Everything is on track') + '</span></header>';
   h += '<div class="stats">' + [['overdue', 'Overdue', 'var(--red)'], ['due', 'Due Now', 'var(--orange)'], ['upcoming', 'Upcoming', 'var(--green)']].map(function (s) {
     return '<button class="stat" data-act="list" data-filter="' + s[0] + '"><span class="n" style="color:' + s[2] + '">' + c[s[0]] + '</span><span class="l">' + s[1] + '</span></button>';
@@ -184,7 +184,7 @@ function scrList() {
   if (counts.paused) chips.push(['paused', 'Paused']);
   var f = ui.filter === 'due-all' ? 'all' : ui.filter;
   var need = (counts.overdue || 0) + (counts.due || 0);
-  var h = '<header class="head" style="gap:12px"><span class="eyebrow">' + R.length + ' tasks' + (need ? ' \u00b7 ' + need + ' need attention' : ' \u00b7 all on track') + '</span>' + titleRow(ui.filter === 'due-all' ? 'Needs Attention' : 'Tasks', 'new-task', 'Task') +
+  var h = '<header class="head" style="gap:12px">' + eyeRow(R.length + ' tasks' + (need ? ' \u00b7 ' + need + ' need attention' : ' \u00b7 all on track')) + titleRow(ui.filter === 'due-all' ? 'Needs Attention' : 'Tasks', 'new-task', 'Task') +
     '<div class="toprow">' + searchBox('q', ui.q, 'Search tasks', 'Search tasks') +
     '<label class="selectwrap"><span class="sr">Category</span><select class="headselect" id="catSel"><option value="">All Categories</option>' + CATS.map(function (c) { return '<option' + (ui.cat === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' + ic('down', 16) + '</label></div>' +
     '<div class="chips" role="group" aria-label="Filter by status">' + chips.map(function (c) { var n = c[0] === 'all' ? R.length : (counts[c[0]] || 0); return '<button class="chip" data-act="filter" data-filter="' + c[0] + '" aria-pressed="' + (f === c[0] && ui.filter !== 'due-all') + '">' + c[1] + '<span class="n">' + n + '</span></button>'; }).join('') +
@@ -221,7 +221,7 @@ function scrCal() {
     cells += '<button class="' + cls + '" data-act="day" data-day="' + k + '" aria-label="' + MONTHS[ui.calM] + ' ' + d + (L.length ? ', ' + L.length + (L.length === 1 ? ' deadline' : ' deadlines') : '') + '">' + d + '<i style="background:' + (worst ? worst.i.dot : 'transparent') + '"></i></button>';
   }
   var sel = parse(ui.calDay), items = byDay[ui.calDay] || [];
-  var h = '<div class="calmain"><header class="head" style="gap:14px"><div class="headrow"><button class="iconbtn" data-act="month" data-step="-1" aria-label="Previous month">' + ic('back', 20, 2.2) + '</button>' +
+  var h = '<div class="calmain"><header class="head" style="gap:14px">' + eyeRow('Calendar') + '<div class="headrow"><button class="iconbtn" data-act="month" data-step="-1" aria-label="Previous month">' + ic('back', 20, 2.2) + '</button>' +
     '<div style="display:flex;flex-direction:column;align-items:center;gap:2px"><h1 style="font-size:24px">' + MONTHS[ui.calM] + ' ' + ui.calY + '</h1><span class="sub" style="font-size:12.5px">' + count + (count === 1 ? ' deadline' : ' deadlines') + '</span></div>' +
     '<button class="iconbtn" data-act="month" data-step="1" aria-label="Next month">' + ic('next', 20, 2.2) + '</button></div>' +
     '<div class="dow"><span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span></div></header>';
@@ -243,14 +243,15 @@ function contactResults() {
   var q = ui.cq.trim().toLowerCase();
   var list = db.contacts.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).filter(function (c) { return contactMatches(c, q); });
   if (!list.length) return q ? emptyBox('search', 'No Matches', 'No contacts match that search.') : emptyBox('people', 'No Contacts Yet', 'Tap Add to save the first person you call.');
-  return list.map(function (c, i) {
-    var n = db.tasks.filter(function (t) { return t.contact === c.id; }).length;
-    return '<button class="row' + (i % 2 ? ' alt' : '') + '" data-act="contact" data-id="' + esc(c.id) + '"><span class="avatar">' + esc(initials(c.name)) + '</span><span class="col"><span class="name">' + esc(c.name) + '</span>' + (c.role ? '<span class="meta">' + esc(c.role) + '</span>' : '') + '</span><span style="font-size:12.5px;color:var(--rose);font-weight:600">' + (n ? n + (n === 1 ? ' task' : ' tasks') : '') + '</span></button>';
-  }).join('');
+  return list.map(conListRow).join('');
+}
+function conListRow(c, i) {
+  var n = db.tasks.filter(function (t) { return t.contact === c.id; }).length;
+  return '<button class="row' + (i % 2 ? ' alt' : '') + '" data-act="contact" data-id="' + esc(c.id) + '"><span class="avatar">' + esc(initials(c.name)) + '</span><span class="col"><span class="name">' + esc(c.name) + '</span>' + (c.role ? '<span class="meta">' + esc(c.role) + '</span>' : '') + '</span><span style="font-size:12.5px;color:var(--rose);font-weight:600">' + (n ? n + (n === 1 ? ' task' : ' tasks') : '') + '</span></button>';
 }
 function scrContacts() {
   var n = db.contacts.length;
-  var h = '<header class="head" style="gap:12px"><span class="eyebrow">' + n + (n === 1 ? ' contact' : ' contacts') + '</span>' + titleRow('Contacts', 'new-contact', 'Contact') + dirSwitch('contacts') +
+  var h = '<header class="head" style="gap:12px">' + eyeRow(n + (n === 1 ? ' contact' : ' contacts')) + titleRow('Contacts', 'new-contact', 'Contact') + dirSwitch('contacts') +
     searchBox('cq', ui.cq, 'Search contact', 'Search contacts') + '</header>';
   return h + '<div class="stack" id="results" style="padding-top:12px;padding-bottom:28px">' + contactResults() + '</div>';
 }

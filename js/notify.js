@@ -24,14 +24,14 @@ function notifyCheck() {
   if (!pushSupported()) { N.state = 'unsupported'; return; }
   if (Notification.permission === 'denied') { N.state = 'blocked'; return; }
   swReady().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
-    if (!sub) { N.state = 'off'; if (ui.screen === 'settings') keepRender(); return; }
+    if (!sub) { N.state = 'off'; if ((ui.screen === 'settings' || ui.screen === 'set')) keepRender(); return; }
     return C.sb.from('push_subs').select('hour, household_id').eq('endpoint', sub.endpoint).then(function (r) {
       var row = r.data && r.data[0];
       N.state = row ? 'on' : 'off'; if (row) N.hour = row.hour;
       if (row && row.household_id !== C.hid) saveSub(sub).catch(function () {});
-      if (ui.screen === 'settings') keepRender();
+      if ((ui.screen === 'settings' || ui.screen === 'set')) keepRender();
     });
-  }).catch(function () { N.state = 'off'; if (ui.screen === 'settings') keepRender(); });
+  }).catch(function () { N.state = 'off'; if ((ui.screen === 'settings' || ui.screen === 'set')) keepRender(); });
 }
 function phoneTz() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago'; } catch (e) { return 'America/Chicago'; } }
 /* save (or take over) this phone's subscription for the signed-in person and household */

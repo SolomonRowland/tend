@@ -33,7 +33,7 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   const nA = await A.evaluate(() => db.tasks.length);
   check('owner data pushed', await A.evaluate(() => pendingCount() === 0), await A.evaluate(() => pendingCount()));
   // settings + invite
-  await A.evaluate(() => go('settings', {}, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink');
+  await A.evaluate(() => go('set', { sec: 'house' }, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink');
   const link = await A.evaluate(() => C.inviteLink); check('invite link', /\?join=/.test(link), link);
   await A.screenshot({ path: D + '/4-settings.png' });
   // Kelly
@@ -75,7 +75,7 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   await B.evaluate(() => { const t = db.tasks.find(x => x.name === 'Check foundation crack (north wall)'); t.notes = 'offline note from Kelly'; save(); });
   await sleep(1200);
   check('B shows pending offline', await B.evaluate(() => pendingCount() >= 2 && !C.online), await B.evaluate(() => [pendingCount(), C.online]));
-  await B.evaluate(() => go('settings', {}, true)); await B.screenshot({ path: D + '/8-kelly-offline.png' });
+  await B.evaluate(() => go('set', { sec: 'house' }, true)); await B.screenshot({ path: D + '/8-kelly-offline.png' });
   await A.evaluate(id => { const t = db.tasks.find(x => x.id === id); t.history.unshift({ date: '2026-11-12', by: 'Solomon' }); t.last = '2026-11-12'; save(); }, cid);
   await sleep(1500);
   await B.evaluate(() => { window.__offline = false; window.dispatchEvent(new Event('online')); });
@@ -97,7 +97,7 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   // reload keeps session + data
   await B.reload(); check('B reload signed in with data', await waitFor(B, n => window.db && C.hid && db.tasks.length > 10, 0));
   // remove member and stranger
-  await A.evaluate(() => { C.membersAt = 0; go('settings', {}, true); }); await sleep(800);
+  await A.evaluate(() => { C.membersAt = 0; go('set', { sec: 'house' }, true); }); await sleep(800);
   await A.screenshot({ path: D + '/9-owner-settings.png', fullPage: false });
   const S = await phone('Stranger', 'X'); await S.goto(APP + '?join=' + link.split('join=')[1]);
   await S.fill('#authEmail', 'st@x.com'); await S.fill('#authPass', 'password789'); await S.click('#authForm button[type=submit]');

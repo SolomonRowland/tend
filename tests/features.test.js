@@ -53,7 +53,7 @@ async function swipe(p, sel, dx, dy) {
   // fill in more to work with
   await A.evaluate(() => { loadExample(); }); await waitFor(A, () => pendingCount() === 0);
   // ---- Kelly joins ----
-  await A.evaluate(() => go('settings', {}, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink');
+  await A.evaluate(() => go('set', { sec: 'house' }, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink');
   const link = await A.evaluate(() => C.inviteLink);
   const B = await phone('Kelly');
   await B.goto(link.replace(ROOT, ROOT + 'home/')); // an invite sent before the move still works
@@ -151,21 +151,21 @@ async function swipe(p, sel, dx, dy) {
   check('Solomon\'s delete wins', await waitFor(A, id => !db.tasks.some(t => t.id === id) && pendingCount() === 0, did));
   check('and reaches Kelly', await waitFor(B, id => !db.tasks.some(t => t.id === id), did));
   // ---- polish: one way to confirm, Save within reach, helpful empty states ----
-  await A.evaluate(() => go('settings', {}, true));
+  await A.evaluate(() => go('set', { sec: 'house' }, true));
   check('Settings shows who can see the list', await A.evaluate(() => { const t = view.innerText; return /Who Can See This List/.test(t) && /2 people/.test(t) && /Solomon Lee/.test(t) && /Kelly Lee/.test(t) && /Owner/.test(t) && /Member/.test(t); }));
   await A.click('[data-act=sign-out]');
   check('Sign Out asks in a dialog', await A.evaluate(() => !!document.querySelector('.sheet[role=alertdialog]') && /Sign Out\?/.test(document.querySelector('.sheet').innerText)));
   await A.keyboard.press('Escape');
-  check('Escape cancels and stays signed in', await A.evaluate(() => !document.querySelector('.sheet') && !!C.user && ui.screen === 'settings'));
+  check('Escape cancels and stays signed in', await A.evaluate(() => !document.querySelector('.sheet') && !!C.user && ui.screen === 'set'));
   await A.click('[data-act=member-rm]');
   check('removing a person asks first', await A.evaluate(() => /Remove This Person\?/.test((document.querySelector('.sheet') || {}).innerText || '')));
   await A.click('.sheet [data-act=confirm-cancel]');
   check('cancel keeps the person', await A.evaluate(() => C.members.length === 2));
-  await B.evaluate(() => go('settings', {}, true)); await B.click('[data-act=house-leave]');
+  await B.evaluate(() => go('set', { sec: 'house' }, true)); await B.click('[data-act=house-leave]');
   check('leaving asks first', await B.evaluate(() => /Leave This Household\?/.test((document.querySelector('.sheet') || {}).innerText || '')));
   await B.click('.sheet [data-act=confirm-cancel]');
   check('cancel keeps Kelly in the household', await B.evaluate(() => !!C.hid));
-  await A.click('[data-act=restore]');
+  await A.evaluate(() => go('set', { sec: 'data' }, true)); await A.click('[data-act=restore]');
   check('restore asks before replacing everyone\'s list', await A.evaluate(() => /Restore from a Backup\?/.test((document.querySelector('.sheet') || {}).innerText || '')));
   await A.click('.sheet [data-act=confirm-cancel]');
   await A.evaluate(() => go('task', { taskId: db.tasks[0].id }, true)); await A.click('[data-act=edit-task]');

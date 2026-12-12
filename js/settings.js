@@ -81,7 +81,7 @@ function savePrefs() {
   p.remindDays = +f.days; p.alertHour = +f.hour; p.cal = f.cal; p.prefsSet = true; if (C.user) p.uid = C.user.id;
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch (e) { warn('Couldn’t save on this device.'); return; }
   ui.form = null; profileToAccount();
-  if (setup) { ui.stack = []; go('home'); toast('Welcome, ' + (p.first || '') + '! You’re all set.'); } else { ui.stack = []; go('settings'); toast('Reminder settings saved.'); }
+  if (setup) { ui.stack = []; go('home'); toast('Welcome, ' + (p.first || '') + '! You’re all set.'); } else { back(); showToast('Reminder settings saved.'); }
 }
 function scrProfile(setup) {
   var f = ui.form || getProfile();
@@ -113,48 +113,12 @@ function saveProfile() {
   if (C.user) f.uid = C.user.id;
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(f)); } catch (e) { warn('Couldn’t save on this device.'); return; }
   ui.form = null; syncUser(); ensureBirthday(); save(); profileToAccount();
-  if (C.on && C.hid) loadMembers().then(function () { if (ui.screen === 'settings') keepRender(); }, function () {});
+  if (C.on && C.hid) loadMembers().then(function () { if (ui.screen === 'settings' || ui.screen === 'set') keepRender(); }, function () {});
   if (wasSetup) { ui.stack = []; go('home'); }
-  else { ui.stack = []; go('settings'); toast('Profile saved.'); }
+  else { back(); showToast('Profile saved.'); }
 }
 
 /* ---------- settings ---------- */
-function scrSettings() {
-  var lb = db.lastBackup ? new Date(db.lastBackup) : null;
-  var h = '<header class="head" style="gap:10px">' + '<div class="headrow">' + backBtn() + '</div><h1>Settings</h1></header>';
-    h += cloudSettings();
-  var pf = getProfile();
-  h += '<div class="section"><h2 style="font-size:19px">Your Profile</h2><button class="link" data-act="edit-profile">Edit</button></div><div class="listcard">' +
-    [['Name', [pf.first, pf.last].filter(Boolean).join(' ')], ['Phone', pf.phone], ['Email', pf.email], ['Date of Birth', pf.dob && parse(pf.dob) ? fmt(parse(pf.dob), true) : '']].map(function (x) {
-      return '<div class="lrow"><span class="s">' + x[0] + '</span><span class="t" style="text-align:right;word-break:break-word">' + esc(x[1] || '—') + '</span></div>';
-    }).join('') + '</div><p class="note" style="text-align:left;padding:8px 20px 0">Tasks you finish are marked with your first name.</p>';
-  h += '<div class="section"><h2 style="font-size:19px">Backup</h2></div><div class="stack">' +
-    '<div class="tip" style="margin:0">' + (C.on ? 'Your list is saved online and shared with your household. A backup file is still a good safety net. Save one' : 'Your list is saved on this device only. Save a backup file') + ' to iCloud Drive or Files about once a month, and before you change phones. ' + (lb ? '<br><strong>Last backup:</strong> ' + fmt(lb, true) + '.' : '<br><strong>No backup yet.</strong>') + '</div>' +
-    '<button class="btn primary" data-act="backup">' + ic('save', 20) + 'Save a Backup File</button>' +
-    '<button class="btn secondary" data-act="restore">' + ic('upload', 18) + 'Restore from a Backup File</button></div>';
-  var rp = remindPrefs(), lab = function (list, v) { var m = list.find(function (x) { return String(x[0]) === String(v); }); return m ? m[1] : ''; };
-  h += '<div class="section"><h2 style="font-size:19px">Reminders</h2><button class="link" data-act="edit-prefs">Edit</button></div><div class="listcard">' +
-    [['Ready Early', lab(REMIND_DAYS, rp.days)], ['Calendar App', lab(CAL_APPS, rp.cal)], ['Alert Time', rp.cal === 'google' ? 'Set in Google Calendar' : lab(ALERT_HOURS, rp.hour)]].map(function (x) {
-      return '<div class="lrow"><span class="s">' + x[0] + '</span><span class="t" style="text-align:right">' + esc(x[1]) + '</span></div>';
-    }).join('') + '</div>' + (C.on ? '' : '<p class="note" style="text-align:left;padding:8px 20px 0">Tend can’t send texts or notifications on its own. On any task, tap Add to Calendar and your calendar does the alerting.</p>');
-  h += notifySettings();
-  var ct = curTheme();
-  var cm = curMode();
-  h += '<div class="section"><h2 style="font-size:19px">Appearance</h2></div><div class="seg seg3" role="group" aria-label="Light or dark" style="margin:0 16px 10px">' + MODES.map(function (x) {
-    return '<button data-act="mode" data-v="' + x[0] + '" aria-pressed="' + (cm === x[0]) + '">' + x[1] + '</button>';
-  }).join('') + '</div>';
-  h += '<div class="themes" role="group" aria-label="Color Theme">' + THEMES.map(function (x) {
-    return '<button class="themebtn" data-act="theme" data-t="' + x[0] + '" aria-pressed="' + (ct === x[0]) + '"><span class="sw"><i style="background:' + x[2] + '"></i><i style="background:' + x[3] + '"></i></span>' + x[1] + '</button>';
-  }).join('') + '</div><p class="note" style="text-align:left;padding:8px 20px 0">Automatic follows your device\u2019s light or dark setting. Tend Blue is the standard look. These only change this device.</p>';
-  h += '<div class="section"><h2 style="font-size:19px">Suggested Tasks</h2></div><div class="stack"><button class="btn secondary" data-act="starter">' + ic('plus', 18) + 'What Do You Tend To? Add Suggestions</button><p class="note" style="text-align:left;padding:0 4px">Tasks already on your list are skipped.</p></div>';
-  h += '<div class="section"><h2 style="font-size:19px">Your Data</h2></div><div class="stack">' +
-    '<button class="btn danger' + (ui.armed === 'wipe' ? ' armed' : '') + '" data-act="wipe">' + (ui.armed === 'wipe' ? 'Tap Again to Erase Everything' : 'Erase All Data and Start Over') + '</button></div>';
-  h += '<div class="section"><h2 style="font-size:19px">About</h2></div><div class="listcard"><div class="lrow"><span class="s">Tasks</span><span class="t">' + db.tasks.length + '</span></div><div class="lrow"><span class="s">Contacts</span><span class="t">' + db.contacts.length + '</span></div><div class="lrow"><span class="s">Belongings</span><span class="t">' + db.items.length + '</span></div><div class="lrow"><span class="s">Saved on Phone</span><span class="t" style="color:' + (storageOk ? 'var(--green)' : 'var(--red)') + '">' + (storageOk ? 'Yes' : 'Problem: back up now') + '</span></div></div>';
-  if (!C.on) h += '<div class="section"><h2 style="font-size:19px">Testing</h2></div><p class="note" style="text-align:left;padding:0 20px 8px">For trying Tend out. Each of these replaces your whole list.</p><div class="stack">' +
-    '<button class="btn secondary" data-act="example"' + (ui.armed === 'example' ? ' style="background:var(--fill);color:#fff"' : '') + '>' + (ui.armed === 'example' ? 'Tap Again: Replaces Your Current List' : 'Load Example Data') + '</button>' +
-    '</div>';
-  return h + '<div class="pad-b"></div>';
-}
 /* the original, phone-only Tend kept its list here (same website, so this phone can still read it) */
 var OLD_KEY = 'tend.data.v1';
 function oldTendRaw() { try { var r = localStorage.getItem(OLD_KEY), d = r && JSON.parse(r); return d && Array.isArray(d.tasks) && d.tasks.length ? r : null; } catch (e) { return null; } }

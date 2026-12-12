@@ -17,12 +17,13 @@ function render() {
   var s = ui.screen;
   view.innerHTML = s === 'home' ? scrHome() : s === 'list' ? scrList() : s === 'calendar' ? scrCal() : s === 'contacts' ? scrContacts()
     : s === 'contact' ? scrContact() : s === 'task' ? scrTask() : s === 'settings' ? scrSettings() : s === 'edit-task' ? scrEditTask() : s === 'edit-contact' ? scrEditContact()
-    : s === 'items' ? scrItems() : s === 'item' ? scrItem() : s === 'edit-item' ? scrEditItem() : s === 'starter' ? scrStarter() : s === 'starter-pick' ? scrStarterPick() : s === 'profile' ? scrProfile(false) : s === 'prefs' ? scrReminders(false) : scrHome();
-  var tabOf = { home: 'home', settings: 'home', profile: 'home', prefs: 'home', list: 'tasks', task: 'tasks', 'edit-task': 'tasks', calendar: 'cal', contacts: 'people', contact: 'people', 'edit-contact': 'people', items: 'people', item: 'people', 'edit-item': 'people' };
+    : s === 'items' ? scrItems() : s === 'item' ? scrItem() : s === 'edit-item' ? scrEditItem() : s === 'starter' ? scrStarter() : s === 'starter-pick' ? scrStarterPick() : s === 'profile' ? scrProfile(false) : s === 'prefs' ? scrReminders(false)
+    : s === 'set' ? scrSetSec() : s === 'find' ? scrFind() : s === 'help' ? scrHelp() : s === 'help-guide' ? scrHelpGuide() : scrHome();
+  var tabOf = { home: 'home', settings: 'home', set: 'home', help: 'home', 'help-guide': 'home', profile: 'home', prefs: 'home', list: 'tasks', task: 'tasks', 'edit-task': 'tasks', calendar: 'cal', contacts: 'people', contact: 'people', 'edit-contact': 'people', items: 'people', item: 'people', 'edit-item': 'people' };
   var cur = tabOf[ui.screen];
   var fab = document.getElementById('fab');
   fab.innerHTML = '';
-  var inSettings = ['settings', 'profile', 'prefs'].indexOf(ui.screen) >= 0;
+  var inSettings = inSettingsScreen();
   // the brand and Settings only show in the desktop sidebar; phones reach Settings from Home
   tabs.innerHTML = '<div class="brand" aria-hidden="true"><img src="apple-touch-icon.png" alt="">Tend</div>' +
     [['home', 'Home', 'tab-home'], ['tasks', 'Tasks', 'tab-tasks'], ['cal', 'Calendar', 'tab-cal'], ['people', 'Directory', 'tab-people']].map(function (x) {
@@ -186,7 +187,7 @@ function needsConfirm(a) {
   if (!CONFIRM[a]) return false;
   if (a === 'example') return !!(db && db.tasks.length);
   if (a === 'restore') return !!(C.on && db && db.tasks.length);
-  if (a === 'sign-out') return C.on && ui.screen === 'settings' && !!db;
+  if (a === 'sign-out') return C.on && (ui.screen === 'settings' || ui.screen === 'set') && !!db;
   if (a === 'house-leave' || a === 'member-rm') return C.on;
   return true;
 }
@@ -294,6 +295,15 @@ document.addEventListener('click', function (e) {
     case 'st-del': var dk = el.getAttribute('data-kind'), dl = dk === 'car' ? ui.st.cars : dk === 'pet' ? ui.st.pets : dk === 'bday' ? ui.st.bdays : ui.st.kids; if (dl.length > 1) dl.splice(+el.getAttribute('data-i'), 1); keepRender(); break;
     case 'st-apply': applyStarter(); break;
     case 'settings': go('settings', {}, true); break;
+    case 'set-sec': go('set', { sec: el.getAttribute('data-sec') }, true); break;
+    case 'find': openFind(); break;
+    case 'find-all': ui.fall = ui.fall || {}; ui.fall[el.getAttribute('data-k')] = 1; var fr = document.getElementById('results'); if (fr) fr.innerHTML = findResults(); break;
+    case 'clear-fq': ui.fq = ''; ui.fall = {}; render(); var fqi = document.getElementById('fq'); if (fqi) fqi.focus(); break;
+    case 'help': go('help', { hq: '' }, true); break;
+    case 'help-guide': go('help-guide', { guide: el.getAttribute('data-k') }, true); break;
+    case 'clear-hq': ui.hq = ''; render(); break;
+    case 'help-zoom': helpZoom(el.getAttribute('data-src')); break;
+    case 'update-app': updateApp(); break;
     case 'list': go('list', { filter: el.getAttribute('data-filter') || 'all', cat: el.getAttribute('data-cat') || '', q: '' }); break;
     case 'mine': ui.mine = !ui.mine; try { localStorage.setItem('tend.mine', ui.mine ? '1' : ''); } catch (x) {} keepRender(); break;
     case 'filter': ui.filter = el.getAttribute('data-filter'); render(); break;
@@ -420,6 +430,12 @@ document.addEventListener('input', function (e) {
     else { var sl = sk === 'car' ? ui.st.cars : ui.st.pets; if (si < sl.length) sl[si] = el.value; }
     var sb = document.querySelector('[data-act="st-apply"]'), pl = stPlan().length;
     if (sb) { sb.disabled = !pl; sb.textContent = pl ? 'Add ' + pl + (pl === 1 ? ' Task' : ' Tasks') : 'Nothing New Selected'; }
+    return;
+  }
+  if (el.id === 'fq' || el.id === 'hq') {
+    ui[el.id] = el.value; if (el.id === 'fq') ui.fall = {};
+    var fres = document.getElementById('results'); if (fres) fres.innerHTML = el.id === 'fq' ? findResults() : helpResults();
+    var fclr = el.parentNode.querySelector('.clear'); if (fclr) fclr.hidden = !el.value;
     return;
   }
   if (el.id === 'q' || el.id === 'cq' || el.id === 'bq') {

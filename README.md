@@ -8,7 +8,9 @@ It lives at https://solomonrowland.github.io/tend/ and installs to the iPhone Ho
 - `index.html` is the page. Styles are in `css/app.css`. On screens 1024px and wider the same screens get a desktop layout (sidebar, wider pages, two-column lists), set at the end of that file, so phone and desktop always have the same features.
 - `js/core.js`: lists, dates, storage and the scheduling rules.
 - `js/screens.js`: the home, task, calendar and contact screens and their forms.
-- `js/settings.js`: your profile, reminder choices, the Settings screen and color themes.
+- `js/settings.js`: your profile, reminder choices and color themes.
+- `js/search.js`: Search everything, the Settings menu and its sections, Update App and pull down to refresh.
+- `js/help.js`: the Help Center guides. Their pictures are in `help/img`; `node tests/help-shots.js` (with the test servers running) retakes them all from the example data.
 - `js/belongings.js`: belongings (vehicles, homes, appliances, pets, documents), the dates tasks keep up to date on them, and their history.
 - `js/starter.js`: the "What Do You Tend To?" picker and its task library.
 - `js/photos.js`: photos on tasks and belongings.

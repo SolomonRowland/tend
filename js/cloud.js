@@ -179,7 +179,7 @@ function pendingCount() {
 function setOnline(ok, e) {
   var was = C.online; C.online = ok; C.err = ok ? '' : cloudMsg(e);
   if (ok) { C.lastSync = new Date().toISOString(); saveSync(); }
-  if (was !== ok && ui.screen === 'settings') refreshView();
+  if (was !== ok && (ui.screen === 'settings' || ui.screen === 'set')) refreshView();
 }
 function schedulePush() { if (!C.hid) return; clearTimeout(C.pushT); C.pushT = setTimeout(push, 600); }
 function push() {
@@ -395,7 +395,7 @@ function scrHousehold() {
 }
 function cloudSettings() {
   if (!C.on || !C.hid) return '';
-  if (C.online && Date.now() - (C.membersAt || 0) > 10000) { C.membersAt = Date.now(); setTimeout(function () { loadMembers().then(function () { if (ui.screen === 'settings') keepRender(); }, function () {}); }, 0); }
+  if (C.online && Date.now() - (C.membersAt || 0) > 10000) { C.membersAt = Date.now(); setTimeout(function () { loadMembers().then(function () { if ((ui.screen === 'settings' || ui.screen === 'set')) keepRender(); }, function () {}); }, 0); }
   var me = C.user && C.user.id, owner = C.role === 'owner';
   var n = C.members.length;
   var h = '<div class="section"><h2 style="font-size:19px">Who Can See This List</h2><span style="font-size:13px;color:var(--muted);font-weight:600">' + n + (n === 1 ? ' person' : ' people') + '</span></div>' +

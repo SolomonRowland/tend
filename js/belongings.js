@@ -151,7 +151,7 @@ function itemResults() {
 }
 function scrItems() {
   var n = db.items.length;
-  var h = '<header class="head" style="gap:12px"><span class="eyebrow">' + n + (n === 1 ? ' belonging' : ' belongings') + '</span>' + titleRow('Belongings', 'new-item', 'Belonging') + dirSwitch('items') +
+  var h = '<header class="head" style="gap:12px">' + eyeRow(n + (n === 1 ? ' belonging' : ' belongings')) + titleRow('Belongings', 'new-item', 'Belonging') + dirSwitch('items') +
     searchBox('bq', ui.bq, 'Search belongings', 'Search belongings') + '</header>';
   return h + '<div class="stack" id="results" style="padding-top:12px;padding-bottom:28px">' + itemResults() + '</div>';
 }

@@ -35,7 +35,7 @@ const FAKE_PUSH = () => {
   const A = await phone('Solomon', false);
   await A.goto(APP); await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.click('#authForm button[type=submit]');
   await A.waitForSelector('#houseName'); await A.click('[data-act=house-create]'); await A.waitForSelector('.welcome [data-act=example]'); await A.click('.welcome [data-act=example]'); await A.waitForSelector('.stats');
-  await A.evaluate(() => go('settings', {}, true)); await sleep(500);
+  await A.evaluate(() => go('set', { sec: 'remind' }, true)); await sleep(500);
   check('Safari shows the add-to-home-screen tip', /Add to Home Screen/.test(await A.textContent('#view')));
   await A.evaluate(() => { [...document.querySelectorAll('.section h2')].find(h => h.textContent === 'Notifications').scrollIntoView(); view.scrollTop -= 80; });
   await A.screenshot({ path: D + '/notify-1-safari.png' });
@@ -46,7 +46,7 @@ const FAKE_PUSH = () => {
   if ((await H.textContent('#authForm button[type=submit]')) !== 'Sign In') await H.click('[data-act=auth-mode][data-m=in]');
   await H.fill('#authEmail', 'sol@x.com'); await H.fill('#authPass', 'password123'); await H.click('#authForm button[type=submit]');
   check('home-screen app loads household', await waitFor(H, () => window.db && db.tasks.length > 10));
-  await H.evaluate(() => go('settings', {}, true));
+  await H.evaluate(() => go('set', { sec: 'remind' }, true));
   check('turn-on button shows', await waitFor(H, () => !!document.querySelector('[data-act=notify-on]:not([disabled])')), await H.evaluate(() => N));
   await H.evaluate(() => { document.querySelector('[data-act=notify-on]').scrollIntoView(); view.scrollTop -= 120; });
   await H.screenshot({ path: D + '/notify-2-off.png' });

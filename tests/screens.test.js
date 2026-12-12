@@ -22,7 +22,7 @@ const APP = 'http://localhost:8766/';
       const screens = await p.evaluate(() => {
         const t = db.tasks[0], bt = db.tasks.find(x => x.amount), c = db.contacts[0];
         return [['home', {}], ['list', { filter: 'all', cat: '', q: '' }], ['calendar', { calY: 2026, calM: 10, calDay: '2026-11-17' }], ['contacts', { cq: '' }], ['contact', { conId: c.id }], ['items', { bq: '' }],
-          ['item', { itemId: db.items[0].id }], ['task', { taskId: t.id }], ['task', { taskId: bt.id }], ['prefs', { form: remindPrefs() }], ['settings', {}],
+          ['item', { itemId: db.items[0].id }], ['task', { taskId: t.id }], ['task', { taskId: bt.id }], ['prefs', { form: remindPrefs() }], ['settings', {}], ['set', { sec: 'house' }], ['set', { sec: 'remind' }], ['set', { sec: 'look' }], ['set', { sec: 'data' }], ['set', { sec: 'about' }], ['find', { fq: 'oil', fall: {} }], ['help', { hq: '' }], ['help-guide', { guide: 'tie' }],
           ['edit-task', { form: Object.assign({}, t, { early: String(t.early) }) }], ['edit-contact', { form: Object.assign({ items: [] }, c) }], ['edit-task', { form: Object.assign({}, bt, { early: String(bt.early) }) }], ['profile', { form: Object.assign({}, getProfile()) }]];
       });
       for (const [s, o] of screens) {

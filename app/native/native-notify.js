@@ -59,7 +59,7 @@
     LN.checkPermissions().then(function (r) {
       if (r.display === 'denied') N.state = 'blocked';
       else N.state = P.on ? 'on' : 'off';
-      if (ui.screen === 'settings') keepRender();
+      if (ui.screen === 'settings' || ui.screen === 'set') keepRender();
     }).catch(function () {});
   };
   notifyOn = function () {
