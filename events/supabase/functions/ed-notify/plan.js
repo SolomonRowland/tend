@@ -26,7 +26,7 @@ function secOn(s, sec) { s = s || []; return !s.length || s.indexOf(sec) >= 0 ||
 /*
   d = { org, members, events, tasks, items, signups, cards, eventVendors, eventPeople, expenses, people, vendors, contacts, appUrl }
   sent = Set of keys already in ed_notify_log.
-  Returns [{ key, rows, kind, to: { name, email, phone }, channel: 'email' | 'text', subject, text }]
+  Returns [{ key, rows, kind, to: { name, email, phone } (or { name, user_id, subs } for push), channel: 'email' | 'text' | 'push', subject, text }]
   (rows: extra keys to log with it, so each sign-up or card is announced once even when batched)
 */
 export function plan(d, now, sent) {
@@ -41,10 +41,12 @@ export function plan(d, now, sent) {
   const named = (m, text) => { const n = low(m.name); return n && String(text || '').split(/,\s*|\s+and\s+|\s*&\s*|\s*\/\s*/).some((x) => low(x) === n); };
   // A member's notice goes by their chosen channel(s), as long as they have that address.
   // Chosen channel(s); a login with only a phone (text-code sign-in) gets texts, and only-email gets email.
-  const chOf = (m) => { const want = m.p.channel === 'both' ? ['email', 'text'] : [m.p.channel === 'text' ? 'text' : 'email']; return [...new Set(want.map((c) => (c === 'email' && !m.email && m.phone ? 'text' : c === 'text' && !m.phone && m.email ? 'email' : c)))]; };
+  // A login that turned on phone notifications (m.push, its saved phones) also gets each notice as a pop-up.
+  const chOf = (m) => { const want = m.p.channel === 'both' ? ['email', 'text'] : [m.p.channel === 'text' ? 'text' : 'email']; return [...new Set(want.map((c) => (c === 'email' && !m.email && m.phone ? 'text' : c === 'text' && !m.phone && m.email ? 'email' : c)))].concat((m.push || []).length ? ['push'] : []); };
   const toMember = (m, kind, key, subject, text, rows) => {
     const ch = chOf(m);
-    ch.forEach((c) => { if (c === 'email' ? m.email : m.phone) out.push({ key: key + ':' + c, rows: (rows || []).map((r) => r + ':' + c), kind, to: { name: m.name || m.email, email: m.email, phone: m.phone }, channel: c, subject, text }); });
+    ch.forEach((c) => { if (c === 'push') { out.push({ key: key + ':push', rows: (rows || []).map((r) => r + ':push'), kind, to: { name: m.name || m.email, user_id: m.user_id, subs: m.push }, channel: 'push', subject, text }); return; }
+      if (c === 'email' ? m.email : m.phone) out.push({ key: key + ':' + c, rows: (rows || []).map((r) => r + ':' + c), kind, to: { name: m.name || m.email, email: m.email, phone: m.phone }, channel: c, subject, text }); });
   };
   const fresh = (rows, pre, m) => rows.filter((r) => { const ch = chOf(m); return ch.some((c) => !sent.has(pre + m.user_id + ':' + r.id + ':' + c)); });
   const link = d.appUrl ? '\n\n' + d.appUrl : '';
@@ -134,6 +136,7 @@ export function testMessages(member, org) {
   const out = [];
   if (member.email) out.push({ key: 'test:' + Date.now() + ':email', kind: 'test', to: member, channel: 'email', subject: 'Test from Tent & Table', text });
   if (member.phone) out.push({ key: 'test:' + Date.now() + ':text', kind: 'test', to: member, channel: 'text', subject: '', text });
+  if ((member.push || []).length) out.push({ key: 'test:' + Date.now() + ':push', kind: 'test', to: { name: member.name, user_id: member.user_id, subs: member.push }, channel: 'push', subject: 'Tent & Table', text: 'Phone notifications are working. This is a test.' });
   return out;
 }
 export { fmtTime };

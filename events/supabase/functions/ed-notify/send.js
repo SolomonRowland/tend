@@ -1,4 +1,4 @@
-// Sends planned messages through Resend (email) and Twilio (text), logging each key first so
+// Sends planned messages through Resend (email), Twilio (text) and Web Push (phone notifications, env.__push), logging each key first so
 // two runs at once can never send the same message twice.
 
 export function e164(p) {
@@ -10,7 +10,7 @@ export function e164(p) {
 }
 
 export function channels(env) {
-  return { email: !!(env.RESEND_API_KEY && env.NOTIFY_FROM_EMAIL), text: !!(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM) };
+  return { email: !!(env.RESEND_API_KEY && env.NOTIFY_FROM_EMAIL), text: !!(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_FROM), push: typeof env.__push === 'function' };
 }
 
 async function sendEmail(env, fetchFn, m, org) {
@@ -37,11 +37,11 @@ export async function deliver(msgs, org, env, log, fetchFn, limit = 300) {
   const ok = channels(env), res = { sent: 0, failed: 0, skipped: 0, errors: [] };
   for (const m of msgs.slice(0, limit)) {
     if (!ok[m.channel]) { res.skipped++; continue; } // that channel isn't set up; nothing is logged, so it goes out once it is
-    const to = m.channel === 'email' ? m.to.email : m.to.phone;
+    const to = m.channel === 'email' ? m.to.email : m.channel === 'push' ? 'phone notification' : m.to.phone;
     if (!(await log.claim({ org_id: org.id, key: m.key, kind: m.kind, channel: m.channel, to_name: m.to.name || '', to_addr: to, subject: m.subject || '', status: 'sending' }))) { res.skipped++; continue; }
     for (const k of m.rows || []) await log.claim({ org_id: org.id, key: k, kind: m.kind, channel: m.channel, to_name: m.to.name || '', to_addr: to, subject: '', status: 'batched' });
     try {
-      if (m.channel === 'email') await sendEmail(env, fetchFn, m, org); else await sendText(env, fetchFn, m);
+      if (m.channel === 'email') await sendEmail(env, fetchFn, m, org); else if (m.channel === 'push') await env.__push(m); else await sendText(env, fetchFn, m);
       await log.done(m.key, 'sent', ''); res.sent++;
     } catch (e) {
       await log.done(m.key, 'failed', String(e.message || e).slice(0, 300)); res.failed++; res.errors.push(String(e.message || e));

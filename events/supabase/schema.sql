@@ -1,4 +1,4 @@
--- Tent & Table database (version 21).
+-- Tent & Table database (version 22).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -424,7 +424,8 @@ create table if not exists public.ed_cards (
 );
 create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 
--- Upgrades from versions 12 to 21 (they come after every table above exists).
+-- Upgrades from versions 12 to 22 (they come after every table above exists).
+-- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
 -- version 21: each agenda segment belongs to one day of the event, so a multi-day event has an agenda for each day
 alter table public.ed_agenda add column if not exists on_date date;
 
@@ -1017,6 +1018,45 @@ drop policy if exists ed_cal_own on public.ed_cal;
 create policy ed_cal_own on public.ed_cal for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid() and public.ed_is_member(org_id));
 grant select, insert, update, delete on public.ed_cal to authenticated;
+
+-- Phone notifications (version 22). Each phone that turns them on saves its push address here.
+-- A login sees and changes only its own phones; the ed-notify function sends to them.
+create table if not exists public.ed_push (
+  endpoint text primary key check (length(endpoint) between 10 and 1000),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  sub jsonb not null check (jsonb_typeof(sub) = 'object' and length(sub::text) <= 4000),
+  ua text not null default '' check (length(ua) <= 200),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ed_push_user_idx on public.ed_push (user_id);
+create index if not exists ed_push_org_idx on public.ed_push (org_id);
+alter table public.ed_push enable row level security;
+revoke all on public.ed_push from anon;
+drop policy if exists ed_push_own on public.ed_push;
+create policy ed_push_own on public.ed_push for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid() and public.ed_is_member(org_id));
+grant select, insert, update, delete on public.ed_push to authenticated;
+-- The key pair that signs phone notifications. The ed-notify function makes it the first time it runs.
+-- Only the server can read it: no policies and no access for the app.
+create table if not exists public.ed_push_keys (
+  id int primary key default 1 check (id = 1),
+  public_key text not null,
+  private_key text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.ed_push_keys enable row level security;
+revoke all on public.ed_push_keys from anon, authenticated;
+
+-- The schedule's password. notify-schedule.sql sends it with each 15-minute run, and the ed-notify function
+-- checks it, so nobody has to make one up or copy it anywhere. Only the server can read it.
+create table if not exists public.ed_cron (
+  id int primary key default 1 check (id = 1),
+  secret text not null default (replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
+);
+insert into public.ed_cron (id) values (1) on conflict (id) do nothing;
+alter table public.ed_cron enable row level security;
+revoke all on public.ed_cron from anon, authenticated;
 
 -- Small helpers the functions above use. Nobody needs to call them directly.
 revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_login_phone() from public, anon, authenticated;

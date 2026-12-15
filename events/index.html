@@ -855,6 +855,9 @@ blockquote.heart-v cite{display:block;margin-top:4px;font-family:inherit;font-st
 .nstat{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--fill);font-size:13.5px;line-height:1.5;color:var(--ink);margin-bottom:12px}
 .nstat b{font-weight:700}
 .nstat svg{flex:none;width:18px;height:18px;margin-top:2px}
+.pushcard h3{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.pushcard ol.steps{margin:6px 0 4px;padding-left:22px;line-height:1.6}
+.pushcard .danger{color:var(--red,#B42318)}
 .nstat.on{background:#E9F6EE;color:#14532D}
 .nsub{margin:16px 0 8px;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .bgwarn{display:flex;gap:8px;align-items:flex-start;margin:10px 0 2px;padding:9px 11px;border-radius:10px;background:var(--red-tint);color:#8A1016;font-size:13px;line-height:1.45}
@@ -1094,10 +1097,15 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
 .helpsheet .card.tip li{margin:4px 0;font-size:14px}
 .helpsheet .setgh{margin-top:20px}
 /* Pull down to refresh */
-.ptr{position:fixed;left:50%;top:calc(var(--safe-top) + 6px);z-index:60;width:40px;height:40px;border-radius:50%;background:#fff;color:var(--muted);box-shadow:0 2px 10px rgba(17,20,24,.18);display:flex;align-items:center;justify-content:center;pointer-events:none}
-.ptr.go{color:var(--red)}
-.ptr.spin svg{animation:ptrspin .8s linear infinite}
-@keyframes ptrspin{to{transform:rotate(360deg)}}
+.ptr{position:fixed;left:50%;top:calc(var(--safe-top) + 10px);z-index:200;display:flex;align-items:center;gap:10px;padding:8px 18px 8px 8px;border-radius:999px;background:#fff;color:var(--ink);font-weight:700;font-size:15px;box-shadow:0 4px 18px rgba(17,20,24,.18);pointer-events:none;white-space:nowrap;transition:opacity .15s}
+.ptr img{width:28px;height:28px;border-radius:8px;flex:none}
+.ptr .dots{display:none;gap:4px;margin-left:-5px;align-self:flex-end;padding-bottom:7px}
+.ptr .dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:ptrdot 1.2s infinite ease-in-out}
+.ptr .dots i:nth-child(2){animation-delay:.15s}.ptr .dots i:nth-child(3){animation-delay:.3s}
+.ptr.go .dots{display:flex}
+.ptr.ready,.ptr.go{color:var(--red)}
+@keyframes ptrdot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.ptr .dots i{animation:none;opacity:.8}}
 
 /* Phone header: room for the title next to Search and the other buttons */
 @media (max-width:560px){

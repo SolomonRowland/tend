@@ -79,6 +79,7 @@ var IC = {
   dollar: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>',
   heart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z"/></svg>',
   share: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
+  bell: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>',
   search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>'
 };
 
@@ -346,6 +347,7 @@ function render() {
   document.body.classList.toggle('in-ev', !!(S.user && S.acct && S.ev && !S.pubMode));
   deskLayout();
   renderLayer();
+  clearTimeout(S.badgeT); S.badgeT = setTimeout(setBadge, 800);
 }
 function renderLayer() {
   var layer = $('#layer'), sh = layer.querySelector('.sheet');
@@ -1294,10 +1296,10 @@ function settingsBody(sec) {
     '<div class="card"><div class="sheethead">' + avatar(me.name || S.user.email) + '<div><h3>' + esc(me.name || 'Add Your Name') + '</h3><p class="lead">' + (owner ? 'Account Owner' : 'Member') + '</p></div></div>' +
     kv(S.user.phone && !S.user.email ? [['Phone', me.phone || prettyPhone(S.user.phone)], ['Signs In With', 'A text code to ' + prettyPhone(S.user.phone)]] : [['Phone', me.phone], ['Login Email', S.user.email || me.email]]) +
     (S.user.phone && !S.user.email ? '<p class="small muted">To change your sign-in number, sign out and sign in with the new number, then ask the account owner to invite it.</p>' : '<div class="btnrow"><button class="btn sm ghost" data-a="change-email">Change Login Email</button><button class="btn sm ghost" data-a="change-pw">Change Password</button></div>') + '</div>';
-  var live = notifyLive(), chs = notifyChannels(), chLbl = chs.map(function (c) { return c === 'text' ? 'texts' : 'emails'; }).join(' and ');
+  var live = notifyLive(), chs = notifyChannels(), chLbl = chs.filter(function (c) { return c !== 'push'; }).map(function (c) { return c === 'text' ? 'texts' : 'emails'; }).join(' and ');
   if (sec === 'team') h += accessSection(a, owner);
   if (sec === 'calendar') h += calSection();
-  if (sec === 'notify') h += secHead('Notifications') + '<div class="card">' + (live
+  if (sec === 'notify') h += pushCard() + secHead('Texts And Emails') + '<div class="card">' + (live
     ? '<div class="nstat on">' + IC.check + '<span><b>Automatic ' + esc(chLbl || 'notices') + ' are on.</b> They go out as things happen and each morning at 7.</span></div>' + '<div class="btnrow"><button class="btn sm ghost" data-a="notify-test">Send Me A Test</button></div>'
     : '<div class="nstat"><span><b>Automatic texts and emails aren’t on yet.</b> ' + (owner ? 'They need a sending service connected to your account (about 20 minutes, one time). The steps are in the setup guide.' : 'Your account owner can turn them on.') + ' Your choices below are saved for then. Until then, <button class="link inline" data-a="nav" data-v="mine">My Stuff</button> has reminders you can send in a tap.</span></div>') +
     (owner ? '<div class="swlist"><div class="swrow"><div class="main"><b>Automatic Reminders</b><span>For the whole ministry: the day before, text or email everyone serving or bringing food, and anyone with a task due.</span></div>' + sw(o.auto_remind, 'auto-remind', 'auto', 'Automatic Reminders') + '</div></div><h4 class="nsub">Just For You</h4>' : '') +
@@ -1314,13 +1316,13 @@ function settingsBody(sec) {
 }
 // Settings is a short menu; each part opens on its own page (side by side with the menu on a computer).
 var SETSECS = [
-  ['You', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'text'], ['calendar', 'Calendar', 'cal']]],
+  ['You', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'bell'], ['calendar', 'Calendar', 'cal']]],
   ['Ministry', [['ministry', 'Ministry Profile', 'tent'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box']]],
   ['Help', [['help', 'Help Center', 'book'], ['version', 'App Version', 'check']]]];
 function setSub(k) {
   var a = S.acct, o = a.org, me = myMember(), p = prefs(), lastBk = +lget('ed.backup.at') || 0;
   if (k === 'me') return esc([me.name || 'Add your name', a.role === 'owner' ? 'Account Owner' : 'Member'].join(' · '));
-  if (k === 'notify') return notifyLive() ? 'On · by ' + ({ email: 'email', text: 'text', both: 'email and text' }[p.channel] || 'email') : 'Not turned on yet';
+  if (k === 'notify') return (pushOnHere() ? 'On for this phone · ' : '') + (notifyLive() ? (pushOnHere() ? '' : 'On · ') + 'by ' + ({ email: 'email', text: 'text', both: 'email and text' }[p.channel] || 'email') : (pushOnHere() ? 'emails not set up yet' : 'Not turned on yet'));
   if (k === 'calendar') return calRow() ? 'Your calendar link is on' : 'Put your events in your phone’s calendar';
   if (k === 'ministry') return esc(o.name);
   if (k === 'team') return (a.members.length === 1 ? '1 person' : a.members.length + ' people') + ' · invites and roles';
@@ -2280,10 +2282,66 @@ function editAssign(t, a) {
   // the team of a person can change; the required check uses the first field
 }
 
+/* ================================================================ phone notifications (Web Push)
+   Each phone turns them on for itself in Settings > Notifications. The ed-notify function on Supabase sends
+   the same notices as the emails and texts (new sign-ups and cards, tasks due, events coming up) as pop-ups. */
+var PUSH = { state: '' };
+function pushReady() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)); }
+function isStandalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+function pushOnHere() { return pushReady() && Notification.permission === 'granted' && lget('ed.push.ep') && lget('ed.push.off') !== '1'; }
+function b64uBytes(s) { var p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; }
+function pushCard() {
+  var on = pushOnHere(), denied = pushReady() && Notification.permission === 'denied', iosFirst = isIOS() && !isStandalone();
+  var body;
+  if (DB.mode === 'demo') body = '<p class="small muted">Phone notifications work once you sign in to your own ministry. The demo can’t send them.</p>';
+  else if (iosFirst) body = '<p class="small muted">On iPhone, notifications only work from the Home Screen app.</p><ol class="steps small"><li>In Safari, tap the Share button (the square with the arrow).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open Tent &amp; Table from your Home Screen and come back here.</li></ol>';
+  else if (!pushReady()) body = '<p class="small muted">This browser can’t show notifications. Try Chrome, Edge or Safari, or the Home Screen app.</p>';
+  else if (on) body = '<div class="nstat on">' + IC.check + '<span><b>On for this ' + (isPhoneish() ? 'phone' : 'device') + '.</b> You’ll get a pop-up for the same notices you chose below.</span></div><div class="btnrow"><button class="btn sm ghost" data-a="notify-test">Send Me A Test</button><button class="btn sm plain" data-a="push-off">Turn Off</button></div>';
+  else if (denied) body = '<p class="small muted">Notifications are blocked for Tent &amp; Table. Turn them on in your ' + (isIOS() ? 'iPhone’s Settings, under Notifications' : 'browser’s site settings') + ', then come back and tap Turn On.</p><div class="btnrow"><button class="btn sm" data-a="push-on">Turn On</button></div>';
+  else body = '<p class="small muted">Get a pop-up on this ' + (isPhoneish() ? 'phone' : 'device') + ' for new sign-ups and connection cards, tasks due and events coming up, the same notices you choose below.</p><div class="btnrow"><button class="btn sm" data-a="push-on">Turn On</button></div>';
+  return secHead('Notifications') + '<div class="card pushcard"><h3>' + IC.bell + ' Phone Notifications</h3>' + body + (PUSH.state ? '<p class="small ' + (PUSH.bad ? 'danger' : 'muted') + '">' + esc(PUSH.state) + '</p>' : '') + '</div>';
+}
+function isPhoneish() { return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent); }
+function pushOn() {
+  PUSH.state = ''; PUSH.bad = false;
+  if (!pushReady()) { toast(isIOS() ? 'Add the app to your Home Screen first, then open it from there.' : 'This browser can’t show notifications.'); return; }
+  var done = function (msg, bad) { PUSH.state = msg; PUSH.bad = !!bad; render(); };
+  Notification.requestPermission().then(function (perm) {
+    if (perm !== 'granted') return done('Notifications weren’t allowed. You can allow them in your phone’s Settings, then tap Turn On again.', true);
+    return DB.notify('pushkey').then(function (r) {
+      if (!r || !r.key) throw new Error('Phone notifications aren’t set up on the server yet. The account owner can follow the setup steps in the Help Center (Settings, Team And Backups).');
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          // a key change (new server keys) needs a fresh subscription
+          if (old && old.options && old.options.applicationServerKey) { var a = new Uint8Array(old.options.applicationServerKey), b = b64uBytes(r.key); if (a.length !== b.length || a.some(function (x, i) { return x !== b[i]; })) return old.unsubscribe().then(function () { return null; }); }
+          return old;
+        }).then(function (old) { return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(r.key) }); });
+      });
+    }).then(function (sub) {
+      var prev = lget('ed.push.ep'), j = sub.toJSON();
+      return (prev && prev !== sub.endpoint ? DB.pushDrop(prev).catch(function () {}) : Promise.resolve()).then(function () {
+        return DB.pushSave({ endpoint: sub.endpoint, user_id: S.user.id, org_id: org().id, sub: { endpoint: j.endpoint, keys: j.keys }, ua: navigator.userAgent.slice(0, 200), updated_at: new Date().toISOString() });
+      }).then(function () { lset('ed.push.ep', sub.endpoint); lset('ed.push.off', ''); done('Done. Sending a test now; it should pop up in a few seconds.'); return DB.notify('test').catch(function () {}); });
+    });
+  }).catch(function (e) { done(errMsg(e), true); });
+}
+function pushOff() {
+  var ep = lget('ed.push.ep'); lset('ed.push.off', '1'); lset('ed.push.ep', '');
+  var stop = navigator.serviceWorker ? navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (s) { return s && s.unsubscribe(); }) : Promise.resolve();
+  Promise.all([ep ? DB.pushDrop(ep) : null, stop]).catch(function () {}).then(function () { PUSH.state = 'Notifications are off for this ' + (isPhoneish() ? 'phone' : 'device') + '.'; PUSH.bad = false; render(); });
+}
+// The app icon shows how many of your tasks are open (on phones and computers that support badges).
+function setBadge() {
+  if (!('setAppBadge' in navigator) || !S.acct || S.pubMode) return;
+  try { var n = stuffFor(myRefs(), myNames()).tasks.filter(function (x) { return !x.t.done; }).length; (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) {}
+}
+
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 59';
+var APP_VER = 'Version 60';
 var CHANGES = [
+  ['2026-12-15', ['Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
   ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
   ['2026-11-25', ['Sign in screen: Create Account and Sign In side by side, Show Password, and your phone can save the login', 'A desktop layout: a sidebar, cards side by side, and forms in a panel on the right', 'Cards and tiles never touch or overlap']]];
@@ -2302,25 +2360,30 @@ function checkVer() {
     S.verCheck = { done: true, newer: n > mine }; render();
   }).catch(function () { S.verCheck = null; render(); toast('Couldn’t check right now. Try again when you have a signal.'); });
 }
-function updateApp() {
-  if (navigator.onLine === false) { toast('No connection. Try again when you have a signal.'); return; }
-  toast('Updating…');
-  var reg = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
-  Promise.race([reg.then(function (r) { return r && r.update(); }), new Promise(function (ok) { setTimeout(ok, 3000); })]).catch(function () {}).then(function () { location.reload(); });
+// The updating banner: the app logo with "Updating" and three dots, the same for pull down and the Update App button.
+var PTR = null;
+function ptrShow(d, state) {
+  if (!PTR) { PTR = document.createElement('div'); PTR.className = 'ptr'; PTR.setAttribute('role', 'status'); PTR.innerHTML = '<img src="icon-192.png" alt="" width="28" height="28"><span class="ptrt"></span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>'; document.body.appendChild(PTR); }
+  PTR.querySelector('.ptrt').textContent = state === 'go' ? 'Updating' : state === 'ready' ? 'Let go to update' : 'Pull to update';
+  PTR.classList.toggle('go', state === 'go'); PTR.classList.toggle('ready', state === 'ready');
+  PTR.style.transform = 'translate(-50%,' + (Math.min(d, 70) - 60) + 'px)'; PTR.style.opacity = Math.min(1, d / 50);
 }
-// Pull down from the top of the page to refresh: only in the Home Screen app, since the browser already does this itself.
+function ptrHide() { if (PTR) { PTR.parentNode.removeChild(PTR); PTR = null; } }
+function updateApp() {
+  if (navigator.onLine === false) { ptrHide(); toast('No connection. Try again when you have a signal.'); return; }
+  ptrShow(70, 'go');
+  var reg = navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
+  var min = new Promise(function (ok) { setTimeout(ok, 900); }); // long enough to read
+  Promise.all([min, Promise.race([reg.then(function (r) { return r && r.update(); }), new Promise(function (ok) { setTimeout(ok, 3000); })]).catch(function () {})]).then(function () { location.reload(); });
+}
+// Pull down from the top of the page to update: only in the Home Screen app, since the browser already does this itself.
 (function pullToRefresh() {
   var standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   if (!standalone || !('ontouchstart' in window)) return;
-  var y0 = null, pull = 0, ind = null;
-  function show(d) {
-    if (!ind) { ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>'; document.body.appendChild(ind); }
-    ind.style.transform = 'translate(-50%,' + (Math.min(d, 90) - 50) + 'px) rotate(' + d * 3 + 'deg)'; ind.classList.toggle('go', d > 80);
-  }
-  function hide() { if (ind) { ind.parentNode.removeChild(ind); ind = null; } }
+  var y0 = null, pull = 0;
   document.addEventListener('touchstart', function (e) { y0 = window.scrollY <= 0 && !S.sheet && !(e.target.closest && e.target.closest('input,textarea,select,.scrim')) ? e.touches[0].clientY : null; pull = 0; }, { passive: true });
-  document.addEventListener('touchmove', function (e) { if (y0 === null) return; pull = (e.touches[0].clientY - y0) * 0.5; if (pull > 5 && window.scrollY <= 0) show(pull); else hide(); }, { passive: true });
-  document.addEventListener('touchend', function () { if (y0 === null) return; y0 = null; if (pull > 80) { show(90); ind.classList.add('spin'); updateApp(); } else hide(); }, { passive: true });
+  document.addEventListener('touchmove', function (e) { if (y0 === null) return; pull = (e.touches[0].clientY - y0) * 0.5; if (pull > 5 && window.scrollY <= 0) ptrShow(pull, pull > 80 ? 'ready' : 'pull'); else ptrHide(); }, { passive: true });
+  document.addEventListener('touchend', function () { if (y0 === null) return; y0 = null; if (pull > 80) updateApp(); else ptrHide(); }, { passive: true });
 })();
 // Help Center: how-to guides with pictures. The words and pictures load the first time it opens, from help/, so the app stays small.
 function helpLoad(then) {
@@ -2828,6 +2891,8 @@ function toggle(t, id, field, valFn) {
 var A = {
   'search': function () { openSearch(); },
   'update-app': function () { updateApp(); },
+  'push-on': function () { pushOn(); },
+  'push-off': function () { pushOff(); },
   'check-ver': function () { checkVer(); },
   'help-guide': function (t, id) { helpLoad(function () { helpGuide(id); }); },
   'srch-go': function (t, id) { srchGo(t.getAttribute('data-k'), id); },

@@ -6,7 +6,7 @@ window.ED_HELP = {
   groups: [
     { t: 'Getting Started', ids: ['nav', 'search', 'first'] },
     { t: 'Inside An Event', ids: ['team', 'volunteers', 'guests', 'agenda', 'tasks', 'money', 'prayer', 'share'] },
-    { t: 'Your Ministry', ids: ['mine', 'directory', 'settings', 'install'] }
+    { t: 'Your Ministry', ids: ['mine', 'directory', 'settings', 'install', 'notify'] }
   ],
   guides: {
     nav: {
@@ -168,10 +168,23 @@ window.ED_HELP = {
       steps: [
         ['iPhone', 'Open the app in Safari. Tap the Share button, then <b>Add to Home Screen</b>, then <b>Add</b>.', ''],
         ['Android', 'Open the app in Chrome. Tap the three dots at the top right, then <b>Add to Home screen</b> or <b>Install app</b>.', ''],
-        ['Pull down to refresh', 'In the Home Screen app, pull down from the top of any page to get the newest version and the latest changes from your team.', ''],
+        ['Pull down to update', 'In the Home Screen app, pull down from the top of any page. You will see the Tent &amp; Table logo and <b>Updating…</b>, then the newest version and your team’s latest changes load.', ''],
         ['No signal?', 'The app opens with the last copy it saved, so event-day lists still work. Changes wait until you are back online.', '']
       ],
-      see: ['settings']
+      see: ['settings', 'notify']
+    },
+    notify: {
+      t: 'Get Notifications On Your Phone', s: 'Pop-ups for sign-ups, tasks due and events coming up', ic: 'bell', keys: 'notifications push pop-up alert phone badge reminders',
+      intro: 'Each phone turns notifications on for itself. They are free and do not need texting turned on.',
+      steps: [
+        ['iPhone first', 'On iPhone, notifications only work from the Home Screen app. Add it first (see Put It On Your Home Screen), then open Tent &amp; Table from your Home Screen.', ''],
+        ['Turn them on', 'Go to <b>Settings</b>, then <b>Notifications</b>. Under Phone Notifications, tap <b>Turn On</b>, then <b>Allow</b> when your phone asks.', ''],
+        ['Check it works', 'A test pop-up arrives in a few seconds. You can send another any time with <b>Send Me A Test</b>.', ''],
+        ['Choose what you get', 'The switches under Texts And Emails (Weekly Summary, My Tasks, New Sign-Ups and the rest) decide which notices come to your phone too.', ''],
+        ['The number on the icon', 'The red number on the app icon is how many of your tasks are still open.', ''],
+        ['Turn them off', 'Tap <b>Turn Off</b> in the same place. Other phones on your account are not affected.', '']
+      ],
+      see: ['install', 'settings']
     }
   }
 };
