@@ -144,7 +144,7 @@ function loadMembers() {
 
 /* Where links in emails and invites point. Inside the iPhone app the page's own address
    (capacitor://localhost) means nothing to anyone else, so links go to the website. */
-function appUrl() { return location.protocol === 'capacitor:' ? 'https://solomonrowland.github.io/tend/' : location.origin + location.pathname; }
+function appUrl() { return location.protocol === 'capacitor:' ? 'https://tend.roveloper.com/' : location.origin + location.pathname; }
 
 /* ---------- sync ---------- */
 function recMap(d) {

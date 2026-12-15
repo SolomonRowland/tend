@@ -2,7 +2,7 @@
 
 A household maintenance app for the phone: recurring home, vehicle, health and family tasks, kids' well visits, a calendar, and the contacts you call for them. One shared list for everyone in the household, with live sync between phones, photos, and a daily heads-up notification.
 
-It lives at https://solomonrowland.github.io/tend/ and installs to the iPhone Home Screen (Safari › Share › Add to Home Screen). No personal data lives in this repository.
+It lives at https://tend.roveloper.com (the old address, https://solomonrowland.github.io/tend/, forwards there) and installs to the iPhone Home Screen (Safari › Share › Add to Home Screen). No personal data lives in this repository.
 
 ## Files
 - `index.html` is the page. Styles are in `css/app.css`. On screens 1024px and wider the same screens get a desktop layout (sidebar, wider pages, two-column lists), set at the end of that file, so phone and desktop always have the same features.
