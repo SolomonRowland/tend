@@ -3,7 +3,7 @@
 /* ---------- start ---------- */
 (function start() {
   var T = today(); ui.calY = T.getFullYear(); ui.calM = T.getMonth(); ui.calDay = iso(T);
-  if (C.on) { KEY = 'tend.data.none'; render(); cloudInit(); } else { load(); render(); }
+  if (C.on) { KEY = 'tend.data.none'; render(); cloudInit(); } else { load(); render(); resumeScreen(); }
   if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
   // re-check the date when the app comes back, so statuses roll over at midnight
   var lastDay = iso(T);

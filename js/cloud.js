@@ -112,7 +112,7 @@ function useHousehold(h) {
   KEY = 'tend.data.h.' + h.hid;
   var st = {}; try { st = JSON.parse(cget('sync.' + h.hid) || '{}'); } catch (e) {}
   C.snap = st.snap || {}; C.since = st.since || null; C.lastSync = st.lastSync || null; C.firstPull = !!db || !!C.since;
-  load(); subscribe(); pull();
+  load(); resumeScreen(); subscribe(); pull();
 }
 function dropHousehold() {
   if (C.chan) { try { C.sb.removeChannel(C.chan); } catch (e) {} C.chan = null; }

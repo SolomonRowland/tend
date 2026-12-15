@@ -88,8 +88,9 @@ async function scrollTo(p, sel, pad) { await p.evaluate(([sel, pad]) => { const 
   for (const [sec, name] of [['house', 'house'], ['remind', 'remind'], ['data', 'backup'], ['look', 'look'], ['about', 'about']]) { await to(p, 'set', { sec }); await shot(p, name); }
   await to(p, 'settings'); await p.click('[data-act=starter]'); await p.waitForTimeout(200); await shot(p, 'starter');
   await p.evaluate(() => { ui.st = null; ui.stack = []; go('home'); });
-  // pull to refresh: the arrow over the top of Home
-  await p.evaluate(() => { hideToast(); const d = document.createElement('div'); d.className = 'ptr go'; d.innerHTML = ic('refresh', 22, 2.2); d.style.transform = 'translate(-50%,40px) rotate(200deg)'; document.body.appendChild(d); document.getElementById('view').style.transform = 'translateY(60px)'; });
+  // pull to refresh: the Tend logo and Release to update over the top of Home
+  await p.evaluate(() => { hideToast(); const d = document.createElement('div'); d.id = 'pull'; d.className = 'on'; d.innerHTML = '<img class="pull-mark" src="apple-touch-icon.png" alt=""><span class="pull-text">Release to update</span>'; d.style.setProperty('--d', '80px'); d.style.setProperty('--grow', '1'); document.body.appendChild(d); document.getElementById('view').style.transform = 'translateY(60px)'; });
+  await p.waitForTimeout(300);
   await shot(p, 'ptr', { x: 0, y: 0, width: 390, height: 420 });
   await ctx.close();
   // a computer

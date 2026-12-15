@@ -132,37 +132,63 @@ function scrSetSec() {
 function inSettingsScreen() { return ['settings', 'set', 'profile', 'prefs', 'help', 'help-guide'].indexOf(ui.screen) >= 0; }
 
 /* ---------- getting the newest version: Update App, and pull down to refresh ---------- */
-var updating = false;
-function updateApp() {
-  if (updating) return;
+var updating = false, RESUME = 'tend.resume';
+/* Reload with the newest version, and come back to the same screen. quiet: the pull pill already says Updating… */
+function updateApp(quiet) {
+  if (updating) return true;
   if (!navigator.onLine) { showToast('You’re offline. Tend is showing what’s saved on this device.', null, true); return false; }
-  updating = true; showToast('Updating…');
-  var done = function () { location.reload(); };
-  try {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistration().then(function (r) { return r ? Promise.race([r.update(), new Promise(function (ok) { setTimeout(ok, 4000); })]) : null; }).then(done, done);
-      return true;
-    }
-  } catch (e) {}
-  done(); return true;
+  updating = true; if (!quiet) showToast('Updating…');
+  var done = function () {
+    try { sessionStorage.setItem(RESUME, JSON.stringify({ screen: ui.screen, taskId: ui.taskId, conId: ui.conId, itemId: ui.itemId, sec: ui.sec, guide: ui.guide, dir: ui.dir })); } catch (e) {}
+    location.reload();
+  };
+  var check = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }) : Promise.resolve();
+  var least = new Promise(function (ok) { setTimeout(ok, 700); }), most = new Promise(function (ok) { setTimeout(ok, 4000); }); // long enough to read, never stuck
+  Promise.race([Promise.all([check, least]), most]).catch(function () {}).then(done);
+  return true;
 }
-/* Pull down from the top of a screen to get the newest list and app. Only in the Home Screen app: Safari has its own. */
-var PULL_OK = ['home', 'list', 'calendar', 'contacts', 'items', 'item', 'contact', 'task', 'settings', 'set', 'help', 'help-guide'];
+/* after an update, open the screen they were on (lists and pages only; a half-filled form starts over) */
+function resumeScreen() {
+  var r = null; try { r = JSON.parse(sessionStorage.getItem(RESUME) || 'null'); sessionStorage.removeItem(RESUME); } catch (e) {}
+  if (!r || PULL_OK.indexOf(r.screen) < 0 || !db) return;
+  if (r.screen === 'task' && !db.tasks.some(function (t) { return t.id === r.taskId; })) return;
+  if (r.screen === 'item' && !itemById(r.itemId)) return;
+  if (r.screen === 'contact' && !db.contacts.some(function (c) { return c.id === r.conId; })) return;
+  var deep = ['task', 'item', 'contact', 'set', 'help', 'help-guide'].indexOf(r.screen) >= 0;
+  ui.stack = deep ? [{ screen: r.screen === 'set' || r.screen.indexOf('help') === 0 ? 'settings' : r.screen === 'task' ? 'list' : r.dir === 'items' ? 'items' : 'contacts' }] : [];
+  ['taskId', 'conId', 'itemId', 'sec', 'guide', 'dir'].forEach(function (k) { if (r[k] != null) ui[k] = r[k]; });
+  ui.screen = r.screen; render();
+}
+/* Pull down from the top of a screen to get the newest list and app, like Deadline: the Tend logo, then
+   Pull to update, Release to update, Updating… Only in the Home Screen app: Safari has its own. */
+var PULL_OK = ['home', 'list', 'calendar', 'contacts', 'items', 'item', 'contact', 'task', 'settings', 'set', 'help', 'help-guide'], PULL_AT = 70;
 (function pullToRefresh() {
   if (!isStandalone() || !('ontouchstart' in window)) return;
-  var y0 = null, pull = 0, ind = null;
-  var drop = function () { if (ind) { ind.remove(); ind = null; } };
-  var show = function (d) {
-    if (!ind) { ind = document.createElement('div'); ind.className = 'ptr'; ind.setAttribute('aria-hidden', 'true'); ind.innerHTML = ic('refresh', 22, 2.2); document.body.appendChild(ind); }
-    ind.style.transform = 'translate(-50%,' + (Math.min(d, 90) - 50) + 'px) rotate(' + (d * 3) + 'deg)'; ind.classList.toggle('go', d > 80);
-  };
-  view.addEventListener('touchstart', function (e) {
-    var busy = document.getElementById('modal').innerHTML || document.querySelector('.viewer') || e.target.closest('input,textarea,select,.swipe');
-    y0 = view.scrollTop <= 0 && PULL_OK.indexOf(ui.screen) >= 0 && !busy ? e.touches[0].clientY : null; pull = 0;
+  var pill = document.createElement('div'); pill.id = 'pull'; pill.setAttribute('aria-hidden', 'true');
+  pill.innerHTML = '<img class="pull-mark" src="apple-touch-icon.png" alt=""><span class="pull-text"></span>';
+  document.body.appendChild(pill);
+  var text = pill.querySelector('.pull-text'), y0 = null, dist = 0, armed = false;
+  function show(d, label) {
+    pill.style.setProperty('--d', d + 'px'); pill.style.setProperty('--grow', .6 + .4 * Math.min(1, d / PULL_AT));
+    pill.classList.toggle('on', d > 4); text.textContent = label;
+  }
+  function blocked(e) {
+    return updating || view.scrollTop > 0 || PULL_OK.indexOf(ui.screen) < 0 || document.getElementById('modal').innerHTML || document.querySelector('.viewer, .hzoom') ||
+      (e.target.closest && e.target.closest('input,textarea,select,.swipe'));
+  }
+  view.addEventListener('touchstart', function (e) { y0 = e.touches.length === 1 && !blocked(e) ? e.touches[0].clientY : null; dist = 0; armed = false; }, { passive: true });
+  view.addEventListener('touchmove', function (e) {
+    if (y0 === null) return;
+    if (view.scrollTop > 0) { y0 = null; show(0, ''); return; }
+    dist = Math.max(0, (e.touches[0].clientY - y0) * 0.5);
+    if (dist >= PULL_AT && !armed) { armed = true; haptic(8); } else if (dist < PULL_AT) armed = false;
+    show(Math.min(dist, PULL_AT + 20), dist >= PULL_AT ? 'Release to update' : 'Pull to update');
   }, { passive: true });
-  view.addEventListener('touchmove', function (e) { if (y0 === null) return; pull = (e.touches[0].clientY - y0) * 0.5; if (pull > 5 && view.scrollTop <= 0) show(pull); else drop(); }, { passive: true });
   view.addEventListener('touchend', function () {
     if (y0 === null) return; y0 = null;
-    if (pull > 80) { show(90); ind.classList.add('spin'); haptic(10); if (!updateApp()) drop(); } else drop();
+    if (dist < PULL_AT) { show(0, ''); return; }
+    pill.classList.add('busy'); show(PULL_AT, 'Updating…');
+    if (!updateApp(true)) { pill.classList.remove('busy'); show(0, ''); }
   }, { passive: true });
+  view.addEventListener('touchcancel', function () { y0 = null; show(0, ''); }, { passive: true });
 })();
