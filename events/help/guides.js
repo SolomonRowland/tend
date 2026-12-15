@@ -152,13 +152,15 @@ window.ED_HELP = {
       see: ['team', 'search']
     },
     settings: {
-      t: 'Settings, Team And Backups', s: 'Your profile, who has access and keeping a copy', ic: 'gear', keys: 'settings invite member password email backup notifications calendar version update',
+      t: 'Settings, Team And Backups', s: 'Your profile, who has access and keeping a copy', ic: 'gear', keys: 'settings invite member password email backup notifications calendar version update dark mode theme appearance undo swipe delete',
       intro: 'The gear at the top right opens Settings. It is a short menu; each part opens on its own page.',
       steps: [
         ['The menu', 'Settings is grouped into You, Ministry and Help. Tap a row to open it.', 'settings-menu'],
         ['Invite your team', 'Open <b>Team And Access</b> and tap <b>Invite</b>. Send the link; they create a login and join your ministry.', 'settings-team'],
         ['Back up your data', 'Open <b>Back Up Your Data</b> and tap <b>Download A Backup</b>. Do it once a month; Home reminds you when it has been a while.', 'settings-backup'],
-        ['App Version', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version']
+        ['App Version', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version'],
+        ['Dark mode', 'Open <b>Appearance</b> and pick Light, Dark or Automatic (follows your phone). It is saved on each phone separately.', ''],
+        ['Delete and Undo', 'When you delete a task, sign-up or other row, a message with <b>Undo</b> shows for a few seconds. On a phone you can also slide a row to the left to delete it.', '']
       ],
       see: ['install']
     },

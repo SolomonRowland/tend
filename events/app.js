@@ -80,6 +80,7 @@ var IC = {
   heart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 00-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 000-7.8z"/></svg>',
   share: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
   bell: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>',
+  moon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>',
   search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>'
 };
 
@@ -190,6 +191,71 @@ function put(t, row) { var a = T(t), i = a.findIndex(function (r) { return r.id 
 function drop(t, id) { if (t === 'ed_people') T('ed_prayer').forEach(function (p) { if (p.person_id === id) p.person_id = null; }); drop0(t, id); }
 function drop0(t, id) { (CASCADE[t] || []).forEach(function (c) { T(c[0]).filter(function (r) { return r[c[1]] === id; }).forEach(function (r) { drop(c[0], r.id); }); }); S.db[t] = T(t).filter(function (r) { return r.id !== id; }); }
 function save(t, row, msg) { return busy(DB.save(t, row), msg === undefined ? 'Saved' : msg).then(function (r) { put(t, r); return r; }); }
+/* Delete with Undo: the row leaves the screen right away and a message with an Undo button shows for 5 seconds.
+   The delete is sent when the time is up (or sooner, if something else is deleted or the app is closed), so Undo
+   needs nothing from the server. Used for everyday rows; whole events and account changes still ask first. */
+var UNDO = null;
+function removeUndo(t, id, msg) {
+  undoFlush();
+  var snap = {}; Object.keys(S.db).forEach(function (k) { snap[k] = (S.db[k] || []).slice(); });
+  var pr = T('ed_prayer').map(function (p) { return [p, p.person_id]; });
+  drop(t, id); snapSoon();
+  clearTimeout(toastT); S.toast = '';
+  UNDO = { t: t, id: id, snap: snap, pr: pr, msg: msg || 'Deleted', timer: setTimeout(undoFlush, 5000) };
+  buzz(); render();
+  return Promise.resolve();
+}
+function undoBack(u) {
+  Object.keys(u.snap).forEach(function (k) { var cur = T(k), ids = {}; cur.forEach(function (r) { ids[r.id] = 1; }); var back = u.snap[k].filter(function (r) { return !ids[r.id]; }); if (back.length) S.db[k] = cur.concat(back); });
+  u.pr.forEach(function (x) { x[0].person_id = x[1]; }); snapSoon();
+}
+function undoFlush() {
+  var u = UNDO; if (!u) return; UNDO = null; clearTimeout(u.timer); renderLayer();
+  DB.remove(u.t, u.id).catch(function (e) { undoBack(u); render(); toast(errMsg(e)); });
+}
+function undoNow() { var u = UNDO; if (!u) return; UNDO = null; clearTimeout(u.timer); undoBack(u); render(); toast('Undone'); }
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') undoFlush(); });
+window.addEventListener('pagehide', undoFlush);
+/* Swipe left to delete, on phones. Start on the right part of a row and slide it left past the halfway point:
+   a red Delete fills in behind it and, on letting go, the row is deleted with Undo in the message. A short slide,
+   an up-and-down move or a slide that starts on the left puts the row back, so scrolling can't delete anything. */
+var SWIPE_T = { 'edit-task': 'ed_tasks', 'edit-sched': 'ed_schedule', 'edit-agenda': 'ed_agenda', 'edit-setlist': 'ed_setlists', 'edit-signup': 'ed_signups', 'edit-offering': 'ed_offerings', 'edit-expense': 'ed_expenses', 'edit-card': 'ed_cards', 'edit-prayer': 'ed_prayer', 'edit-assign': 'ed_event_people', 'edit-assign-v': 'ed_event_vendors', 'edit-assign-c': 'ed_event_contacts', 'edit-assign-e': 'ed_event_equipment' };
+(function swipeDelete() {
+  if (!('ontouchstart' in window)) return;
+  var W = null;
+  function target(el) {
+    var b = el.closest && el.closest('[data-a][data-id]'); if (!b || !SWIPE_T[b.getAttribute('data-a')]) return null;
+    var r = b.closest('.row') || b; return r.closest('#app') ? { row: r, t: SWIPE_T[b.getAttribute('data-a')], id: b.getAttribute('data-id') } : null;
+  }
+  function paint(dx, anim) {
+    var r = W.row, d = r.querySelector(':scope > .swdel');
+    if (!d) { d = document.createElement('span'); d.className = 'swdel'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = '<span>Delete</span>'; r.appendChild(d); r.classList.add('swing'); }
+    r.classList.toggle('swanim', !!anim); d.classList.toggle('arm', -dx >= W.far);
+    r.style.transform = dx ? 'translateX(' + dx + 'px)' : ''; d.style.width = -dx + 'px';
+  }
+  function reset(anim) { if (!W) return; var r = W.row; paint(0, anim); setTimeout(function () { var d = r.querySelector(':scope > .swdel'); if (d) d.parentNode.removeChild(d); r.classList.remove('swing', 'swanim'); }, anim ? 220 : 0); }
+  document.addEventListener('touchstart', function (e) {
+    W = null; if (S.pubMode || !S.acct || S.sheet || e.touches.length > 1) return;
+    var g = target(e.target); if (!g) return;
+    var box = g.row.getBoundingClientRect(), x = e.touches[0].clientX;
+    if (x < box.left + box.width * 0.4) return; // must start on the right side
+    W = Object.assign(g, { x0: x, y0: e.touches[0].clientY, dx: 0, on: false, far: Math.max(120, box.width * 0.45) });
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!W) return; var dx = e.touches[0].clientX - W.x0, dy = e.touches[0].clientY - W.y0;
+    if (!W.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { W = null; return; } if (dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.5) W.on = true; else return; }
+    W.dx = Math.min(0, dx); var armed = -W.dx >= W.far; if (armed !== W.armed) { W.armed = armed; if (armed) buzz(10); } paint(W.dx);
+  }, { passive: true });
+  function end() {
+    if (!W) return; var w = W;
+    if (!w.on) { W = null; return; }
+    S.swiped = Date.now(); // the click that follows the touch must not open the row
+    if (-w.dx >= w.far) { paint(-w.row.getBoundingClientRect().width, true); setTimeout(function () { W = null; removeUndo(w.t, w.id, 'Deleted'); }, 180); }
+    else { reset(true); W = null; }
+  }
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', function () { if (W) { reset(true); W = null; } }, { passive: true });
+})();
 function remove(t, id, msg) { return busy(DB.remove(t, id), msg || 'Deleted').then(function () { drop(t, id); }); }
 function on(sec, ev) { ev = ev || S.ev; return secOn(ev && ev.sections, sec); }
 function memberNames() { return ((S.acct && S.acct.members) || []).map(function (m) { return m.name || m.email; }).filter(Boolean); }
@@ -365,9 +431,10 @@ function renderLayer() {
   var dl = layer.querySelector('.sheet'), dh = dl && dl.querySelector('h3'); if (dh) dl.setAttribute('aria-label', dh.textContent);
   document.documentElement.classList.toggle('has-sheet', !!S.sheet);
   var appEl = $('#app'); if (appEl && 'inert' in appEl) appEl.inert = !!S.sheet; // screen readers and the Tab key stay inside the open form
-  var t = layer.querySelector('.toast');
-  if (t && t.textContent !== S.toast) { t.remove(); t = null; }
-  if (S.toast && !t) layer.insertAdjacentHTML('beforeend', '<div class="toast" role="status">' + esc(S.toast) + '</div>');
+  var t = layer.querySelector('.toast'), tmsg = UNDO ? UNDO.msg + 'Undo' : S.toast;
+  if (t && t.textContent !== tmsg) { t.remove(); t = null; }
+  if (UNDO && !t) layer.insertAdjacentHTML('beforeend', '<div class="toast" role="status"><span>' + esc(UNDO.msg) + '</span><button type="button" class="tundo" data-a="undo">Undo</button></div>');
+  else if (S.toast && !t) layer.insertAdjacentHTML('beforeend', '<div class="toast" role="status">' + esc(S.toast) + '</div>');
 }
 function refreshSheetErr() { var e = $('#layer .sheet .err'); if (!e || !S.sheet) return; var was = e.hidden; e.hidden = !S.sheet.err; e.textContent = S.sheet.err || ''; if (S.sheet.err) { e.setAttribute('role', 'alert'); if (was && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); } }
 function openSheet(html, onSave, extra) { S.sheet = Object.assign({ html: typeof html === 'function' ? html : function () { return html; }, save: onSave, err: '' }, extra || {}); renderLayer(); }
@@ -560,7 +627,7 @@ function editRow(t, rec, fields, opts) {
       if (canView && !opts.after && S.sheet === sh) { rec = base = r; sh.viewMode = true; redrawSheet(); render(); var el = $('#layer .sheet'); if (el) el.scrollTop = 0; return; }
       closeSheet(); if (opts.after) opts.after(r); render();
     }).catch(function () {});
-  }, { viewMode: canView, reflow: fieldFn ? function () { base = readForm(fields, base); fields = fieldFn(base); redrawSheet(); } : null, del: rec ? function () { ask(opts.delMsg || 'Delete this?', 'Delete', function () { return remove(t, rec.id).then(function () { render(); }); }, opts.delSub); } : null, after: opts.afterDraw });
+  }, { viewMode: canView, reflow: fieldFn ? function () { base = readForm(fields, base); fields = fieldFn(base); redrawSheet(); } : null, del: rec ? function () { if (opts.delSub) ask(opts.delMsg || 'Delete this?', 'Delete', function () { return remove(t, rec.id).then(function () { render(); }); }, opts.delSub); else { closeSheet(); removeUndo(t, rec.id, 'Deleted'); } } : null, after: opts.afterDraw });
 }
 
 /* ================================================================ sessions (an event can have several gatherings, each with its own times) */
@@ -1085,6 +1152,7 @@ function viewHome() {
   var bkAt = +lget('ed.backup.at') || 0;
   if (S.acct.role === 'owner' && DB.mode === 'cloud' && T('ed_events').length && Date.now() - bkAt > 30 * 864e5)
     h += '<button class="card remcard" data-a="open-settings" data-v="backup"><span class="docic">' + IC.box + '</span><span class="main"><b>Time For A Backup</b><span>' + (bkAt ? 'It’s been over a month since this device saved a copy.' : 'Save a copy of your ministry’s contacts, events and sign-ups.') + ' It takes one tap.</span></span><span class="chev">' + IC.chev + '</span></button>';
+  if (installCardOn()) h += '<div class="card remcard instcard"><button class="instmain" data-a="install-how"><span class="docic">' + IC.home + '</span><span class="main"><b>Add It To Your Home Screen</b><span>Opens like an app, works with no signal, and ' + (isIOS() ? 'is needed for phone notifications on iPhone.' : 'can show phone notifications.') + '</span></span><span class="chev">' + IC.chev + '</span></button><button class="instx" data-a="install-hide" aria-label="Hide this">' + IC.close + '</button></div>';
   h += secHead('Next Up');
   if (next) {
     var days = next.starts_on ? dayDiff(next.starts_on, TODAY) : null, ts = evRows('ed_tasks', next), td = ts.filter(function (t) { return t.done; }).length;
@@ -1299,6 +1367,7 @@ function settingsBody(sec) {
   var live = notifyLive(), chs = notifyChannels(), chLbl = chs.filter(function (c) { return c !== 'push'; }).map(function (c) { return c === 'text' ? 'texts' : 'emails'; }).join(' and ');
   if (sec === 'team') h += accessSection(a, owner);
   if (sec === 'calendar') h += calSection();
+  if (sec === 'look') h += lookSection();
   if (sec === 'notify') h += pushCard() + secHead('Texts And Emails') + '<div class="card">' + (live
     ? '<div class="nstat on">' + IC.check + '<span><b>Automatic ' + esc(chLbl || 'notices') + ' are on.</b> They go out as things happen and each morning at 7.</span></div>' + '<div class="btnrow"><button class="btn sm ghost" data-a="notify-test">Send Me A Test</button></div>'
     : '<div class="nstat"><span><b>Automatic texts and emails aren’t on yet.</b> ' + (owner ? 'They need a sending service connected to your account (about 20 minutes, one time). The steps are in the setup guide.' : 'Your account owner can turn them on.') + ' Your choices below are saved for then. Until then, <button class="link inline" data-a="nav" data-v="mine">My Stuff</button> has reminders you can send in a tap.</span></div>') +
@@ -1316,13 +1385,14 @@ function settingsBody(sec) {
 }
 // Settings is a short menu; each part opens on its own page (side by side with the menu on a computer).
 var SETSECS = [
-  ['You', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'bell'], ['calendar', 'Calendar', 'cal']]],
+  ['You', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'bell'], ['calendar', 'Calendar', 'cal'], ['look', 'Appearance', 'moon']]],
   ['Ministry', [['ministry', 'Ministry Profile', 'tent'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box']]],
   ['Help', [['help', 'Help Center', 'book'], ['version', 'App Version', 'check']]]];
 function setSub(k) {
   var a = S.acct, o = a.org, me = myMember(), p = prefs(), lastBk = +lget('ed.backup.at') || 0;
   if (k === 'me') return esc([me.name || 'Add your name', a.role === 'owner' ? 'Account Owner' : 'Member'].join(' · '));
   if (k === 'notify') return (pushOnHere() ? 'On for this phone · ' : '') + (notifyLive() ? (pushOnHere() ? '' : 'On · ') + 'by ' + ({ email: 'email', text: 'text', both: 'email and text' }[p.channel] || 'email') : (pushOnHere() ? 'emails not set up yet' : 'Not turned on yet'));
+  if (k === 'look') return { light: 'Light', dark: 'Dark', auto: 'Matches your phone' }[themePref()];
   if (k === 'calendar') return calRow() ? 'Your calendar link is on' : 'Put your events in your phone’s calendar';
   if (k === 'ministry') return esc(o.name);
   if (k === 'team') return (a.members.length === 1 ? '1 person' : a.members.length + ' people') + ' · invites and roles';
@@ -2282,6 +2352,20 @@ function editAssign(t, a) {
   // the team of a person can change; the required check uses the first field
 }
 
+/* ================================================================ appearance: light, dark, or match the phone
+   index.html sets data-theme before the page draws, so there is no white flash. Light is the default. */
+function themePref() { var t = lget('ed.theme'); return t === 'dark' || t === 'auto' ? t : 'light'; }
+function applyTheme() { var t = themePref(); if (t === 'light') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t); }
+function lookSection() {
+  var cur = themePref();
+  return secHead('Appearance') + '<div class="card"><h3>Theme</h3><p class="small muted">Dark is easier on the eyes at night services and in dim rooms. Automatic follows your phone’s own light or dark setting.</p>' +
+    '<div class="seg-tabs looktabs" role="tablist" aria-label="Theme">' + [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']].map(function (x) { return '<button type="button" role="tab" data-a="theme" data-v="' + x[0] + '" aria-selected="' + (cur === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<p class="small muted">This is saved on this ' + (isPhoneish() ? 'phone' : 'device') + ' only.</p></div>';
+}
+/* The Home Screen card: phones in the browser get a nudge to add the app (Android can install in one tap). */
+function installCardOn() { return isPhoneish() && !isStandalone() && !S.pubMode && lget('ed.install.hide') !== '1'; }
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.bip = e; });
+window.addEventListener('appinstalled', function () { S.bip = null; lset('ed.install.hide', '1'); render(); });
 /* ================================================================ phone notifications (Web Push)
    Each phone turns them on for itself in Settings > Notifications. The ed-notify function on Supabase sends
    the same notices as the emails and texts (new sign-ups and cards, tasks due, events coming up) as pop-ups. */
@@ -2339,9 +2423,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 60';
+var APP_VER = 'Version 61';
 var CHANGES = [
-  ['2026-12-15', ['Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
+  ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
   ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
   ['2026-11-25', ['Sign in screen: Create Account and Sign In side by side, Show Password, and your phone can save the login', 'A desktop layout: a sidebar, cards side by side, and forms in a panel on the right', 'Cards and tiles never touch or overlap']]];
@@ -2837,6 +2921,7 @@ function outOf(kind, id) { if (kind === 'mine') { var l = listOf(id); l.html = '
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-a]'); if (!t) return;
   var a = t.getAttribute('data-a'), id = t.getAttribute('data-id');
+  if (S.swiped && Date.now() - S.swiped < 450 && SWIPE_T[a]) { ev.preventDefault(); return; }
   if (a === 'scrim') { if (ev.target === t) closeSheet(); return; }
   var fn = A[a]; if (!fn) return;
   if (t.tagName === 'A' && (t.getAttribute('href') || '#') === '#') ev.preventDefault();
@@ -2892,6 +2977,10 @@ var A = {
   'search': function () { openSearch(); },
   'update-app': function () { updateApp(); },
   'push-on': function () { pushOn(); },
+  undo: function () { undoNow(); },
+  'install-how': function () { if (S.bip) { var e = S.bip; S.bip = null; e.prompt(); (e.userChoice || Promise.resolve({})).then(function (c) { if (c.outcome === 'accepted') { lset('ed.install.hide', '1'); render(); } }); return; } helpLoad(function () { helpGuide('install'); }); },
+  'install-hide': function () { lset('ed.install.hide', '1'); render(); toast('Hidden. The steps are in Settings, Help Center.'); },
+  theme: function (t) { var v = t.getAttribute('data-v'); lset('ed.theme', v === 'light' ? null : v); applyTheme(); render(); },
   'push-off': function () { pushOff(); },
   'check-ver': function () { checkVer(); },
   'help-guide': function (t, id) { helpLoad(function () { helpGuide(id); }); },
@@ -2982,7 +3071,7 @@ var A = {
   'edit-assign-e': function (t, id) { editAssign('ed_event_equipment', byId('ed_event_equipment', id)); },
   'eq-qty': function (t, id) {
     var r = byId('ed_event_equipment', id), g = byId('ed_equipment', r.equipment_id) || {}, q = num(r.quantity) + num(t.getAttribute('data-d'));
-    if (q < 1) { ask('Take ' + g.name + ' off the list?', 'Remove', function () { return remove('ed_event_equipment', id, 'Removed').then(render); }); return; }
+    if (q < 1) { removeUndo('ed_event_equipment', id, g.name + ' taken off the list'); return; }
     if (q > num(g.quantity)) { toast('The ministry owns ' + num(g.quantity)); return; }
     toggle('ed_event_equipment', id, 'quantity', function () { return q; });
   },
@@ -3020,7 +3109,7 @@ var A = {
   'add-item': function (t, kind) { editRow('ed_items', null, itemFields(kind), { title: kind === 'meal' ? 'Add Meal' : kind === 'attend' ? 'Add A Service' : 'Add A Shift', base: { event_id: S.ev.id, kind: kind, needed: kind === 'attend' ? 200 : 1, on_date: S.ev.starts_on, sort: evRows('ed_items').length }, prep: function (v) { v.needed = Math.max(1, Math.min(5000, v.needed || 1)); if (v.kind === 'serve' && (v.start_time || v.end_time)) v.time_label = timeRange(v.start_time, v.end_time); return v; } }); },
   'edit-item': function (t, id) { var it = byId('ed_items', id); editRow('ed_items', it, itemFields(it.kind), { title: it.kind === 'meal' ? 'Edit Meal' : it.kind === 'attend' ? 'Edit Service' : 'Edit Shift', prep: function (v) { if (v.kind === 'serve' && (v.start_time || v.end_time)) v.time_label = timeRange(v.start_time, v.end_time); v.needed = Math.max(1, Math.min(5000, v.needed || 1)); return v; }, delMsg: 'Delete this spot?', delSub: signups(id).length ? 'The ' + plural(signups(id).length, 'person', 'people') + ' signed up will be removed too.' : '' }); },
   'add-signup': function (t, id) { var it = byId('ed_items', id); editRow('ed_signups', null, suFields(it), { title: it.kind === 'attend' ? 'Add An RSVP' : it.kind === 'meal' ? 'Add A Dish' : 'Add A Volunteer', sub: it.title + (it.on_date ? ' · ' + fmtDay(it.on_date) : ''), base: { event_id: S.ev.id, item_id: id, checked_in_at: null, note: '', party: 1 }, prep: function (v) { v.party = Math.max(1, Math.min(50, v.party || 1)); return v; }, saveLabel: 'Add' }); },
-  'del-signup': function (t, id) { var s = byId('ed_signups', id); ask('Remove ' + s.name + ' from this spot?', 'Remove', function () { return remove('ed_signups', id, 'Removed').then(render); }); },
+  'del-signup': function (t, id) { var s = byId('ed_signups', id); removeUndo('ed_signups', id, s.name + ' removed'); },
   'edit-signup': function (t, id) { var s = byId('ed_signups', id), it = s && byId('ed_items', s.item_id); if (!it) return; editRow('ed_signups', s, suFields(it), { title: it.kind === 'attend' ? 'RSVP' : 'Sign-Up', sub: it.title, del: false, view: true }); },
   'pay-signup': function (t, id) { toggle('ed_signups', id, 'paid'); },
   checkin: function (t, id) { toggle('ed_signups', id, 'checked_in_at', function (r) { return r.checked_in_at ? null : new Date().toISOString(); }); },
