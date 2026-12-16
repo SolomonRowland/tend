@@ -1,0 +1,192 @@
+/* Help Center guides for Tent & Table. They load the first time someone opens the Help Center.
+   Each guide: t (title), s (one line under the title), ic (icon), keys (extra search words), intro,
+   steps [[step title, text, picture]], tips, see (related guide ids).
+   Pictures live in help/img and show the demo ministry only (made-up people). Text may use <b>. */
+window.ED_HELP = {
+  groups: [
+    { t: 'Getting Started', ids: ['nav', 'search', 'first'] },
+    { t: 'Inside An Event', ids: ['team', 'volunteers', 'guests', 'agenda', 'tasks', 'money', 'prayer', 'share'] },
+    { t: 'Your Ministry', ids: ['mine', 'directory', 'settings', 'install', 'notify'] }
+  ],
+  guides: {
+    nav: {
+      t: 'Getting Around', s: 'The four tabs, the top buttons and how records open', ic: 'home', keys: 'tabs menu home navigation sidebar',
+      intro: 'Everything lives under four tabs. On a phone they sit at the bottom of the screen; on a computer they are on the left.',
+      steps: [
+        ['The four tabs', '<b>Home</b> is today at a glance. <b>My Stuff</b> is everything assigned to you. <b>Events</b> lists every event, coming up and past. <b>Directory</b> holds your contacts, equipment and budget.', 'nav-tabs'],
+        ['Home', 'The tiles at the top show upcoming events, tasks due this week and volunteers still needed. Tap any tile to jump to that list. Below it are the next event, what needs attention and the week ahead.', 'nav-home'],
+        ['The top buttons', 'The magnifying glass searches the whole app. The gear opens Settings, where this Help Center lives.', 'nav-top'],
+        ['Inside an event', 'Open an event and its own tabs run across the top: <b>Overview</b>, <b>Plan</b>, <b>Contacts</b>, <b>Prayer</b> and <b>Money</b>. The arrow at the top left goes back to your events.', 'nav-event'],
+        ['Records open as cards', 'Tap a task, a contact or a sign-up and it opens as a card over the screen. Make your changes and tap <b>Save</b>, or <b>Cancel</b> to leave it as it was.', 'nav-sheet']
+      ],
+      tips: ['Only the parts an event needs show up. You can turn parts on or off any time from the event’s menu (the three dots), under Edit Event.'],
+      see: ['search', 'first']
+    },
+    search: {
+      t: 'Search Everything', s: 'Find any person, event, task or song from one box', ic: 'search', keys: 'find look up phone number',
+      intro: 'The magnifying glass at the top right of every screen searches the whole ministry at once.',
+      steps: [
+        ['Open Search', 'Tap the magnifying glass at the top right. On a computer you can also press <b>Ctrl+K</b> (Cmd+K on a Mac) or the <b>/</b> key.', 'search-open'],
+        ['Type a few letters', 'Type a name, phone number, event, task, place or song. Results show as you type, grouped into Events, Contacts, Vendors, Equipment, Tasks, Agenda, Schedule, Sign-Ups, Connection Cards, Prayer and Set Lists.', 'search-results'],
+        ['Open a result', 'Tap a result and it opens right where it lives. A task opens inside its event, ready to edit. A contact opens their record.', 'search-open-result']
+      ],
+      tips: ['Phone numbers work with or without dashes. Typing 555 0142 finds (555) 555-0142.', 'Each group shows its first 6 matches. Tap Show All to see the rest.'],
+      see: ['nav', 'directory']
+    },
+    first: {
+      t: 'Plan Your First Event', s: 'From New Event to a plan the whole team can see', ic: 'cal', keys: 'new event wizard create start next year annual',
+      intro: 'New Event walks you through a few short questions, then builds the event with only the parts it needs.',
+      steps: [
+        ['Start a new event', 'Go to <b>Events</b> and tap <b>New Event</b>. Give it a name.', 'first-new'],
+        ['Dates, times and place', 'Pick the first and last day. A multi-day event can have different times each day. Add the place and the address, which people use for directions.', 'first-when'],
+        ['Pick what it needs', 'Turn on the parts this event will have: volunteers, guests and RSVPs, meals, speakers, worship, vendors, equipment, money and more. You can change these later.', 'first-needs'],
+        ['Look it over and create', 'Check the summary and tap <b>Create Event</b>. The event opens on its Overview, with a checklist of what to do next.', 'first-overview']
+      ],
+      tips: ['For an annual event, open last year’s event and choose <b>Start Next Year</b> from its menu. It keeps the plan and resets the dates, tasks and sign-ups.'],
+      see: ['team', 'volunteers', 'agenda']
+    },
+    team: {
+      t: 'Team, Speakers And Worship', s: 'Add people to an event from your contacts', ic: 'users', keys: 'leadership ministry team speaker worship band preacher honorarium',
+      intro: 'In an event, the Contacts tab holds everyone working it. Each group has its own list.',
+      steps: [
+        ['Open Contacts, then Team', 'Inside the event, tap <b>Contacts</b>, then <b>Team</b>. You see Leadership, Ministry Team, Speakers and Worship Team.', 'team-list'],
+        ['Add from your contacts', 'Tap <b>Add</b> on a group. The list only shows the right people: Speakers shows your speakers, Worship Team shows your worship team, and Ministry Team shows all your team members. Tick everyone you want and tap <b>Add</b>.', 'team-pick'],
+        ['Someone new?', 'Tap <b>New Contact</b> at the bottom of the list. They are saved to your Directory with the right type and added to the event in one step.', ''],
+        ['Speaker details', 'Tap a speaker to track their status, travel, lodging, honorarium and who pays it.', 'team-speaker']
+      ],
+      tips: ['A contact only shows under Speakers if their type is Speaker, and under Worship Team if they are in the Worship group. Change that in the Directory.'],
+      see: ['directory', 'money']
+    },
+    volunteers: {
+      t: 'Volunteers And Sign-Ups', s: 'Spots to fill, a sign-up link and the roster', ic: 'heart', keys: 'serve volunteer spot shift meals food signup link qr',
+      intro: 'Add each shift people can serve in, share one link, and watch the spots fill.',
+      steps: [
+        ['Add the shifts', 'In the event, tap <b>Contacts</b>, then <b>Volunteers</b>, then <b>Add Shift</b>. Give each one a day, a time and how many people it needs, like Parking Team, 4 people.', 'vol-list'],
+        ['Share the sign-up link', 'The bar at the top has the link and a QR code. Tap <b>Copy</b> to text or email it, or <b>QR</b> to show it on a screen. People sign up with no account.', 'vol-share'],
+        ['See who signed up', 'Each spot shows how full it is. Tap <b>Show</b> under a spot to see who is coming, call or text them, or remove someone.', ''],
+        ['Keep your volunteers', 'After the event, tap <b>Save To Contacts</b> so everyone who served is in your Directory for next time.', '']
+      ],
+      tips: ['Meals work the same way: add each meal or dish, and people pick what they will bring.'],
+      see: ['guests', 'share']
+    },
+    guests: {
+      t: 'Guests, RSVPs And Check-In', s: 'Who is coming, check-in at the door and follow-up', ic: 'check', keys: 'rsvp attend guest check in door connection card follow up salvation',
+      intro: 'Guests RSVP with a link, check in at the door, and anyone who fills out a connection card gets followed up.',
+      steps: [
+        ['Add the services', 'In the event, tap <b>Contacts</b>, then <b>Guests</b>. Add each night or service people can come to, with how many seats you have.', 'guests-list'],
+        ['Check people in', 'On the day, open <b>Check-In</b>. Pick the day and tick each person as they arrive. Or share the Self Check-In link so people check themselves in by phone number.', 'guests-checkin'],
+        ['Connection cards', 'Cards people fill out come into <b>Follow-Up</b>. Mark each one Contacted or Connected, and see who prayed for salvation or wants a visit.', 'guests-cards']
+      ],
+      see: ['volunteers', 'share']
+    },
+    agenda: {
+      t: 'Agenda And Schedule', s: 'Each day’s run of service, and the event timeline', ic: 'list', keys: 'agenda segment run of show schedule day night order of service',
+      intro: 'The Schedule is the event’s timeline: load-in, rehearsals, services. The Agenda is the order of service, segment by segment, with who leads each part.',
+      steps: [
+        ['Open the Agenda', 'In the event, tap <b>Plan</b>, then <b>Agenda</b>. A multi-day event has a button for each day, and each day has its own agenda.', 'agenda-days'],
+        ['Add segments', 'Tap <b>Add Segment</b>. Give it a name, a start time, how many minutes and who leads it. It goes on the day that is selected.', 'agenda-form'],
+        ['Same plan the next night?', 'On an empty day, tap <b>Copy Day 1’s Agenda</b>, then change what is different, like the speaker.', 'agenda-copy'],
+        ['The Schedule', 'Tap <b>Schedule</b> for everything happening around the services, day by day, with who is in charge of each.', 'agenda-schedule']
+      ],
+      tips: ['Tick a segment as it happens to keep everyone on the same page.', 'Print the agenda from Share And Print. A multi-day event prints one table per day.'],
+      see: ['tasks', 'share']
+    },
+    tasks: {
+      t: 'Tasks', s: 'Who does what, and by when', ic: 'check', keys: 'todo to do assign due setup teardown reminder',
+      intro: 'Tasks cover everything from planning to teardown. Assign each one, set a due date, and tick it off when it is done.',
+      steps: [
+        ['See the tasks', 'In the event, tap <b>Plan</b>, then <b>Tasks</b>. Sort by segment (planning, setup, during, teardown) or by area (food, stage, parking).', 'tasks-list'],
+        ['Add or change a task', 'Tap <b>Add Task</b>, or tap a task to change it. Assign it to one or more people from your contacts, set the due date and how many people it needs.', 'tasks-form'],
+        ['Your own tasks', 'Everything assigned to you, across every event, shows on <b>My Stuff</b>.', '']
+      ],
+      see: ['mine', 'agenda']
+    },
+    money: {
+      t: 'Money', s: 'Budget, payments owed, offerings and expenses', ic: 'dollar', keys: 'budget cost vendor pay honorarium offering expense receipt',
+      intro: 'The Money tab adds up what the event costs and what came in.',
+      steps: [
+        ['Summary', 'In the event, tap <b>Money</b>. The summary shows the budget, what is committed, what is paid and what is still owed.', 'money-summary'],
+        ['Payments', 'Tap <b>Payments</b> for each vendor and speaker you owe, who pays and when it is due.', ''],
+        ['Offerings and expenses', 'Record each offering and each expense with a receipt. They roll up into the summary and the event recap.', '']
+      ],
+      see: ['team', 'share']
+    },
+    prayer: {
+      t: 'Prayer', s: 'Theme, scripture, declarations and prayer needs', ic: 'heart', keys: 'pray intercession declaration scripture verse answered',
+      intro: 'Prayer keeps the event’s theme, scripture, declarations and what the team is interceding for in one place.',
+      steps: [
+        ['Open Prayer', 'In the event, tap <b>Prayer</b>. Switch between Intercession, Declarations and Scripture.', 'prayer-list'],
+        ['Answered prayer', 'When God answers, open the need and write what happened. Answers show on the event recap.', '']
+      ],
+      tips: ['Mark a need as private and it stays off printed prayer guides.'],
+      see: ['share']
+    },
+    share: {
+      t: 'Share And Print', s: 'Sign-up links, QR codes and printable lists', ic: 'share', keys: 'print pdf link qr code roster recap flyer',
+      intro: 'The share button at the top of an event has every link people need and every list you might print.',
+      steps: [
+        ['Open Share And Print', 'Inside an event, tap the share button at the top right.', 'share-page'],
+        ['Links and QR codes', 'Each public page has its own link and QR code: the event page, volunteer sign-up, RSVP, self check-in and connection card. No one needs an account.', ''],
+        ['Print or send a list', 'Pick a list, like the Volunteer Roster or the Agenda, to print it or send it as text.', '']
+      ],
+      see: ['volunteers', 'guests']
+    },
+    mine: {
+      t: 'My Stuff', s: 'Everything on your plate, across every event', ic: 'user', keys: 'my tasks assigned me reminders',
+      intro: 'My Stuff gathers what is yours: tasks assigned to you, segments you lead, cards to follow up and reminders to send.',
+      steps: [
+        ['Open My Stuff', 'Tap <b>My Stuff</b>. If the app doesn’t know which contact is you yet, pick yourself once.', 'mine-page'],
+        ['Work through it', 'Tick tasks as you finish them. Tap anything to open it inside its event.', '']
+      ],
+      see: ['tasks']
+    },
+    directory: {
+      t: 'Directory', s: 'Contacts, equipment and the budget', ic: 'book', keys: 'contacts people vendors import spreadsheet equipment budget type group',
+      intro: 'The Directory is the ministry’s address book and storeroom. Events pull people and equipment from here.',
+      steps: [
+        ['Contacts', 'Tap <b>Directory</b>. Pick a type at the top, like Team, Speakers, Volunteers or Vendors, or search by name.', 'dir-contacts'],
+        ['Add a contact', 'Tap <b>Add Contact</b>. Choose their type and, for team members, their group (Board, Worship, Prayer Team). The type decides where they show up in events.', 'dir-form'],
+        ['Equipment', 'Tap <b>Equipment</b> for everything the ministry owns, how many and where it is stored. Events warn you when two events need more than you have.', 'dir-equipment']
+      ],
+      tips: ['Have a spreadsheet of contacts? Use Import on the Contacts page to bring them all in at once.'],
+      see: ['team', 'search']
+    },
+    settings: {
+      t: 'Settings, Team And Backups', s: 'Your profile, who has access and keeping a copy', ic: 'gear', keys: 'settings invite member password email backup notifications calendar version update dark mode theme appearance undo swipe delete',
+      intro: 'The gear at the top right opens Settings. It is a short menu; each part opens on its own page.',
+      steps: [
+        ['The menu', 'Settings is grouped into You, Ministry and Help. Tap a row to open it.', 'settings-menu'],
+        ['Invite your team', 'Open <b>Team And Access</b> and tap <b>Invite</b>. Send the link; they create a login and join your ministry.', 'settings-team'],
+        ['Back up your data', 'Open <b>Back Up Your Data</b> and tap <b>Download A Backup</b>. Do it once a month; Home reminds you when it has been a while.', 'settings-backup'],
+        ['App Version', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version'],
+        ['Dark mode', 'Open <b>Appearance</b> and pick Light, Dark or Automatic (follows your phone). It is saved on each phone separately.', ''],
+        ['Delete and Undo', 'When you delete a task, sign-up or other row, a message with <b>Undo</b> shows for a few seconds. On a phone you can also slide a row to the left to delete it.', '']
+      ],
+      see: ['install']
+    },
+    install: {
+      t: 'Put It On Your Home Screen', s: 'Open it like an app, even with no signal', ic: 'phone', keys: 'install iphone android home screen offline app refresh pull',
+      intro: 'Tent & Table works in the browser, but it is quicker from your Home Screen.',
+      steps: [
+        ['iPhone', 'Open the app in Safari. Tap the Share button, then <b>Add to Home Screen</b>, then <b>Add</b>.', ''],
+        ['Android', 'Open the app in Chrome. Tap the three dots at the top right, then <b>Add to Home screen</b> or <b>Install app</b>.', ''],
+        ['Pull down to update', 'In the Home Screen app, pull down from the top of any page. You will see the Tent &amp; Table logo and <b>Updating…</b>, then the newest version and your team’s latest changes load.', ''],
+        ['No signal?', 'The app opens with the last copy it saved, so event-day lists still work. Changes wait until you are back online.', '']
+      ],
+      see: ['settings', 'notify']
+    },
+    notify: {
+      t: 'Get Notifications On Your Phone', s: 'Pop-ups for sign-ups, tasks due and events coming up', ic: 'bell', keys: 'notifications push pop-up alert phone badge reminders',
+      intro: 'Each phone turns notifications on for itself. They are free and do not need texting turned on.',
+      steps: [
+        ['iPhone first', 'On iPhone, notifications only work from the Home Screen app. Add it first (see Put It On Your Home Screen), then open Tent &amp; Table from your Home Screen.', ''],
+        ['Turn them on', 'Go to <b>Settings</b>, then <b>Notifications</b>. Under Phone Notifications, tap <b>Turn On</b>, then <b>Allow</b> when your phone asks.', ''],
+        ['Check it works', 'A test pop-up arrives in a few seconds. You can send another any time with <b>Send Me A Test</b>.', ''],
+        ['Choose what you get', 'The switches under Texts And Emails (Weekly Summary, My Tasks, New Sign-Ups and the rest) decide which notices come to your phone too.', ''],
+        ['The number on the icon', 'The red number on the app icon is how many of your tasks are still open.', ''],
+        ['Turn them off', 'Tap <b>Turn Off</b> in the same place. Other phones on your account are not affected.', '']
+      ],
+      see: ['install', 'settings']
+    }
+  }
+};
