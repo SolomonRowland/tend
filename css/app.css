@@ -5,7 +5,8 @@
   --dot-red:#9B2C2C; --dot-orange:#D9822B; --dot-green:#7E9C74; --dot-grey:#BDB3AF;
   --serif: ui-serif, "New York", Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
-  --safe-top: env(safe-area-inset-top, 0px); --safe-bot: env(safe-area-inset-bottom, 0px);
+  /* iPhone home screen (iOS 26+) blurs the top ~40pt; the extra min(28px, inset) starts headers below it. Zero in a normal browser. */
+  --safe-top: calc(env(safe-area-inset-top, 0px) + min(28px, env(safe-area-inset-top, 0px))); --safe-bot: env(safe-area-inset-bottom, 0px);
 }
 [hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
