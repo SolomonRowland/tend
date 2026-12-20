@@ -1126,6 +1126,13 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
 .sheetx:hover{color:var(--ink)}
 .sheet > h3:first-of-type,.sheet > .sheethead,.sheet > .wiz-step{padding-right:40px}
 .sheet .acts.askacts{flex-wrap:nowrap}
+/* iPhone Home Screen app (iOS 26+): the phone blurs a band under the status bar, so the top row starts below it.
+   min(28px, inset) is zero in a browser, so nothing changes there. */
+.top{padding-top:calc(14px + var(--safe-top) + min(28px,var(--safe-top)))}
+.srchbar{padding-top:calc(10px + var(--safe-top) + min(28px,var(--safe-top)))}
+.auth{padding-top:calc(48px + var(--safe-top))}
+.ptr{top:calc(var(--safe-top) + 10px + min(28px,var(--safe-top)))}
+.has-sheet .toast{top:calc(var(--safe-top) + 14px + min(28px,var(--safe-top)))}
 /* Home Screen card */
 .card.instcard{padding:0;cursor:default;gap:0}
 .instcard .instmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:14px 4px 14px 16px;text-align:left}
