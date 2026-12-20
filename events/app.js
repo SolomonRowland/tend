@@ -422,7 +422,7 @@ function renderLayer() {
   } else {
     layer.querySelectorAll('.scrim').forEach(function (x) { x.remove(); });
     if (S.sheet) {
-      layer.insertAdjacentHTML('afterbegin', '<div class="scrim' + (S.sheet.cls ? ' ' + S.sheet.cls : '') + '" data-a="scrim"><div class="sheet' + (S.sheet.cls ? ' ' + S.sheet.cls : '') + '" role="dialog" aria-modal="true">' + S.sheet.html() + '<div class="err" hidden></div></div></div>');
+      layer.insertAdjacentHTML('afterbegin', '<div class="scrim' + (S.sheet.cls ? ' ' + S.sheet.cls : '') + '" data-a="scrim"><div class="sheet' + (S.sheet.cls ? ' ' + S.sheet.cls : '') + '" role="dialog" aria-modal="true">' + sheetX() + S.sheet.html() + '<div class="err" hidden></div></div></div>');
       S.sheet.drawn = true; var dlg = layer.querySelector('.sheet'), f = layer.querySelector('[autofocus]'); dlg.tabIndex = -1; if (f && (window.innerWidth > 700 || S.sheet.focus)) f.focus(); else { try { dlg.focus({ preventScroll: true }); } catch (e) {} }
       if (S.sheet.after) S.sheet.after(layer.querySelector('.sheet'));
       refreshSheetErr();
@@ -439,10 +439,12 @@ function renderLayer() {
 function refreshSheetErr() { var e = $('#layer .sheet .err'); if (!e || !S.sheet) return; var was = e.hidden; e.hidden = !S.sheet.err; e.textContent = S.sheet.err || ''; if (S.sheet.err) { e.setAttribute('role', 'alert'); if (was && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); } }
 function openSheet(html, onSave, extra) { S.sheet = Object.assign({ html: typeof html === 'function' ? html : function () { return html; }, save: onSave, err: '' }, extra || {}); renderLayer(); }
 function closeSheet() { S.sheet = null; renderLayer(); }
-function redrawSheet() { if (!S.sheet) return; var sh = $('#layer .sheet'); if (sh && S.sheet.drawn) { sh.innerHTML = S.sheet.html() + '<div class="err" hidden></div>'; if (S.sheet.after) S.sheet.after(sh); refreshSheetErr(); } else { S.sheet.drawn = false; renderLayer(); } }
+function redrawSheet() { if (!S.sheet) return; var sh = $('#layer .sheet'); if (sh && S.sheet.drawn) { sh.innerHTML = sheetX() + S.sheet.html() + '<div class="err" hidden></div>'; if (S.sheet.after) S.sheet.after(sh); refreshSheetErr(); } else { S.sheet.drawn = false; renderLayer(); } }
+// Every form and pop-up has an X at the top right that closes it (search has Done beside the box instead).
+function sheetX() { return S.sheet && S.sheet.cls === 'searchsheet' ? '' : '<div class="sheetxw"><button type="button" class="sheetx" data-a="close" aria-label="Close">' + IC.close + '</button></div>'; }
 function sheetErr(m) { S.sheet.err = m; refreshSheetErr(); }
 function ask(msg, yes, fn, sub) {
-  openSheet('<h3>' + esc(msg) + '</h3>' + (sub ? '<p class="lead">' + esc(sub) + '</p>' : '') + '<div class="acts"><button class="btn plain" data-a="close">Cancel</button><button class="btn" data-save data-a="sheet-save">' + esc(yes) + '</button></div>',
+  openSheet('<h3>' + esc(msg) + '</h3>' + (sub ? '<p class="lead">' + esc(sub) + '</p>' : '') + '<div class="acts askacts"><button class="btn plain" data-a="close">Cancel</button><span class="grow"></span><button class="btn" data-save data-a="sheet-save">' + esc(yes) + '</button></div>',
     function () { S.sheet = null; renderLayer(); var p = fn(); if (p && p.catch) p.catch(function () {}); });
 }
 
@@ -627,7 +629,7 @@ function editRow(t, rec, fields, opts) {
       if (canView && !opts.after && S.sheet === sh) { rec = base = r; sh.viewMode = true; redrawSheet(); render(); var el = $('#layer .sheet'); if (el) el.scrollTop = 0; return; }
       closeSheet(); if (opts.after) opts.after(r); render();
     }).catch(function () {});
-  }, { viewMode: canView, reflow: fieldFn ? function () { base = readForm(fields, base); fields = fieldFn(base); redrawSheet(); } : null, del: rec ? function () { if (opts.delSub) ask(opts.delMsg || 'Delete this?', 'Delete', function () { return remove(t, rec.id).then(function () { render(); }); }, opts.delSub); else { closeSheet(); removeUndo(t, rec.id, 'Deleted'); } } : null, after: opts.afterDraw });
+  }, { viewMode: canView, reflow: fieldFn ? function () { base = readForm(fields, base); fields = fieldFn(base); redrawSheet(); } : null, del: rec ? function () { var nm = rec.title || rec.name || ''; ask(opts.delMsg || (nm ? 'Delete “' + nm + '”?' : 'Delete this?'), 'Delete', function () { return remove(t, rec.id).then(function () { render(); }); }, opts.delSub || 'This can’t be undone.'); } : null, after: opts.afterDraw });
 }
 
 /* ================================================================ sessions (an event can have several gatherings, each with its own times) */
@@ -1012,7 +1014,7 @@ function openDirRecord(t, id) {
       prayingFor(t, id) + theirList(t, r) + '<h4>Events</h4>' + (used.length ? '<div class="list">' + used.map(function (u) {
         return row({ act: 'open-event', id: u.e.id, title: esc(u.e.title), sub: esc([fmtRange(u.e.starts_on, u.e.ends_on), u.a.role || u.a.service || (u.a.quantity ? 'Bringing ' + u.a.quantity : '')].filter(Boolean).join(' · ')) });
       }).join('') + '</div>' : '<p class="small muted">Not used in any event yet.</p>') +
-      '<div class="acts"><button class="btn ghost" data-a="sheet-del">Delete</button><span class="grow"></span><button class="btn plain" data-a="close">Close</button><button class="btn" data-a="dir-edit" data-id="' + r.id + '" data-t="' + t + '">Edit</button></div>';
+      '<div class="acts"><button class="btn ghost" data-a="sheet-del">Delete</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button><button class="btn" data-a="dir-edit" data-id="' + r.id + '" data-t="' + t + '">Edit</button></div>';
   }, null, { del: function () { ask('Delete ' + r.name + '?', 'Delete', function () { return remove(t, r.id).then(render); }, used.length ? 'It will also be removed from ' + plural(used.length, 'event') + '.' : ''); } });
 }
 function theirList(t, r) {
@@ -2423,8 +2425,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 61';
+var APP_VER = 'Version 62';
 var CHANGES = [
+  ['2026-12-20', ['Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
   ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
@@ -2788,7 +2791,7 @@ function eventMenu() {
     row({ act: 'copy-event', id: e.id, title: 'Duplicate As A New Event', sub: 'Use this event as a template for another one' }) +
     (window.ED_DEMO ? '' : row({ act: 'popout', id: e.id, title: 'Open In A New Window', sub: 'Keep the ministry view open beside it' })) +
     row({ act: 'delete-event', id: e.id, title: '<span class="danger">Delete Event</span>' }) +
-    '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Close</button></div>');
+    '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Done</button></div>');
 }
 function renewEvent() {
   var e = S.ev, len = e.starts_on && e.ends_on ? dayDiff(e.ends_on, e.starts_on) : 0;
@@ -2922,7 +2925,7 @@ document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-a]'); if (!t) return;
   var a = t.getAttribute('data-a'), id = t.getAttribute('data-id');
   if (S.swiped && Date.now() - S.swiped < 450 && SWIPE_T[a]) { ev.preventDefault(); return; }
-  if (a === 'scrim') { if (ev.target === t) closeSheet(); return; }
+  if (a === 'scrim') { if (ev.target === t) { if (S.sheet && S.sheet.dirty) { toast('Tap Save, or Cancel to close without saving'); return; } closeSheet(); } return; } // a stray tap outside a half-filled form doesn't throw the typing away
   var fn = A[a]; if (!fn) return;
   if (t.tagName === 'A' && (t.getAttribute('href') || '#') === '#') ev.preventDefault();
   if (t.tagName === 'BUTTON' || t.getAttribute('href') === '#') ev.preventDefault();
@@ -2932,6 +2935,7 @@ document.addEventListener('change', function (ev) {
   var t = ev.target; if (t && t.name === 'groups' && S.sheet && S.sheet.reflow && t.closest('.typeline')) S.sheet.reflow();
 });
 document.addEventListener('input', function (ev) {
+  if (S.sheet && S.sheet.save && ev.target.closest && ev.target.closest('#layer .sheet') && !ev.target.matches('[type=search]')) S.sheet.dirty = true;
   var k = ev.target.getAttribute('data-input');
   if (k === 'dir-q') { S.dirQ = ev.target.value; var pos = ev.target.selectionStart; render(); var el = $('#dir_q'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }
   if (k === 'help-q') { var hq = ev.target.value.trim().toLowerCase(), anyH = false, root = ev.target.closest('main, .sheet') || document;
@@ -3071,7 +3075,7 @@ var A = {
   'edit-assign-e': function (t, id) { editAssign('ed_event_equipment', byId('ed_event_equipment', id)); },
   'eq-qty': function (t, id) {
     var r = byId('ed_event_equipment', id), g = byId('ed_equipment', r.equipment_id) || {}, q = num(r.quantity) + num(t.getAttribute('data-d'));
-    if (q < 1) { removeUndo('ed_event_equipment', id, g.name + ' taken off the list'); return; }
+    if (q < 1) { ask('Take ' + g.name + ' off the list?', 'Remove', function () { return remove('ed_event_equipment', id, 'Removed').then(render); }); return; }
     if (q > num(g.quantity)) { toast('The ministry owns ' + num(g.quantity)); return; }
     toggle('ed_event_equipment', id, 'quantity', function () { return q; });
   },
@@ -3109,7 +3113,7 @@ var A = {
   'add-item': function (t, kind) { editRow('ed_items', null, itemFields(kind), { title: kind === 'meal' ? 'Add Meal' : kind === 'attend' ? 'Add A Service' : 'Add A Shift', base: { event_id: S.ev.id, kind: kind, needed: kind === 'attend' ? 200 : 1, on_date: S.ev.starts_on, sort: evRows('ed_items').length }, prep: function (v) { v.needed = Math.max(1, Math.min(5000, v.needed || 1)); if (v.kind === 'serve' && (v.start_time || v.end_time)) v.time_label = timeRange(v.start_time, v.end_time); return v; } }); },
   'edit-item': function (t, id) { var it = byId('ed_items', id); editRow('ed_items', it, itemFields(it.kind), { title: it.kind === 'meal' ? 'Edit Meal' : it.kind === 'attend' ? 'Edit Service' : 'Edit Shift', prep: function (v) { if (v.kind === 'serve' && (v.start_time || v.end_time)) v.time_label = timeRange(v.start_time, v.end_time); v.needed = Math.max(1, Math.min(5000, v.needed || 1)); return v; }, delMsg: 'Delete this spot?', delSub: signups(id).length ? 'The ' + plural(signups(id).length, 'person', 'people') + ' signed up will be removed too.' : '' }); },
   'add-signup': function (t, id) { var it = byId('ed_items', id); editRow('ed_signups', null, suFields(it), { title: it.kind === 'attend' ? 'Add An RSVP' : it.kind === 'meal' ? 'Add A Dish' : 'Add A Volunteer', sub: it.title + (it.on_date ? ' · ' + fmtDay(it.on_date) : ''), base: { event_id: S.ev.id, item_id: id, checked_in_at: null, note: '', party: 1 }, prep: function (v) { v.party = Math.max(1, Math.min(50, v.party || 1)); return v; }, saveLabel: 'Add' }); },
-  'del-signup': function (t, id) { var s = byId('ed_signups', id); removeUndo('ed_signups', id, s.name + ' removed'); },
+  'del-signup': function (t, id) { var s = byId('ed_signups', id); ask('Remove ' + s.name + ' from this spot?', 'Remove', function () { return remove('ed_signups', id, 'Removed').then(render); }); },
   'edit-signup': function (t, id) { var s = byId('ed_signups', id), it = s && byId('ed_items', s.item_id); if (!it) return; editRow('ed_signups', s, suFields(it), { title: it.kind === 'attend' ? 'RSVP' : 'Sign-Up', sub: it.title, del: false, view: true }); },
   'pay-signup': function (t, id) { toggle('ed_signups', id, 'paid'); },
   checkin: function (t, id) { toggle('ed_signups', id, 'checked_in_at', function (r) { return r.checked_in_at ? null : new Date().toISOString(); }); },

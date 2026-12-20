@@ -160,7 +160,7 @@ window.ED_HELP = {
         ['Back up your data', 'Open <b>Back Up Your Data</b> and tap <b>Download A Backup</b>. Do it once a month; Home reminds you when it has been a while.', 'settings-backup'],
         ['App Version', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version'],
         ['Dark mode', 'Open <b>Appearance</b> and pick Light, Dark or Automatic (follows your phone). It is saved on each phone separately.', ''],
-        ['Delete and Undo', 'When you delete a task, sign-up or other row, a message with <b>Undo</b> shows for a few seconds. On a phone you can also slide a row to the left to delete it.', '']
+        ['Closing and deleting', 'Every form has an <b>X</b> at the top right, and Cancel or Done at the bottom. <b>Delete</b> always asks first: Cancel on the left, Delete on the right. On a phone you can also slide a row to the left to delete it, and a message with <b>Undo</b> shows for a few seconds.', '']
       ],
       see: ['install']
     },

@@ -1,4 +1,4 @@
--- Tent & Table database (version 22).
+-- Tent & Table database (version 23).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -426,6 +426,7 @@ create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 
 -- Upgrades from versions 12 to 22 (they come after every table above exists).
 -- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
+-- version 23: six small indexes that keep deletes quick as the data grows (at the end)
 -- version 21: each agenda segment belongs to one day of the event, so a multi-day event has an agenda for each day
 alter table public.ed_agenda add column if not exists on_date date;
 
@@ -1057,6 +1058,15 @@ create table if not exists public.ed_cron (
 insert into public.ed_cron (id) values (1) on conflict (id) do nothing;
 alter table public.ed_cron enable row level security;
 revoke all on public.ed_cron from anon, authenticated;
+
+-- Version 23: indexes on the last few linking columns that had none, so deleting an event, a login or a
+-- ministry doesn't have to read whole tables to find what goes with it.
+create index if not exists ed_budget_event_idx on public.ed_budget (event_id);
+create index if not exists ed_cal_org_idx on public.ed_cal (org_id);
+create index if not exists ed_invites_created_by_idx on public.ed_invites (created_by);
+create index if not exists ed_mail_rcpt_org_idx on public.ed_mail_rcpt (org_id);
+create index if not exists ed_mailings_event_idx on public.ed_mailings (event_id);
+create index if not exists ed_orgs_created_by_idx on public.ed_orgs (created_by);
 
 -- Small helpers the functions above use. Nobody needs to call them directly.
 revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_login_phone() from public, anon, authenticated;

@@ -1118,6 +1118,14 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
 }
 @media (max-width:380px){ .top h1{font-size:22px} .top .hact .iconbtn{width:36px;height:36px} }
 
+/* the X at the top right of every form and pop-up (Cancel and Save stay at the bottom while a long form scrolls) */
+.sheetxw{position:relative;height:0;z-index:6;display:flex;justify-content:flex-end;pointer-events:none}
+.has-sheet .toast{bottom:auto;top:calc(var(--safe-top) + 14px)}
+.sheetx{pointer-events:auto;width:36px;height:36px;margin:12px -6px 0 0;border-radius:50%;display:grid;place-items:center;background:var(--fill);color:var(--muted);flex:none}
+.sheetx svg{width:16px;height:16px}
+.sheetx:hover{color:var(--ink)}
+.sheet > h3:first-of-type,.sheet > .sheethead,.sheet > .wiz-step{padding-right:40px}
+.sheet .acts.askacts{flex-wrap:nowrap}
 /* Home Screen card */
 .card.instcard{padding:0;cursor:default;gap:0}
 .instcard .instmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:14px 4px 14px 16px;text-align:left}
