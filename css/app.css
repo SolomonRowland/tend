@@ -12,10 +12,14 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--cream);color:var(--ink);font-family:var(--sans);font-size:15px;-webkit-text-size-adjust:100%}
 body{overscroll-behavior-y:none}
+/* Installed on an iPhone (iOS 26), the page is first laid out one status bar shorter than the screen, leaving the tab bar
+   floating with an empty strip under it. iOS uses the whole screen once the page is at least that tall (same fix as Deadline 2.27). */
+html{height:auto;min-height:calc(100% + env(safe-area-inset-top, 0px))}
+@media (display-mode: standalone){html{min-height:max(100lvh, calc(100% + env(safe-area-inset-top, 0px)))}}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none;padding:0}
 a{color:var(--rose)}
-#app{position:fixed;top:0;left:0;right:0;bottom:0;height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;background:var(--cream)}
+#app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-width:560px;margin:0 auto;background:var(--cream)}
 #app::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--safe-top);background:var(--espresso);z-index:5;pointer-events:none}
 #view{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .head{background:var(--espresso);color:#fff;padding:calc(var(--safe-top) + 16px) 20px 20px;display:flex;flex-direction:column;gap:6px}
