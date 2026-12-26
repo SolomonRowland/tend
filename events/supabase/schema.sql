@@ -1,4 +1,4 @@
--- Tent & Table database (version 24).
+-- Tent & Table database (version 25).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -428,6 +428,7 @@ create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 -- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
 -- version 23: six small indexes that keep deletes quick as the data grows (at the end)
 -- version 24: board meeting minutes (tables ed_board, ed_meetings, ed_meeting_items and the ed-board storage folder, at the end)
+-- version 25: board agenda items gain a purpose, a description, whether a decision is needed and who follows up; meetings list who is expected (at the end)
 -- version 21: each agenda segment belongs to one day of the event, so a multi-day event has an agenda for each day
 alter table public.ed_agenda add column if not exists on_date date;
 
@@ -1210,6 +1211,23 @@ begin
     drop policy if exists ed_board_audio_delete on storage.objects;
     create policy ed_board_audio_delete on storage.objects for delete to authenticated
       using (bucket_id = 'ed-board' and exists (select 1 from public.ed_orgs o where o.id::text = (storage.foldername(objects.name))[1] and public.ed_is_owner(o.id)));
+  end if;
+end $$;
+
+-- version 25: a fuller agenda item, and who is expected at a meeting
+alter table public.ed_meetings add column if not exists invited jsonb not null default '[]'::jsonb;
+alter table public.ed_meeting_items add column if not exists purpose text not null default '';
+alter table public.ed_meeting_items add column if not exists details text not null default '';
+alter table public.ed_meeting_items add column if not exists needs_decision boolean not null default false;
+alter table public.ed_meeting_items add column if not exists owner text not null default '';
+alter table public.ed_meeting_items add column if not exists due_on date;
+alter table public.ed_meeting_items add column if not exists follow_done boolean not null default false;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ed_meetings_invited_chk') then
+    alter table public.ed_meetings add constraint ed_meetings_invited_chk check (jsonb_typeof(invited) = 'array' and pg_column_size(invited) < 8000);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'ed_meeting_items_v25_chk') then
+    alter table public.ed_meeting_items add constraint ed_meeting_items_v25_chk check (length(purpose) <= 500 and length(details) <= 5000 and length(owner) <= 120);
   end if;
 end $$;
 

@@ -56,6 +56,7 @@ On a phone, open the live app and add it to your home screen (iPhone: Safari > S
 - `data.js` is the data layer: `CloudDB` (Supabase) and `DemoDB` (browser storage, same API) plus the demo ministry.
 - `app.js` is the screens, and `mail.js` is the email builder.
 - `board.js` is the Board tab (meetings, votes, recording, minutes). `jspdf.js` (MIT, jsPDF 2.5.2) makes the minutes PDF and loads only when someone shares one.
+- `vendor/mediabunny.min.mjs` (MPL 2.0, Mediabunny) reads an imported audio file a little at a time so an hour-long recording can be typed out.
 - `vendor/speech/` is the speech model that types out board recordings on the device (Whisper tiny English, about 41 MB, see its README). It is run by `@huggingface/transformers` 4.3.2 from cdn.jsdelivr.net and is fetched only when a meeting is recorded.
 - `help/guides.js` and `help/img/` are the Help Center's guides and pictures.
 - `sw.js` keeps the app working offline; bump its cache name with every release, and `APP_VER` in `app.js` with it. `events/` only forwards old links.
