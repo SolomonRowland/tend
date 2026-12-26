@@ -318,7 +318,9 @@ function loadAll() {
     var ids = r[0].map(function (e) { return e.id; });
     return Promise.all(EVENT_TABLES.map(function (t) { return DB.listIn(t, 'event_id', ids); })).then(function (rr) { EVENT_TABLES.forEach(function (t, i) { S.db[t] = rr[i]; }); })
       .then(function () { return DB.list('ed_mailings', 'org_id', oid).then(function (m) { S.db.ed_mailings = m; }, function () { S.db.ed_mailings = []; }); })
-      .then(function () { return DB.list('ed_cal', 'org_id', oid).then(function (c) { S.db.ed_cal = c; setTimeout(calSync, 1500); }, function () { S.db.ed_cal = []; }); });
+      .then(function () { return DB.list('ed_cal', 'org_id', oid).then(function (c) { S.db.ed_cal = c; setTimeout(calSync, 1500); }, function () { S.db.ed_cal = []; }); })
+      // board minutes: the database hands these rows only to the owner and the board members the owner listed
+      .then(function () { S.db.ed_board = []; S.db.ed_meetings = []; S.db.ed_meeting_items = []; return DB.list('ed_board', 'org_id', oid).then(function (b) { S.db.ed_board = b; if (!isBoard()) return; return Promise.all([DB.list('ed_meetings', 'org_id', oid), DB.list('ed_meeting_items', 'org_id', oid)]).then(function (x) { S.db.ed_meetings = x[0]; S.db.ed_meeting_items = x[1]; }); }).catch(function () {}); });
   });
 }
 function refreshEvent() {
@@ -401,6 +403,7 @@ function render() {
   else if (!S.user) h = viewAuth();
   else if (!S.acct) h = viewSetup();
   else if (S.ev) h = viewWorkspace();
+  else if (S.mtg && S.tab === 'board' && isBoard()) h = viewMeeting();
   else h = viewShell();
   $('#app').innerHTML = offlineBar() + h;
   if (S.formKeep) {
@@ -896,10 +899,11 @@ function viewSetup() {
 /* ================================================================ ministry shell */
 function viewShell() {
   if (S.tab === 'settings') return viewSettings();
-  var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : viewHome();
+  if (S.tab === 'board' && !isBoard()) S.tab = 'home';
+  var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : S.tab === 'board' ? viewBoard() : viewHome();
   var me = myMember(), hr = new Date().getHours();
-  var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: 'Directory', mine: 'My Stuff' }[S.tab];
-  var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : '';
+  var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: 'Directory', mine: 'My Stuff', board: 'Board' }[S.tab];
+  var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Meetings and minutes · board members only' : '';
   return head(title, sub, logoMark(),
       (S.tab === 'events' ? '<button class="btn sm newev" data-a="new-event" aria-label="New Event">' + IC.plus + '<span> New Event</span></button>' : '') + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
     '<main>' + body + demoNote() + '</main>' +
@@ -908,7 +912,7 @@ function viewShell() {
 // The four main places. On a phone it is the bottom bar (hidden inside an event, which has its own back button);
 // on a wide screen it is a sidebar that stays put inside events too.
 function mainNav(cur, cls) {
-  return '<nav class="bottomnav' + (cls ? ' ' + cls : '') + '" aria-label="Main"><div class="navbrand">' + logoMark() + '<b>' + esc(org().name) + '</b></div>' + [['home', 'Home', IC.home], ['mine', 'My Stuff', IC.user], ['events', 'Events', IC.cal], ['directory', 'Directory', IC.book]].map(function (t) {
+  return '<nav class="bottomnav' + (cls ? ' ' + cls : '') + '" aria-label="Main"><div class="navbrand">' + logoMark() + '<b>' + esc(org().name) + '</b></div>' + [['home', 'Home', IC.home], ['mine', 'My Stuff', IC.user], ['events', 'Events', IC.cal], ['directory', 'Directory', IC.book]].concat(isBoard() ? [['board', 'Board', IC.board]] : []).map(function (t) {
     return '<button data-a="nav" data-v="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>';
   }).join('') + '</nav>';
 }
@@ -2425,8 +2429,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 63';
+var APP_VER = 'Version 64';
 var CHANGES = [
+  ['2026-12-26', ['Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
@@ -3019,7 +3024,7 @@ var A = {
     p.then(done, done);
   },
   'sheet-del': function () { if (S.sheet && S.sheet.del) S.sheet.del(); },
-  nav: function (t) { S.tab = t.getAttribute('data-v'); if (S.ev) { closeEvent(); return; } render(); window.scrollTo(0, 0); },
+  nav: function (t) { S.tab = t.getAttribute('data-v'); S.mtg = null; if (S.ev) { closeEvent(); return; } render(); window.scrollTo(0, 0); },
   'auth-via': function (t) { S.authVia = t.getAttribute('data-v'); S.authMsg = ''; S.otpPhone = ''; render(); },
   'otp-change': function () { S.otpPhone = ''; S.authMsg = ''; render(); },
   'otp-resend': function () { var ph = S.otpPhone; S.authMsg = ''; DB.sendCode(ph).then(function () { toast('Code sent again'); }, function (e) { S.authMsg = otpErr(e); render(); }); },

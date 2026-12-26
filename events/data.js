@@ -15,7 +15,8 @@ var CASCADE = {
   ed_events: EVENT_TABLES.map(function (t) { return [t, 'event_id']; }).concat([['ed_mailings', 'event_id']]),
   ed_people: [['ed_event_people', 'person_id']], ed_vendors: [['ed_event_vendors', 'vendor_id']],
   ed_contacts: [['ed_event_contacts', 'contact_id']], ed_equipment: [['ed_event_equipment', 'equipment_id']],
-  ed_items: [['ed_signups', 'item_id']]
+  ed_items: [['ed_signups', 'item_id']],
+  ed_meetings: [['ed_meeting_items', 'meeting_id']]
 };
 
 function uuid() {
@@ -87,6 +88,10 @@ function CloudDB() {
     remove: function (t, id) { return q(sb.from(t).delete().eq('id', id)); },
     rpc: function (name, args) { return q(sb.rpc(name, args)); },
     // bulk email: photos go to public storage, recipients are queued one row each, and the ed-mail function does the sending
+    // board meeting recordings: a private folder only the board can open; playback uses a link that works for one hour
+    boardUpload: function (path, blob) { return sb.storage.from('ed-board').upload(path, blob, { upsert: true, contentType: blob.type || 'audio/webm' }).then(function (r) { if (r.error) throw r.error; return path; }); },
+    boardUrl: function (path) { return sb.storage.from('ed-board').createSignedUrl(path, 3600).then(function (r) { if (r.error) throw r.error; return r.data.signedUrl; }); },
+    boardRemove: function (path) { return sb.storage.from('ed-board').remove([path]).then(function () {}, function () {}); },
     upload: function (path, blob) { return sb.storage.from('ed-mail').upload(path, blob, { upsert: true, contentType: blob.type || 'image/jpeg', cacheControl: '31536000' }).then(function (r) { if (r.error) throw r.error; return sb.storage.from('ed-mail').getPublicUrl(path).data.publicUrl; }); },
     mailQueue: function (mid, oid, list) {
       var chunks = []; for (var i = 0; i < list.length; i += 200) chunks.push(list.slice(i, i + 200));
@@ -220,6 +225,9 @@ function DemoDB() {
     notifyLog: function () { return ok([]); },
     notify: function () { return ok({ sent: 0, errors: ['The demo can’t send real texts or emails.'] }); },
     pushSave: function () { return ok(); }, pushDrop: function () { return ok(); },
+    boardUpload: function (path, blob) { DEMO_AUDIO[path] = URL.createObjectURL(blob); return ok(path); },
+    boardUrl: function (path) { return DEMO_AUDIO[path] ? ok(DEMO_AUDIO[path]) : fail('The demo keeps a recording only until the page is closed.'); },
+    boardRemove: function (path) { delete DEMO_AUDIO[path]; return ok(); },
     updateMe: function (oid, f) { T('ed_members').forEach(function (m) { if (m.user_id === D.me.id) Object.assign(m, f); }); persist(); return ok(); },
     changeEmail: function (e) { D.me.email = e; T('ed_members').forEach(function (m) { if (m.user_id === D.me.id) m.email = e; }); persist(); return ok(); },
     changePassword: function () { return ok(); },
@@ -242,6 +250,7 @@ function DemoDB() {
 }
 
 /* ---------------------------------------------------------------- demo data */
+var DEMO_AUDIO = {};
 function demoSeed() {
   var t = {}; function T(n) { return t[n] || (t[n] = []); }
   function add(n, row) { row = Object.assign({ id: uuid(), created_at: new Date().toISOString() }, row); T(n).push(row); return row; }
@@ -460,5 +469,27 @@ function demoSeed() {
   add('ed_budget', { org_id: O, year: y, name: 'Worship Nights', planned: 1200, event_id: null, notes: 'Snacks and sound for 4 nights a year' });
   add('ed_budget', { org_id: O, year: y, name: 'Outreach Supplies', planned: 1500, event_id: null, notes: '' });
   add('ed_budget', { org_id: O, year: y, name: 'Equipment Repairs', planned: 600, event_id: null, notes: 'Generator needs a carburetor.' });
+  // ---------- Board
+  var seats = [['Solomon Rowland', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Gary Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]
+    .map(function (x, i) { return add('ed_board', { org_id: O, name: x[0], title: x[1], user_id: x[2], active: true, sort: i }); });
+  var sid = function (i) { return seats[i].id; }, att = {}; seats.forEach(function (b, i) { att[b.id] = i === 5 ? 'absent' : i === 4 ? 'remote' : 'present'; });
+  var allYes = {}; seats.forEach(function (b, i) { if (i !== 5) allYes[b.id] = 'yes'; });
+  var split = Object.assign({}, allYes); split[sid(3)] = 'no'; split[sid(2)] = 'recused';
+  var past = addDays(today, -28), m1 = add('ed_meetings', { org_id: O, title: 'November Board Meeting', kind: 'regular', on_date: past, start_time: '18:30', location: 'Fellowship Room', status: 'adjourned', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4,
+    called_at: past + 'T18:32:00', adjourned_at: past + 'T19:41:00', attendance: att, guests: '', notice: 'Emailed to all directors 7 days before.', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
+  [['order', 'Call To Order And Opening Prayer', 'Solomon Rowland', 'Called to order at 6:32 PM. Pam opened in prayer.'],
+   ['roll', 'Roll Call And Quorum', 'Pam Hughes', 'Five of six directors present, one by video. Quorum met.'],
+   ['conflict', 'Conflict Of Interest Check', 'Solomon Rowland', 'Gary noted his brother owns Big Top Tent Rentals and will step out of that vote.'],
+   ['minutes', 'Approve The Last Meeting’s Minutes', 'Pam Hughes', 'October minutes reviewed. No corrections.', 'Approve the October minutes as written.', 'Denise Clark', 'Marcus Reed', allYes, 'passed'],
+   ['report', 'Financial Report', 'Gary Hughes', 'Checking $14,220. Revival fund $6,300 of $9,000 raised. No unusual expenses.'],
+   ['new', 'Tent Rental Contract For The Revival', 'Solomon Rowland', 'Two quotes reviewed. Big Top is $400 less and includes setup. Denise would rather wait for a third quote.', 'Approve the Big Top Tent Rentals contract for $2,800.', 'Marcus Reed', 'Pam Hughes', split, 'passed', 'Solomon signs the contract by Friday.'],
+   ['new', 'Buy A Second Generator', 'Marcus Reed', 'Not urgent this year. Revisit after the revival budget closes.', 'Buy a second 7500W generator for $1,100.', 'Marcus Reed', '', {}, 'tabled'],
+   ['next', 'Next Meeting Date', '', 'Next regular meeting in four weeks, same time and place.'],
+   ['adjourn', 'Closing Prayer And Adjournment', 'Solomon Rowland', 'Adjourned at 7:41 PM.']
+  ].forEach(function (x, i) { add('ed_meeting_items', { org_id: O, meeting_id: m1.id, sort: i, kind: x[0], title: x[1], presenter: x[2], notes: x[3], motion: x[4] || '', moved_by: x[5] || '', seconded_by: x[6] || '', votes: x[7] || {}, result: x[8] || '', follow_up: x[9] || '' }); });
+  var m2 = add('ed_meetings', { org_id: O, title: 'December Board Meeting', kind: 'regular', on_date: addDays(today, 2), start_time: '18:30', location: 'Fellowship Room', status: 'scheduled', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4, attendance: {}, guests: '', notice: '', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
+  [['order', 'Call To Order And Opening Prayer', 'Solomon Rowland'], ['roll', 'Roll Call And Quorum', 'Pam Hughes'], ['conflict', 'Conflict Of Interest Check', 'Solomon Rowland'], ['minutes', 'Approve The Last Meeting’s Minutes', 'Pam Hughes'], ['report', 'Financial Report', 'Gary Hughes'], ['report', 'Ministry Reports', ''], ['old', 'Old Business', ''], ['new', 'New Business', ''], ['next', 'Next Meeting Date', ''], ['adjourn', 'Closing Prayer And Adjournment', 'Solomon Rowland']]
+    .forEach(function (x, i) { add('ed_meeting_items', { org_id: O, meeting_id: m2.id, sort: i, kind: x[0], title: x[1], presenter: x[2], notes: '', motion: '', moved_by: '', seconded_by: '', votes: {}, result: '', follow_up: '' }); });
+
   return { me: me, t: t };
 }

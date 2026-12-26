@@ -6,7 +6,7 @@ window.ED_HELP = {
   groups: [
     { t: 'Getting Started', ids: ['nav', 'search', 'first'] },
     { t: 'Inside An Event', ids: ['team', 'volunteers', 'guests', 'agenda', 'tasks', 'money', 'prayer', 'share'] },
-    { t: 'Your Ministry', ids: ['mine', 'directory', 'settings', 'install', 'notify'] }
+    { t: 'Your Ministry', ids: ['mine', 'directory', 'board', 'settings', 'install', 'notify'] }
   ],
   guides: {
     nav: {
@@ -174,6 +174,21 @@ window.ED_HELP = {
         ['No signal?', 'The app opens with the last copy it saved, so event-day lists still work. Changes wait until you are back online.', '']
       ],
       see: ['settings', 'notify']
+    },
+    board: {
+      t: 'Board Meetings And Minutes', s: 'Schedule a meeting, take votes, record it and lock the minutes', ic: 'book', keys: 'board directors minutes motion vote quorum record recording transcript illinois nonprofit not for profit agenda approve lock pdf',
+      intro: 'The Board tab is only for the account owner and the board members the owner lists. Nobody else on your account can see it. It follows the Illinois rules for a not-for-profit board; your own bylaws still come first.',
+      steps: [
+        ['List your board members', 'Only the account owner can do this. Open <b>Board</b>, then <b>Add</b> beside Board Members. Type the name, pick the office, and under <b>Login</b> choose their login so they can open the Board tab. A director without a login is still listed for attendance and votes. Illinois needs at least three directors.', ''],
+        ['Schedule a meeting', 'Tap <b>Schedule Meeting</b>. Give it a name, date, time and place, and say how notice was given. It starts with a standard agenda that you can change: opening, roll call, conflict of interest check, last meeting’s minutes, reports, old and new business, next date and closing.', ''],
+        ['Take attendance', 'Open the meeting and mark each director <b>Here</b>, <b>Remote</b> or <b>Absent</b>. The app shows whether you have a quorum. Then tap <b>Call To Order</b>; the time goes into the minutes.', ''],
+        ['Notes, motions and votes', 'Tap an agenda item to type discussion notes. If the board votes, type the motion, who moved and who seconded, then tap each director’s vote: <b>Yes</b>, <b>No</b>, <b>Abstain</b> or <b>Recused</b>. <b>Everyone Voted Yes</b> fills them all in. The app says whether it passes. Use <b>Tabled</b> for something put off, and write why in the notes.', ''],
+        ['Record the meeting', 'Under Recording, tick that everyone has agreed, then <b>Start Recording</b>. You can type notes while it records without stopping it. Keep the app open and on screen. <b>Stop And Save</b> keeps the audio with the meeting, and <b>Listen And Read</b> plays it back with the words in red on a white page. Tap a line to hear that moment.', ''],
+        ['Adjourn and share', 'Tap <b>Adjourn</b> when you close. <b>Share PDF</b> makes a file with your logo at the top left that you can text or email. Until the board approves them, the minutes are marked as a draft.', ''],
+        ['Approve and lock at the next meeting', 'At the next meeting, open <b>Approve The Last Meeting’s Minutes</b>, read them, and take the vote. When it passes, tap <b>Approve And Lock</b>. Locked minutes can’t be changed; only the account owner can unlock them to correct a mistake.', '']
+      ],
+      tips: ['Live typing of the words depends on the phone or browser. If it isn’t available, the audio is still saved.', 'Illinois law requires everyone’s consent before a private meeting is recorded.', 'Tap <b>Illinois Board Meeting Basics</b> on the Board tab for a plain summary of the rules. It is a guide, not legal advice.'],
+      see: ['settings', 'directory']
     },
     notify: {
       t: 'Get Notifications On Your Phone', s: 'Pop-ups for sign-ups, tasks due and events coming up', ic: 'bell', keys: 'notifications push pop-up alert phone badge reminders',

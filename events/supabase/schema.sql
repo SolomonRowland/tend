@@ -1,4 +1,4 @@
--- Tent & Table database (version 23).
+-- Tent & Table database (version 24).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -427,6 +427,7 @@ create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 -- Upgrades from versions 12 to 22 (they come after every table above exists).
 -- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
 -- version 23: six small indexes that keep deletes quick as the data grows (at the end)
+-- version 24: board meeting minutes (tables ed_board, ed_meetings, ed_meeting_items and the ed-board storage folder, at the end)
 -- version 21: each agenda segment belongs to one day of the event, so a multi-day event has an agenda for each day
 alter table public.ed_agenda add column if not exists on_date date;
 
@@ -993,10 +994,10 @@ begin
     insert into storage.buckets (id, name, public) values ('ed-mail', 'ed-mail', true) on conflict (id) do nothing;
     drop policy if exists ed_mail_upload on storage.objects;
     create policy ed_mail_upload on storage.objects for insert to authenticated
-      with check (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(name))[1]));
+      with check (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(objects.name))[1]));
     drop policy if exists ed_mail_replace on storage.objects;
     create policy ed_mail_replace on storage.objects for update to authenticated
-      using (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(name))[1]));
+      using (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(objects.name))[1]));
   end if;
 end $$;
 
@@ -1067,6 +1068,150 @@ create index if not exists ed_invites_created_by_idx on public.ed_invites (creat
 create index if not exists ed_mail_rcpt_org_idx on public.ed_mail_rcpt (org_id);
 create index if not exists ed_mailings_event_idx on public.ed_mailings (event_id);
 create index if not exists ed_orgs_created_by_idx on public.ed_orgs (created_by);
+
+-- ============================================================ board meeting minutes (version 24)
+-- Only the account owner and the logins the owner lists as board members can see or change any of this.
+-- ed_board is the roster of directors. A director can be a login (user_id) or just a name, for a director
+-- who doesn't use the app. The owner is the only one who can change the roster.
+create table if not exists public.ed_board (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  user_id uuid references auth.users (id) on delete set null,
+  name text not null check (length(name) between 1 and 120),
+  title text not null default 'Director' check (length(title) <= 60),
+  active boolean not null default true,
+  sort int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists ed_board_org_idx on public.ed_board (org_id);
+create unique index if not exists ed_board_user_idx on public.ed_board (org_id, user_id) where user_id is not null;
+
+create or replace function public.ed_is_board(oid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.ed_is_owner(oid) or exists (select 1 from public.ed_board b where b.org_id = oid and b.user_id = auth.uid() and b.active);
+$$;
+
+-- One row per board meeting. attendance and the votes on each item are keyed by ed_board.id.
+-- Once the board approves a meeting's minutes (status 'approved') they are locked: only the owner can reopen them.
+create table if not exists public.ed_meetings (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  title text not null check (length(title) between 1 and 160),
+  kind text not null default 'regular' check (kind in ('regular', 'special', 'annual')),
+  on_date date,
+  start_time text not null default '' check (length(start_time) <= 10),
+  location text not null default '' check (length(location) <= 200),
+  remote text not null default '' check (length(remote) <= 300),
+  status text not null default 'scheduled' check (status in ('scheduled', 'open', 'adjourned', 'approved')),
+  chair text not null default '' check (length(chair) <= 120),
+  secretary text not null default '' check (length(secretary) <= 120),
+  quorum int check (quorum between 1 and 99),
+  called_at timestamptz,
+  adjourned_at timestamptz,
+  attendance jsonb not null default '{}'::jsonb check (jsonb_typeof(attendance) = 'object' and pg_column_size(attendance) < 8000),
+  guests text not null default '' check (length(guests) <= 1000),
+  notice text not null default '' check (length(notice) <= 500),
+  notes text not null default '' check (length(notes) <= 20000),
+  record_consent boolean not null default false,
+  audio_path text not null default '' check (length(audio_path) <= 300),
+  audio_secs int not null default 0,
+  transcript jsonb not null default '[]'::jsonb check (jsonb_typeof(transcript) = 'array' and pg_column_size(transcript) < 900000),
+  marks jsonb not null default '[]'::jsonb check (jsonb_typeof(marks) = 'array' and pg_column_size(marks) < 200000),
+  approved_at timestamptz,
+  approved_in uuid references public.ed_meetings (id) on delete set null,
+  approved_note text not null default '' check (length(approved_note) <= 2000),
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ed_meetings_org_idx on public.ed_meetings (org_id, on_date);
+create index if not exists ed_meetings_approved_in_idx on public.ed_meetings (approved_in);
+create index if not exists ed_meetings_created_by_idx on public.ed_meetings (created_by);
+
+create table if not exists public.ed_meeting_items (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  meeting_id uuid not null references public.ed_meetings (id) on delete cascade,
+  sort int not null default 0,
+  kind text not null default 'other' check (length(kind) <= 20),
+  title text not null check (length(title) between 1 and 200),
+  presenter text not null default '' check (length(presenter) <= 120),
+  notes text not null default '' check (length(notes) <= 20000),
+  motion text not null default '' check (length(motion) <= 2000),
+  moved_by text not null default '' check (length(moved_by) <= 120),
+  seconded_by text not null default '' check (length(seconded_by) <= 120),
+  votes jsonb not null default '{}'::jsonb check (jsonb_typeof(votes) = 'object' and pg_column_size(votes) < 8000),
+  result text not null default '' check (result in ('', 'passed', 'failed', 'tabled')),
+  follow_up text not null default '' check (length(follow_up) <= 1000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ed_meeting_items_meeting_idx on public.ed_meeting_items (meeting_id, sort);
+create index if not exists ed_meeting_items_org_idx on public.ed_meeting_items (org_id);
+
+-- Is this meeting still open for changes by the person asking? Approved minutes are locked for everyone but the owner.
+create or replace function public.ed_meeting_open(mid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.ed_meetings m where m.id = mid and public.ed_is_board(m.org_id) and (m.status <> 'approved' or public.ed_is_owner(m.org_id)));
+$$;
+
+drop trigger if exists ed_touch on public.ed_meetings;
+create trigger ed_touch before update on public.ed_meetings for each row execute function public.ed_touch();
+drop trigger if exists ed_touch on public.ed_meeting_items;
+create trigger ed_touch before update on public.ed_meeting_items for each row execute function public.ed_touch();
+
+alter table public.ed_board enable row level security;
+alter table public.ed_meetings enable row level security;
+alter table public.ed_meeting_items enable row level security;
+revoke all on public.ed_board, public.ed_meetings, public.ed_meeting_items from anon;
+
+drop policy if exists ed_board_read on public.ed_board;
+create policy ed_board_read on public.ed_board for select to authenticated using (public.ed_is_board(org_id));
+drop policy if exists ed_board_write on public.ed_board;
+create policy ed_board_write on public.ed_board for all to authenticated using (public.ed_is_owner(org_id)) with check (public.ed_is_owner(org_id));
+
+drop policy if exists ed_meetings_read on public.ed_meetings;
+create policy ed_meetings_read on public.ed_meetings for select to authenticated using (public.ed_is_board(org_id));
+drop policy if exists ed_meetings_add on public.ed_meetings;
+create policy ed_meetings_add on public.ed_meetings for insert to authenticated with check (public.ed_is_board(org_id) and (status <> 'approved' or public.ed_is_owner(org_id)));
+drop policy if exists ed_meetings_change on public.ed_meetings;
+create policy ed_meetings_change on public.ed_meetings for update to authenticated
+  using (public.ed_is_board(org_id) and (status <> 'approved' or public.ed_is_owner(org_id))) with check (public.ed_is_board(org_id));
+drop policy if exists ed_meetings_delete on public.ed_meetings;
+create policy ed_meetings_delete on public.ed_meetings for delete to authenticated
+  using (public.ed_is_board(org_id) and (status <> 'approved' or public.ed_is_owner(org_id)));
+
+drop policy if exists ed_meeting_items_read on public.ed_meeting_items;
+create policy ed_meeting_items_read on public.ed_meeting_items for select to authenticated using (public.ed_is_board(org_id));
+drop policy if exists ed_meeting_items_write on public.ed_meeting_items;
+create policy ed_meeting_items_write on public.ed_meeting_items for all to authenticated
+  using (public.ed_is_board(org_id) and public.ed_meeting_open(meeting_id))
+  with check (public.ed_is_board(org_id) and public.ed_meeting_open(meeting_id)
+    and exists (select 1 from public.ed_meetings m where m.id = meeting_id and m.org_id = ed_meeting_items.org_id));
+
+grant select, insert, update, delete on public.ed_board, public.ed_meetings, public.ed_meeting_items to authenticated;
+revoke all on function public.ed_is_board(uuid), public.ed_meeting_open(uuid) from public;
+grant execute on function public.ed_is_board(uuid), public.ed_meeting_open(uuid) to authenticated;
+
+-- Meeting recordings live in a private storage folder, one folder per ministry. Only the board can reach them.
+do $$
+begin
+  if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
+    insert into storage.buckets (id, name, public) values ('ed-board', 'ed-board', false) on conflict (id) do nothing;
+    drop policy if exists ed_board_audio_read on storage.objects;
+    create policy ed_board_audio_read on storage.objects for select to authenticated
+      using (bucket_id = 'ed-board' and exists (select 1 from public.ed_orgs o where o.id::text = (storage.foldername(objects.name))[1] and public.ed_is_board(o.id)));
+    drop policy if exists ed_board_audio_add on storage.objects;
+    create policy ed_board_audio_add on storage.objects for insert to authenticated
+      with check (bucket_id = 'ed-board' and exists (select 1 from public.ed_orgs o where o.id::text = (storage.foldername(objects.name))[1] and public.ed_is_board(o.id)));
+    drop policy if exists ed_board_audio_change on storage.objects;
+    create policy ed_board_audio_change on storage.objects for update to authenticated
+      using (bucket_id = 'ed-board' and exists (select 1 from public.ed_orgs o where o.id::text = (storage.foldername(objects.name))[1] and public.ed_is_board(o.id)));
+    drop policy if exists ed_board_audio_delete on storage.objects;
+    create policy ed_board_audio_delete on storage.objects for delete to authenticated
+      using (bucket_id = 'ed-board' and exists (select 1 from public.ed_orgs o where o.id::text = (storage.foldername(objects.name))[1] and public.ed_is_owner(o.id)));
+  end if;
+end $$;
 
 -- Small helpers the functions above use. Nobody needs to call them directly.
 revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_login_phone() from public, anon, authenticated;
