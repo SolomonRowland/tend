@@ -305,18 +305,129 @@ function sharePdf(m) {
    The audio is recorded on this device and saved to a private folder only the board can open. Where the browser can
    turn speech into text (Chrome, Edge, and Safari on recent iPhones), the words are saved with the time they were said. */
 var REC = null;
+
+/* ---------- typing out the words, free, on the device itself
+   A small speech model (Whisper tiny, English) runs in the browser, so no sound is sent anywhere and nothing is paid for.
+   Its files ship with the app in vendor/speech (about 41 MB) and are fetched the first time a meeting is recorded; the
+   browser keeps them after that. While recording, the microphone's sound is also gathered at the model's rate and handed
+   to it about 25 seconds at a time, cut at a quiet moment so no word is split. */
+var WH = { pipe: null, loading: null, RATE: 16000, ENGINE: 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js' };
+function whWay() { try { return localStorage.getItem('ed.speech.way') || ''; } catch (e) { return ''; } }
+function whLoad(say) {
+  if (WH.pipe) return Promise.resolve(WH.pipe);
+  if (!WH.loading) WH.loading = import(WH.ENGINE).then(function (T) {
+    // in a helper thread where the phone allows it, so the app stays quick; in the page itself where that once failed
+    var plain = whWay() === 'main';
+    try { var w = T.env.backends && T.env.backends.onnx && T.env.backends.onnx.wasm; if (w) { if (plain) { w.proxy = false; w.numThreads = 1; } else w.proxy = true; } } catch (e) {}
+    T.env.allowRemoteModels = false; T.env.allowLocalModels = true; T.env.localModelPath = new URL('./vendor/speech/', location.href).pathname;
+    var sizes = {}, M = 'onnx-community/whisper-tiny.en';
+    var opts = { progress_callback: function (p) { if (p && p.file && p.total) { sizes[p.file] = [p.loaded || 0, p.total]; var v = Object.keys(sizes).map(function (k) { return sizes[k]; }); if (say) say(v.reduce(function (x, y) { return x + y[0]; }, 0) / v.reduce(function (x, y) { return x + y[1]; }, 0)); } } };
+    return Promise.all([T.AutoTokenizer.from_pretrained(M, opts), T.AutoProcessor.from_pretrained(M, opts), T.AutoModelForSpeechSeq2Seq.from_pretrained(M, Object.assign({ dtype: 'q8' }, opts))]).then(function (r) {
+      var pipe = new T.AutomaticSpeechRecognitionPipeline({ task: 'automatic-speech-recognition', model: r[2], tokenizer: r[0], processor: r[1] });
+      // a one-second warm-up proves the model really runs here. Where the helper thread never answers, the plain way is used next time.
+      return Promise.race([pipe(new Float32Array(WH.RATE), { return_timestamps: true }), new Promise(function (ok, no) { setTimeout(function () { no(new Error('stalled')); }, 60000); })]).then(function () { WH.pipe = pipe; return pipe; },
+        function (e) { if (!plain) try { localStorage.setItem('ed.speech.way', 'main'); } catch (x) {} throw e; });
+    });
+  }).catch(function (e) { WH.loading = null; throw e; });
+  return WH.loading;
+}
+function whQuiet(pcm) { var s = 0, n = 0; for (var i = 0; i < pcm.length; i += 4) { s += pcm[i] * pcm[i]; n++; } return Math.sqrt(s / Math.max(1, n)) < 0.004; }
+// where to cut near `at` samples: the quietest tenth of a second within two seconds either side
+function whCut(pcm, at) { var R = WH.RATE, win = R / 10, from = Math.max(win, at - R * 2), to = Math.min(pcm.length - win, at + R * 2), best = at, low = Infinity; for (var i = from; i + win <= to; i += win / 2) { var s = 0; for (var j = i; j < i + win; j += 4) s += pcm[j] * pcm[j]; if (s < low) { low = s; best = i + win / 2; } } return Math.max(1, Math.min(pcm.length - 1, Math.round(best))); }
+// things the model writes when it hears no words
+var WH_NOISE = /^\s*([\[(].*[\])]|\*.*\*|you|thank you\.?|thanks for watching[.!]?|\.+|bye\.?)\s*$/i;
+// the words in up to 30 seconds of sound, as lines { t: seconds from the start of the recording, s: text }
+function whHear(pcm, t0) {
+  if (whQuiet(pcm)) return Promise.resolve([]);
+  return whLoad().then(function (p) { return p(pcm, { return_timestamps: true }); }).then(function (res) {
+    var ch = (res.chunks || []).map(function (c) { return { t: Math.round(t0 + ((c.timestamp && c.timestamp[0]) || 0)), s: String(c.text || '').replace(/\s+/g, ' ').trim() }; });
+    if (!ch.length && res.text) ch = [{ t: Math.round(t0), s: String(res.text).trim() }];
+    return ch.filter(function (c) { return c.s && !WH_NOISE.test(c.s) && !/[\u266A-\u266C\u2669]/.test(c.s); });
+  });
+}
+// the microphone's sound at the model's rate, gathered while the recorder runs
+function whTap(stream) {
+  var AC = window.AudioContext || window.webkitAudioContext; if (!AC || !REC) return;
+  var ac; try { ac = new AC({ sampleRate: WH.RATE }); } catch (e) { try { ac = new AC(); } catch (x) { return; } }
+  var src = ac.createMediaStreamSource(stream), node = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+  var step = ac.sampleRate / WH.RATE;
+  REC.ac = ac; REC.buf = new Float32Array(WH.RATE * 32); REC.bufN = 0; REC.heard = 0; REC.q = []; REC.qDone = 0; REC.qAll = 0;
+  node.onaudioprocess = function (e) {
+    if (!REC || REC.state !== 'on' || REC.paused || REC.wh === 'off') return;
+    var d = e.inputBuffer.getChannelData(0), m = Math.floor(d.length / step);
+    for (var i = 0; i < m && REC.bufN < REC.buf.length; i++) { var a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)), v = 0; for (var k = a; k < b; k++) v += d[k]; REC.buf[REC.bufN++] = v / (b - a); }
+    if (REC.bufN >= WH.RATE * 27) whFlush(false);
+  };
+  src.connect(node); node.connect(mute); mute.connect(ac.destination);
+  if (ac.state === 'suspended' && ac.resume) ac.resume().catch(function () {});
+}
+// hand the gathered sound to the model: all of it at the end, otherwise up to a quiet moment near 24 seconds
+function whFlush(all) {
+  if (!REC || !REC.buf || !REC.bufN) return;
+  var n = all ? REC.bufN : whCut(REC.buf.subarray(0, REC.bufN), WH.RATE * 24), piece = REC.buf.slice(0, n);
+  REC.buf.copyWithin(0, n, REC.bufN); REC.bufN -= n;
+  var t0 = REC.heard / WH.RATE; REC.heard += n;
+  if (piece.length < WH.RATE * 0.4) return;
+  if (REC.q.length >= 60) { REC.whSkipped = true; return; } // a phone far too slow to keep up: the audio is still whole
+  REC.q.push({ pcm: piece, t0: t0 }); REC.qAll++; whPump();
+}
+function whPump() {
+  if (!REC || REC.qBusy || !REC.q.length || REC.wh !== 'on') { whDone(); return; }
+  var me = REC, job = REC.q.shift(); REC.qBusy = true;
+  whHear(job.pcm, job.t0).then(function (lines) { lines.forEach(function (l) { me.lines.push(l); }); me.lines.sort(function (a, b) { return a.t - b.t; }); }, function () {}).then(function () {
+    me.qBusy = false; me.qDone++; if (REC !== me) return;
+    var el = document.getElementById('recwords'); if (el) el.innerHTML = recWords(); if (REC.state === 'typing') { var c = document.getElementById('typing'); if (c) c.textContent = typingText(); }
+    whPump();
+  });
+}
+function recWords() { var l = REC && REC.lines.slice(-2); return l && l.length ? l.map(function (x) { return '<div><small>' + mmss(x.t) + '</small> ' + esc(x.s) + '</div>'; }).join('') : '<div class="muted">The words appear here a little after they’re said.</div>'; }
+function typingText() { return 'Typing out the last of the words… ' + Math.min(REC.qDone, REC.qAll) + ' of ' + REC.qAll + ' parts. Keep the app open.'; }
+// after the audio is saved: when the last piece has been typed out, the words are saved with the meeting
+function whDone() {
+  if (!REC || REC.state !== 'typing' || REC.qBusy || (REC.q.length && REC.wh === 'on')) return;
+  var m = byId('ed_meetings', REC.mid), lines = REC.lines, marks = REC.marks; REC = null;
+  if (!m) { render(); return; }
+  DB.save('ed_meetings', Object.assign({}, m, { transcript: lines, marks: marks })).then(function (r) { put('ed_meetings', r); render(); toast('Recording and words saved'); }, function (e) { render(); toast(errMsg(e)); });
+}
+function whStart() {
+  if (!REC.ac) { REC.wh = 'off'; recSpeech(); return; }
+  REC.wh = 'loading'; REC.whPct = 0; var me = REC;
+  whLoad(function (f) { if (REC === me) { me.whPct = f; var el = document.getElementById('whpct'); if (el) el.textContent = Math.round(f * 100) + '%'; } }).then(function () { if (REC !== me) return; me.wh = 'on'; if (me.state === 'on') render(); whPump(); },
+    function () { if (REC !== me) return; me.wh = 'off'; me.q = []; if (me.state === 'on') recSpeech(); if (me.state === 'on') render(); else whDone(); });
+}
+// type out the words of a recording that is already saved (one that was made before, or whose words didn't finish)
+function whFromSaved(m) {
+  if (REC) { toast('Finish the recording first.'); return; }
+  if ((m.audio_secs || 0) > 5400) { toast('This recording is too long to type out afterward on this device.'); return; }
+  var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC) { toast('This browser can’t do that.'); return; }
+  S.whJob = { mid: m.id, msg: 'Getting ready…' }; render();
+  var say = function (x) { if (!S.whJob) return; S.whJob.msg = x; var el = document.getElementById('whjob'); if (el) el.textContent = x; };
+  whLoad(function (f) { say('Getting the speech tool… ' + Math.round(f * 100) + '%'); }).then(function () { say('Opening the recording…'); return DB.boardUrl(m.audio_path); }).then(function (u) { return fetch(u); }).then(function (r) { return r.arrayBuffer(); })
+    .then(function (ab) { return new Promise(function (ok, no) { new OC(1, WH.RATE, WH.RATE).decodeAudioData(ab, ok, no); }); }).then(function (buf) {
+      var pcm = buf.getChannelData(0), lines = [], a = 0;
+      var next = function () {
+        if (a >= pcm.length) return lines;
+        var b = pcm.length - a <= WH.RATE * 29 ? pcm.length : a + whCut(pcm.subarray(a, a + WH.RATE * 28), WH.RATE * 24), t0 = a / WH.RATE; say('Typing out the words… ' + Math.round(a / pcm.length * 100) + '%');
+        var part = pcm.slice(a, b); a = b; return whHear(part, t0).then(function (l) { lines = lines.concat(l); return next(); });
+      };
+      return next();
+    }).then(function (lines) { var cur = byId('ed_meetings', m.id); S.whJob = null; if (!cur) return; return save('ed_meetings', Object.assign({}, cur, { transcript: lines }), lines.length ? 'Words typed out' : 'No words were heard in this recording').then(render); })
+    .catch(function (e) { window.WH_ERR = String(e && (e.stack || e.message || e)); S.whJob = null; render(); toast('The words couldn’t be typed out here. The audio is still saved.'); });
+}
 function recSupported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); }
 function recSecs() { return REC ? REC.base + (REC.paused ? 0 : (Date.now() - REC.t0) / 1000) : 0; }
 function recCard(m, locked) {
   var on = REC && REC.mid === m.id, other = REC && REC.mid !== m.id, marks = (on ? REC.marks : m.marks) || [];
+  if (on && REC.state === 'typing') return '<div class="card reccard"><div class="rechead"><b>Audio Saved</b></div><p class="muted" id="typing">' + typingText() + '</p><div class="btnrow"><button class="btn sm plain" data-a="rec-skipwords">Skip The Rest</button></div></div>';
+  if (S.whJob && S.whJob.mid === m.id) return '<div class="card reccard"><p class="muted" id="whjob">' + esc(S.whJob.msg) + '</p><p class="small muted">Keep the app open. This runs on your device and is free.</p></div>';
   if (on && REC.state === 'saving') return '<div class="card reccard"><p class="muted">Saving the recording… keep the app open.</p></div>';
   if (on && REC.state === 'failed') return '<div class="card reccard"><div class="nstat">' + IC.warn + '<span><b>The recording didn’t upload.</b> It’s still on this device. Check your signal and try again, or save the file to this device.</span></div><div class="btnrow"><button class="btn sm" data-a="rec-retry">Try Again</button><button class="btn sm plain" data-a="rec-download">Save The File</button></div></div>';
-  if (on) return '<div class="card reccard on"><div class="rechead"><i class="recdot' + (REC.paused ? ' paused' : '') + '"></i><b id="rectime">' + mmss(recSecs()) + '</b><span class="muted">' + (REC.paused ? 'Paused' : REC.sr ? 'Recording · typing out the words' : 'Recording') + '</span></div>' +
-    (REC.sr ? '' : '<p class="small muted">This device can’t type out the words while it records. The audio is still being saved.</p>') +
+  if (on) return '<div class="card reccard on"><div class="rechead"><i class="recdot' + (REC.paused ? ' paused' : '') + '"></i><b id="rectime">' + mmss(recSecs()) + '</b><span class="muted">' + (REC.paused ? 'Paused' : 'Recording') + '</span></div>' +
+    (REC.wh === 'loading' ? '<p class="small muted">Getting the speech tool ready (about 40 MB, the first time only)… <b id="whpct">' + Math.round((REC.whPct || 0) * 100) + '%</b>. The recording has already started.</p>' : REC.wh === 'on' ? '<div class="recwords" id="recwords">' + recWords() + '</div>' : REC.sr ? '<p class="small muted">Typing out the words with this device’s own dictation.</p>' : '<p class="small muted">The words can’t be typed out on this device right now. The audio is still being saved.</p>') +
     '<form class="recnote" data-form="recnote"><input class="inp" name="note" placeholder="Type a note without stopping the recording" autocomplete="off" aria-label="Note"><button class="btn sm" type="submit" data-a="rec-note">Add</button></form>' +
     (marks.length ? '<div class="recmarks">' + marks.slice(-3).map(function (x) { return '<div><small>' + mmss(x.t) + '</small> ' + esc(x.s) + '</div>'; }).join('') + '</div>' : '') +
     '<div class="btnrow"><button class="btn sm plain" data-a="rec-pause">' + (REC.paused ? 'Resume' : 'Pause') + '</button><button class="btn sm" data-a="rec-stop">Stop And Save</button></div><p class="small muted">Keep the app open and on screen. Locking the phone stops the recording.</p></div>';
-  var saved = m.audio_path ? '<div class="recsaved"><span class="docic">' + IC.mic2 + '</span><div class="main"><b>Recording Saved · ' + mmss(m.audio_secs || 0) + '</b><span>' + ((m.transcript || []).length ? plural((m.transcript || []).length, 'line') + ' typed out' : 'Audio only') + ((m.marks || []).length ? ' · ' + plural(m.marks.length, 'note') : '') + '</span></div><button class="btn sm" data-a="rec-play">Listen And Read</button></div>' : '';
+  var saved = m.audio_path ? '<div class="recsaved"><span class="docic">' + IC.mic2 + '</span><div class="main"><b>Recording Saved · ' + mmss(m.audio_secs || 0) + '</b><span>' + ((m.transcript || []).length ? plural((m.transcript || []).length, 'line') + ' typed out' : 'Audio only') + ((m.marks || []).length ? ' · ' + plural(m.marks.length, 'note') : '') + '</span></div><button class="btn sm" data-a="rec-play">Listen And Read</button></div>' + (!(m.transcript || []).length && !locked && !REC ? '<div class="btnrow retype"><button class="btn sm plain" data-a="rec-type">Type Out The Words</button></div>' : '') : '';
   if (locked) return '<div class="card reccard">' + (saved || '<p class="small muted">This meeting wasn’t recorded.</p>') + '</div>';
   if (other) return '<div class="card reccard">' + saved + '<p class="small muted">Another meeting is being recorded right now.</p></div>';
   if (!recSupported()) return '<div class="card reccard">' + saved + '<p class="small muted">This browser can’t record. On iPhone, open Tent &amp; Table in Safari or from your Home Screen.</p></div>';
@@ -330,10 +441,10 @@ function recStart(m) {
   var go = function () {
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
       var mr; try { mr = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }); } catch (e) { mr = new MediaRecorder(stream); }
-      REC = { mid: m.id, mr: mr, stream: stream, chunks: [], t0: Date.now(), base: 0, paused: false, state: 'on', lines: [], marks: [], sr: null, type: mr.mimeType || 'audio/webm' };
+      REC = { mid: m.id, mr: mr, stream: stream, chunks: [], t0: Date.now(), base: 0, paused: false, state: 'on', lines: [], marks: [], sr: null, q: [], qDone: 0, qAll: 0, type: mr.mimeType || 'audio/webm' };
       mr.ondataavailable = function (e) { if (e.data && e.data.size) REC.chunks.push(e.data); };
       mr.onstop = recFinish; mr.start(5000);
-      recSpeech(); recLockOn();
+      whTap(stream); whStart(); recLockOn();
       REC.tick = setInterval(function () { var el = document.getElementById('rectime'); if (el && REC) el.textContent = mmss(recSecs()); }, 1000);
       REC.keep = setInterval(recKeep, 45000);
       if (!m.record_consent) save('ed_meetings', Object.assign({}, m, { record_consent: true }), '').catch(function () {});
@@ -356,13 +467,13 @@ function recLockOn() { try { if (navigator.wakeLock) navigator.wakeLock.request(
 function recKeep() { if (!REC || REC.state !== 'on') return; var m = byId('ed_meetings', REC.mid); if (m) DB.save('ed_meetings', Object.assign({}, m, { transcript: REC.lines, marks: REC.marks })).then(function (r) { put('ed_meetings', r); }, function () {}); }
 function recPause() {
   if (!REC || REC.state !== 'on') return;
-  if (REC.paused) { try { REC.mr.resume(); } catch (e) {} REC.paused = false; REC.t0 = Date.now(); if (REC.sr) try { REC.sr.start(); } catch (e) {} }
+  if (REC.paused) { try { REC.mr.resume(); } catch (e) {} if (REC.ac && REC.ac.state === 'suspended') REC.ac.resume().catch(function () {}); REC.paused = false; REC.t0 = Date.now(); if (REC.sr) try { REC.sr.start(); } catch (e) {} }
   else { REC.base = recSecs(); REC.paused = true; try { REC.mr.pause(); } catch (e) {} if (REC.sr) try { REC.sr.stop(); } catch (e) {} }
   render();
 }
-function recStop() { if (!REC || REC.state !== 'on') return; REC.base = recSecs(); REC.paused = true; REC.state = 'saving'; clearInterval(REC.tick); clearInterval(REC.keep); if (REC.sr) try { REC.sr.onend = null; REC.sr.stop(); } catch (e) {} if (REC.lock) try { REC.lock.release(); } catch (e) {} try { REC.mr.stop(); } catch (e) { recFinish(); } render(); }
+function recStop() { if (!REC || REC.state !== 'on') return; whFlush(true); REC.base = recSecs(); REC.paused = true; REC.state = 'saving'; clearInterval(REC.tick); clearInterval(REC.keep); if (REC.sr) try { REC.sr.onend = null; REC.sr.stop(); } catch (e) {} if (REC.lock) try { REC.lock.release(); } catch (e) {} try { REC.mr.stop(); } catch (e) { recFinish(); } render(); }
 function recFinish() {
-  if (!REC) return; REC.stream.getTracks().forEach(function (t) { t.stop(); });
+  if (!REC) return; REC.stream.getTracks().forEach(function (t) { t.stop(); }); if (REC.ac) try { REC.ac.close(); } catch (e) {}
   REC.blob = new Blob(REC.chunks, { type: REC.type }); recUpload();
 }
 function recUpload() {
@@ -371,7 +482,9 @@ function recUpload() {
   REC.state = 'saving'; render();
   DB.boardUpload(path, REC.blob).then(function () {
     return DB.save('ed_meetings', Object.assign({}, m, { audio_path: path, audio_secs: Math.round(REC.base), transcript: REC.lines, marks: REC.marks, record_consent: true }));
-  }).then(function (r) { put('ed_meetings', r); if (old && old !== path) DB.boardRemove(old); REC = null; render(); toast('Recording saved'); },
+  }).then(function (r) { put('ed_meetings', r); if (old && old !== path) DB.boardRemove(old);
+    if (REC.ac) { REC.state = 'typing'; REC.blob = null; render(); whDone(); return; } // the last words may still be on their way
+    REC = null; render(); toast('Recording saved'); },
     function (e) { if (REC) REC.state = 'failed'; render(); toast(errMsg(e)); });
 }
 window.addEventListener('beforeunload', function (e) { if (REC) { e.preventDefault(); e.returnValue = ''; } });
@@ -381,7 +494,7 @@ function openPlayback(m) {
   openSheet(function () {
     return '<h3>Recording</h3><p class="lead">' + esc(m.title) + ' · ' + mmss(m.audio_secs || 0) + '</p><div class="player"><audio id="mtgaudio" controls preload="metadata"></audio><p class="small muted" id="audiomsg">Loading the recording…</p></div>' +
       '<div class="transcript">' + (lines.length ? lines.map(function (x) { return '<button type="button" class="tline ' + x.k + '" data-a="rec-seek" data-v="' + x.t + '"><small>' + mmss(x.t) + '</small><span>' + (x.k === 'note' ? '<b>Note</b> ' : '') + esc(x.s) + '</span></button>'; }).join('') : '<p class="muted">No words were typed out for this recording. You can still listen to it.</p>') + '</div>' +
-      (lines.length ? '<p class="small muted">Tap any line to hear that moment. The words are typed by your device as people talk, so check anything important against the audio.</p>' : '') +
+      (lines.length ? '<p class="small muted">Tap any line to hear that moment. The words are typed by a small speech tool on your device, so check anything important against the audio.</p>' : '') +
       '<div class="acts"><span class="grow"></span><button class="btn" data-a="close">Done</button></div>';
   }, null, { cls: 'playsheet', after: function (sh) {
     var au = sh.querySelector('#mtgaudio'), msg = sh.querySelector('#audiomsg'); if (!au || au.dataset.set) return; au.dataset.set = '1';
@@ -447,6 +560,8 @@ Object.assign(A, {
   'rec-note': function (t) { var f = t.closest('form'), i = f && f.querySelector('input'); if (!REC || !i || !i.value.trim()) return; REC.marks.push({ t: Math.round(recSecs()), s: i.value.trim().slice(0, 500) }); render(); var n = document.querySelector('.recnote input'); if (n) n.focus(); },
   'rec-retry': function () { if (REC && REC.blob) recUpload(); },
   'rec-download': function () { if (REC && REC.blob) downloadBlob('board-meeting-recording.' + (/mp4/.test(REC.type) ? 'm4a' : 'webm'), REC.blob); },
+  'rec-type': function () { whFromSaved(mtg()); },
+  'rec-skipwords': function () { if (REC && REC.state === 'typing') { REC.q = []; REC.wh = 'off'; REC.qBusy = false; whDone(); } },
   'rec-play': function () { openPlayback(mtg()); },
   'rec-seek': function (t) { var au = document.getElementById('mtgaudio'); if (au && au.src) { au.currentTime = +t.getAttribute('data-v') || 0; au.play().catch(function () {}); } }
 });

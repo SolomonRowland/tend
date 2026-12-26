@@ -187,7 +187,7 @@ window.ED_HELP = {
         ['Adjourn and share', 'Tap <b>Adjourn</b> when you close. <b>Share PDF</b> makes a file with your logo at the top left that you can text or email. Until the board approves them, the minutes are marked as a draft.', ''],
         ['Approve and lock at the next meeting', 'At the next meeting, open <b>Approve The Last Meeting’s Minutes</b>, read them, and take the vote. When it passes, tap <b>Approve And Lock</b>. Locked minutes can’t be changed; only the account owner can unlock them to correct a mistake.', '']
       ],
-      tips: ['Live typing of the words depends on the phone or browser. If it isn’t available, the audio is still saved.', 'Illinois law requires everyone’s consent before a private meeting is recorded.', 'Tap <b>Illinois Board Meeting Basics</b> on the Board tab for a plain summary of the rules. It is a guide, not legal advice.'],
+      tips: ['The words are typed out by a small speech tool that runs on your own phone or computer. It is free and no sound is sent anywhere. The first recording downloads it once, about 40 MB, so use Wi-Fi for that one.', 'If a recording has no words, tap <b>Type Out The Words</b> under Recording. The audio is always saved either way.', 'Illinois law requires everyone’s consent before a private meeting is recorded.', 'Tap <b>Illinois Board Meeting Basics</b> on the Board tab for a plain summary of the rules. It is a guide, not legal advice.'],
       see: ['settings', 'directory']
     },
     notify: {
