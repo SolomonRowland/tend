@@ -98,6 +98,22 @@ var PTYPES = [['board', 'Board', 'Board', 'Directors and officers of the ministr
   ['vendor', 'Vendors', 'Vendor', 'Businesses you hire: tent, sound, food, printing.', 'amber', 'tent', ''], ['other', 'Other', 'Other', 'Landowners, permit offices, partner churches, officials.', 'slate', 'book', '']];
 function ptypesOf(c) { if (c.t === 'ed_vendors') return ['vendor']; if (c.t !== 'ed_people') return ['other']; var g = c.r.groups || [], out = PTYPES.filter(function (p) { return p[6] && g.indexOf(p[6]) >= 0; }).map(function (p) { return p[0]; }); return out.length ? out : ['other']; }
 function ptype(k) { return PTYPES.find(function (p) { return p[0] === k; }) || PTYPES[PTYPES.length - 1]; }
+/* Two contacts can't share a phone number or an email address. keyPhone is the last 10 digits, so (555) 555-0100
+   and +1 555 555 0100 are the same number. */
+function keyPhone(p) { var d = String(p || '').replace(/\D/g, ''); return d.length >= 7 ? d.slice(-10) : ''; }
+function keyEmail(e) { return String(e || '').trim().toLowerCase(); }
+function dupOf(t, v) {
+  var ph = keyPhone(v.phone), em = keyEmail(v.email), hit = null;
+  allContacts().some(function (c) { if (c.t === t && c.r.id === v.id) return false; if (ph && keyPhone(c.phone) === ph) hit = { c: c, what: 'phone number' }; else if (em && keyEmail(c.email) === em) hit = { c: c, what: 'email address' }; return !!hit; });
+  return hit;
+}
+// every contact that shares a phone or email with another one, as a set of "table:id"
+function dupSet() {
+  var by = {}, out = {};
+  allContacts().forEach(function (c) { [keyPhone(c.phone) && 'p' + keyPhone(c.phone), keyEmail(c.email) && 'e' + keyEmail(c.email)].filter(Boolean).forEach(function (k) { (by[k] = by[k] || []).push(refOf(c)); }); });
+  Object.keys(by).forEach(function (k) { if (by[k].length > 1) by[k].forEach(function (r) { out[r] = k; }); });
+  return out;
+}
 function ctypeOne(k) { return (CTYPES.find(function (c) { return c[0] === k; }) || [, , 'Other'])[2]; }
 function personTypes(p) {
   var g = p.groups || [], out = [];
@@ -197,7 +213,7 @@ function evRows(t, ev) { var id = (ev || S.ev || {}).id; return T(t).filter(func
 function put(t, row) { var a = T(t), i = a.findIndex(function (r) { return r.id === row.id; }); if (i >= 0) a[i] = row; else a.push(row); snapSoon(); return row; }
 function drop(t, id) { if (t === 'ed_people') T('ed_prayer').forEach(function (p) { if (p.person_id === id) p.person_id = null; }); drop0(t, id); }
 function drop0(t, id) { (CASCADE[t] || []).forEach(function (c) { T(c[0]).filter(function (r) { return r[c[1]] === id; }).forEach(function (r) { drop(c[0], r.id); }); }); S.db[t] = T(t).filter(function (r) { return r.id !== id; }); }
-function save(t, row, msg) { return busy(DB.save(t, row), msg === undefined ? 'Saved' : msg).then(function (r) { put(t, r); return r; }); }
+function save(t, row, msg) { return busy(DB.save(t, row), msg === undefined ? 'Saved' : msg).then(function (r) { put(t, r); if (t === 'ed_people' && window.boardSync) setTimeout(boardSync, 0); return r; }); }
 /* Delete with Undo: the row leaves the screen right away and a message with an Undo button shows for 5 seconds.
    The delete is sent when the time is up (or sooner, if something else is deleted or the app is closed), so Undo
    needs nothing from the server. Used for everyday rows; whole events and account changes still ask first. */
@@ -903,6 +919,7 @@ function viewShell() {
   if (S.tab === 'settings') return viewSettings();
   if (S.tab === 'board' && !isBoard()) S.tab = 'home';
   if (S.tab === 'ministry') goMinistry();
+  if (window.boardSyncSoon) boardSyncSoon(); // keep the board roster in step with the Board contact type, wherever the owner is
   var nk = navKey(S.tab), mk = minKey();
   var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : S.tab === 'board' ? viewBoard() : viewHome();
   var bar = nk === 'home' ? tabs([['home', 'Overview'], ['mine', 'My Stuff']], S.tab === 'mine' ? 'mine' : 'home', 'nav', 'areabar') : nk === 'ministry' ? tabs(minTabs(), mk, 'min-tab', 'areabar') : '';
@@ -919,7 +936,7 @@ function plusBtn(label, act, id) { return '<button class="btn sm newev" data-a="
 function plusFor() {
   if (S.tab === 'events') return plusBtn('New Event', 'new-event');
   if (S.tab === 'board') return plusBtn('Schedule Meeting', 'mtg-new');
-  if (S.tab === 'directory') { var ty = S.dirType || ''; return S.dirTab === 'equipment' ? plusBtn('Add Equipment', 'dir-add', 'ed_equipment') : S.dirTab === 'budget' ? plusBtn('Add Line', 'dir-add', 'ed_budget') : plusBtn('Add Contact', 'contact-new', ty); }
+  if (S.tab === 'directory') { var ty = S.dirType || ''; return S.dirTab === 'equipment' ? plusBtn('Add Equipment', 'dir-add', 'ed_equipment') : S.dirTab === 'budget' ? plusBtn('Add Line', 'dir-add', 'ed_budget') : plusBtn('Add Contact', 'contact-new', ty === 'dup' ? '' : ty); }
   return plusBtn('Add', 'quick-add');
 }
 function shellHead(bar) { var h = head.apply(null, [].slice.call(arguments, 1)); return bar ? h.replace(/<\/header>$/, bar + '</header>') : h; }
@@ -974,16 +991,20 @@ function viewDirectory() {
   function match(r, keys) { return !q || keys.some(function (k) { return String(r[k] || '').toLowerCase().indexOf(q) >= 0; }); }
   if (t === 'contacts') {
     var every = allContacts().filter(function (c) { return S.dirStatus === 'all' || c.status === S.dirStatus; }), ty = S.dirType || '';
-    if (ty && !PTYPES.some(function (p) { return p[0] === ty; })) ty = S.dirType = '';
+    var dups = dupSet(), ndup = every.filter(function (c) { return dups[refOf(c)]; }).length;
+    if (ty === 'dup' && !ndup) ty = S.dirType = '';
+    if (ty && ty !== 'dup' && !PTYPES.some(function (p) { return p[0] === ty; })) ty = S.dirType = '';
     var list = every.filter(function (c) {
-      return (!ty || ptypesOf(c).indexOf(ty) >= 0) &&
+      return (!ty || (ty === 'dup' ? !!dups[refOf(c)] : ptypesOf(c).indexOf(ty) >= 0)) &&
         match(c.r, ['name', 'title', 'phone', 'email', 'contact_name', 'category', 'role', 'organization']);
     });
     var cnt = function (k) { return every.filter(function (c) { return ptypesOf(c).indexOf(k) >= 0; }).length; };
     tool += '<div class="filters"><select class="inp sm" data-change="dir-type" aria-label="Type"><option value="">All Contacts · ' + every.length + '</option>' + PTYPES.map(function (c) {
       return '<option value="' + c[0] + '"' + (ty === c[0] ? ' selected' : '') + '>' + c[1] + ' · ' + cnt(c[0]) + '</option>';
-    }).join('') + '</select>' +
+    }).join('') + (ndup ? '<option value="dup"' + (ty === 'dup' ? ' selected' : '') + '>Duplicates · ' + ndup + '</option>' : '') + '</select>' +
       '<select class="inp sm" data-change="dir-status" aria-label="Status">' + [['current', 'Current'], ['previous', 'Previous'], ['all', 'Current And Previous']].map(function (o) { return '<option value="' + o[0] + '"' + (S.dirStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>';
+    if (ty === 'dup') list.sort(function (a, b) { return String(dups[refOf(a)]).localeCompare(String(dups[refOf(b)])) || a.name.localeCompare(b.name); });
+    if (ndup) tool += '<div class="nstat dupnote">' + IC.warn + '<span><b>' + plural(ndup, 'contact') + ' share a phone number or email.</b> ' + (ty === 'dup' ? 'Matching ones are listed together. Open one and fix or delete it.' : 'They may be the same person entered twice. <button type="button" class="link" data-a="dir-dups">Show Them</button>') + '</span></div>';
     return h + tool + secHead(plural(list.length, 'Contact'), '<span class="hbtns"><label class="btn sm plain filebtn">Import<input type="file" accept=".csv,.vcf,.txt,text/csv,text/vcard" data-change="import-file" hidden></label>' + '</span>') +
       listBox(list.map(contactRow), q || ty ? 'No contacts match.' : 'Add your team, volunteers, guests, vendors and everyone else here once, then add them to any event.');
   }
@@ -1145,7 +1166,11 @@ var DIRFORM = { ed_people: ['person', 'Contact'], ed_vendors: ['vendor', 'Vendor
 function editDir(t, rec, after) {
   var d = DIRFORM[t];
   editRow(t, rec, t === 'ed_people' ? personFields : F[d[0]], { title: rec ? rec.name || d[1] : 'Add ' + (t === 'ed_people' ? newTitle(S.newGroups) : d[1]), view: /^ed_(people|vendors|contacts)$/.test(t), viewSkip: 'name', top: rec && t !== 'ed_equipment' && t !== 'ed_budget' ? function (b) { return S.sheet && S.sheet.viewMode ? actions(b) : ''; } : null, base: rec ? null : t === 'ed_people' ? { org_id: org().id, status: 'current', groups: S.newGroups || [] } : { org_id: org().id },
-    prep: function (v) { v.org_id = org().id; if (t === 'ed_budget' && !v.event_id) v.event_id = null; if (t === 'ed_equipment') v.quantity = Math.max(0, v.quantity || 0); return v; },
+    prep: function (v) {
+      v.org_id = org().id; if (t === 'ed_budget' && !v.event_id) v.event_id = null; if (t === 'ed_equipment') v.quantity = Math.max(0, v.quantity || 0);
+      if (/^ed_(people|vendors|contacts)$/.test(t)) { var d = dupOf(t, v); if (d) return d.c.name + ' already has this ' + d.what + '. Open that contact, or change the ' + d.what + ' here. Two contacts can’t share one.'; }
+      return v;
+    },
     after: after, delMsg: t === 'ed_equipment' ? 'Delete this from your equipment?' : t === 'ed_budget' ? 'Delete this budget line?' : 'Delete this contact?', delSub: rec && usedIn(t, rec.id).length ? 'It will also be removed from every event that uses it.' : '' });
 }
 
@@ -2457,9 +2482,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 76';
+var APP_VER = 'Version 77';
 var CHANGES = [
-  ['2026-12-27', ['Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
+  ['2026-12-27', ['Two contacts can no longer share a phone number or an email. Saving one that matches tells you who already has it', 'People flags contacts that already share a phone or email, with Duplicates in the type list', 'Giving a contact the Board type puts them on the Board page right away, and taking it off removes them', 'Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
@@ -3064,6 +3089,7 @@ var A = {
   signout: function () { try { localStorage.removeItem(snapKey()); localStorage.removeItem('ed.snap.last'); } catch (e) {} DB.signOut().catch(function () {}).then(function () { if (DB.mode === 'demo') { lset('ed.mode', null); location.href = location.pathname; return; } S.user = null; S.acct = null; S.db = {}; S.ev = null; render(); }); },
   // directory
   'min-tab': function (t) { S.mtg = null; goMinistry(t.getAttribute('data-v')); render(); window.scrollTo(0, 0); },
+  'dir-dups': function () { S.dirType = 'dup'; S.dirQ = ''; render(); },
   'dir-tab': function (t) { S.dirTab = t.getAttribute('data-v'); S.dirQ = ''; S.dirCat = ''; render(); },
   'contact-new': function (t, id) { if (id) { newContact(id); return; } openSheet(function () {
     return '<h3>Add Contact</h3><p class="lead">What kind of contact is this?</p><div class="list">' + PTYPES.map(function (c) { return row({ act: 'contact-type', id: c[0], lead: '<span class="avatar ic tone-' + c[4] + '">' + (IC[c[5]] || IC.user) + '</span>', title: esc(c[2]), sub: esc(c[3]) }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
