@@ -12,6 +12,7 @@
 <meta property="og:image" content="https://solomonrowland.github.io/tent-and-table/icon-512.png">
 <meta property="og:type" content="website">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tent &amp; Table">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1131,6 +1132,11 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
    (html.iosapp) always gets the full 28px, because this app's status bar style reports no inset at all. */
 :root{--blurpad:min(28px,var(--safe-top))}
 html.iosapp{--blurpad:28px}
+/* The iPhone colours the status bar area from the page behind the app, so that is red and the app itself keeps its own background. */
+html.iosapp,html.iosapp body{background:#B30F18}
+html.iosapp #app{background:var(--fill)}
+/* If the phone draws the app under the status bar, keep a red strip there so the white clock always shows. */
+html.iosapp body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--safe-top);background:#B30F18;z-index:39;pointer-events:none}
 .top{padding-top:calc(14px + var(--safe-top) + var(--blurpad))}
 .srchbar{padding-top:calc(10px + var(--safe-top) + var(--blurpad))}
 .auth{padding-top:calc(48px + var(--safe-top) + var(--blurpad))}
