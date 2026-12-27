@@ -470,6 +470,9 @@ function demoSeed() {
   add('ed_budget', { org_id: O, year: y, name: 'Worship Nights', planned: 1200, event_id: null, notes: 'Snacks and sound for 4 nights a year' });
   add('ed_budget', { org_id: O, year: y, name: 'Outreach Supplies', planned: 1500, event_id: null, notes: '' });
   add('ed_budget', { org_id: O, year: y, name: 'Equipment Repairs', planned: 600, event_id: null, notes: 'Generator needs a carburetor.' });
+  // ---------- Offerings given to the ministry outside an event
+  [['Sunday Offering', -7, 640, 1250, 380, true], ['Year-End Gift', -3, 0, 2500, 0, true], ['Sunday Offering', 0, 515, 900, 420, false]]
+    .forEach(function (x) { add('ed_gifts', { org_id: O, service: x[0], on_date: addDays(today, x[1]), cash: x[2], checks: x[3], online: x[4], other: 0, counter1: 'Linda Grey', counter2: 'Gary Hughes', deposited: x[5], notes: '' }); });
   // ---------- Ministry to-do list
   [['Renew the liability insurance', 12, 'Linda Grey', false], ['File the annual report with the state', 30, 'Pam Hughes', false], ['Get the trailer tires checked', -3, 'Marcus Reed', false], ['Order new name badges', -10, 'Steve Moss', true]]
     .forEach(function (x) { var p = P[x[2]]; add('ed_todos', { org_id: O, title: x[0], due_on: addDays(today, x[1]), owner: x[2], assignee_refs: p ? ['ed_people:' + p.id] : [], done: x[3], done_at: x[3] ? new Date().toISOString() : null, notes: '' }); });

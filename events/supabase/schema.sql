@@ -1,4 +1,4 @@
--- Gather & Govern database (version 28).
+-- Gather & Govern database (version 29).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -428,6 +428,7 @@ create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 -- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
 -- version 23: six small indexes that keep deletes quick as the data grows (at the end)
 -- version 24: board meeting minutes (tables ed_board, ed_meetings, ed_meeting_items and the ed-board storage folder, at the end)
+-- version 29: offerings given to the ministry outside any event (table ed_gifts, at the end)
 -- version 28: a ministry to-do list for work that is not part of an event (table ed_todos, at the end);
 --             an Admin access level between the owner and team logins (ed_is_admin, ed_set_role)
 -- version 27: agenda items can be checked off (done_at); a meeting keeps a wrap-up rating and summary (at the end)
@@ -1300,6 +1301,33 @@ create policy ed_todos_all on public.ed_todos for all to authenticated using (pu
 grant select, insert, update, delete on public.ed_todos to authenticated;
 drop trigger if exists ed_todos_touch on public.ed_todos;
 create trigger ed_todos_touch before update on public.ed_todos for each row execute function public.ed_touch();
+
+-- version 29: offerings given to the ministry outside any event. Same columns as ed_offerings, tied to the ministry.
+create table if not exists public.ed_gifts (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  service text not null default '' check (length(service) <= 200),
+  on_date date,
+  cash numeric(12, 2) not null default 0 check (cash >= 0),
+  checks numeric(12, 2) not null default 0 check (checks >= 0),
+  online numeric(12, 2) not null default 0 check (online >= 0),
+  other numeric(12, 2) not null default 0 check (other >= 0),
+  counter1 text not null default '' check (length(counter1) <= 200),
+  counter2 text not null default '' check (length(counter2) <= 200),
+  deposited boolean not null default false,
+  notes text not null default '' check (length(notes) <= 4000),
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ed_gifts_org_idx on public.ed_gifts (org_id);
+alter table public.ed_gifts enable row level security;
+revoke all on public.ed_gifts from anon;
+drop policy if exists ed_gifts_all on public.ed_gifts;
+create policy ed_gifts_all on public.ed_gifts for all to authenticated using (public.ed_is_member(org_id)) with check (public.ed_is_member(org_id));
+grant select, insert, update, delete on public.ed_gifts to authenticated;
+drop trigger if exists ed_gifts_touch on public.ed_gifts;
+create trigger ed_gifts_touch before update on public.ed_gifts for each row execute function public.ed_touch();
 
 -- Small helpers the functions above use. Nobody needs to call them directly.
 revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_login_phone() from public, anon, authenticated;
