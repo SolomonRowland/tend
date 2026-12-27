@@ -13,7 +13,7 @@ window.ED_HELP = {
       t: 'Getting Around', s: 'The four tabs, the top buttons and how records open', ic: 'home', keys: 'tabs menu home navigation sidebar',
       intro: 'Everything lives under four tabs. On a phone they sit at the bottom of the screen; on a computer they are on the left.',
       steps: [
-        ['The four tabs', '<b>Home</b> is today at a glance. <b>My Stuff</b> is everything assigned to you. <b>Events</b> lists every event, coming up and past. <b>Directory</b> holds your contacts, equipment and budget.', 'nav-tabs'],
+        ['The four tabs', '<b>Home</b> is today at a glance, with <b>My Stuff</b> at the top for everything assigned to you. <b>Events</b> lists every event, coming up and past. <b>People</b> holds your contacts. <b>Ministry</b> holds the board, the budget and your equipment.', 'nav-tabs'],
         ['Home', 'The tiles at the top show upcoming events, tasks due this week and volunteers still needed. Tap any tile to jump to that list. Below it are the next event, what needs attention and the week ahead.', 'nav-home'],
         ['The top buttons', 'The magnifying glass searches the whole app. The gear opens Settings, where this Help Center lives.', 'nav-top'],
         ['Inside an event', 'Open an event and its own tabs run across the top: <b>Overview</b>, <b>Plan</b>, <b>Contacts</b>, <b>Prayer</b> and <b>Money</b>. The arrow at the top left goes back to your events.', 'nav-event'],
@@ -51,10 +51,10 @@ window.ED_HELP = {
       steps: [
         ['Open Contacts, then Team', 'Inside the event, tap <b>Contacts</b>, then <b>Team</b>. You see Leadership, Ministry Team, Speakers and Worship Team.', 'team-list'],
         ['Add from your contacts', 'Tap <b>Add</b> on a group. The list only shows the right people: Speakers shows your speakers, Worship Team shows your worship team, and Ministry Team shows all your team members. Tick everyone you want and tap <b>Add</b>.', 'team-pick'],
-        ['Someone new?', 'Tap <b>New Contact</b> at the bottom of the list. They are saved to your Directory with the right type and added to the event in one step.', ''],
+        ['Someone new?', 'Tap <b>New Contact</b> at the bottom of the list. They are saved to People with the right type and added to the event in one step.', ''],
         ['Speaker details', 'Tap a speaker to track their status, travel, lodging, honorarium and who pays it.', 'team-speaker']
       ],
-      tips: ['A contact only shows under Speakers if their type is Speaker, and under Worship Team if they are in the Worship group. Change that in the Directory.'],
+      tips: ['A contact only shows under Speakers if their type is Speaker, and under Worship Team if they are in the Worship group. Change that under People.'],
       see: ['directory', 'money']
     },
     volunteers: {
@@ -64,7 +64,7 @@ window.ED_HELP = {
         ['Add the shifts', 'In the event, tap <b>Contacts</b>, then <b>Volunteers</b>, then <b>Add Shift</b>. Give each one a day, a time and how many people it needs, like Parking Team, 4 people.', 'vol-list'],
         ['Share the sign-up link', 'The bar at the top has the link and a QR code. Tap <b>Copy</b> to text or email it, or <b>QR</b> to show it on a screen. People sign up with no account.', 'vol-share'],
         ['See who signed up', 'Each spot shows how full it is. Tap <b>Show</b> under a spot to see who is coming, call or text them, or remove someone.', ''],
-        ['Keep your volunteers', 'After the event, tap <b>Save To Contacts</b> so everyone who served is in your Directory for next time.', '']
+        ['Keep your volunteers', 'After the event, tap <b>Save To Contacts</b> so everyone who served is in People for next time.', '']
       ],
       tips: ['Meals work the same way: add each meal or dish, and people pick what they will bring.'],
       see: ['guests', 'share']
@@ -97,7 +97,7 @@ window.ED_HELP = {
       steps: [
         ['See the tasks', 'In the event, tap <b>Plan</b>, then <b>Tasks</b>. Sort by segment (planning, setup, during, teardown) or by area (food, stage, parking).', 'tasks-list'],
         ['Add or change a task', 'Tap <b>Add Task</b>, or tap a task to change it. Assign it to one or more people from your contacts, set the due date and how many people it needs.', 'tasks-form'],
-        ['Your own tasks', 'Everything assigned to you, across every event, shows on <b>My Stuff</b>.', '']
+        ['Your own tasks', 'Everything assigned to you, across every event, shows on <b>My Stuff</b>, at the top of Home.', '']
       ],
       see: ['mine', 'agenda']
     },
@@ -135,18 +135,18 @@ window.ED_HELP = {
       t: 'My Stuff', s: 'Everything on your plate, across every event', ic: 'user', keys: 'my tasks assigned me reminders',
       intro: 'My Stuff gathers what is yours: tasks assigned to you, segments you lead, cards to follow up and reminders to send.',
       steps: [
-        ['Open My Stuff', 'Tap <b>My Stuff</b>. If the app doesn’t know which contact is you yet, pick yourself once.', 'mine-page'],
+        ['Open My Stuff', 'Tap <b>Home</b>, then <b>My Stuff</b> at the top. If the app doesn’t know which contact is you yet, pick yourself once.', 'mine-page'],
         ['Work through it', 'Tick tasks as you finish them. Tap anything to open it inside its event.', '']
       ],
       see: ['tasks']
     },
     directory: {
-      t: 'Directory', s: 'Contacts, equipment and the budget', ic: 'book', keys: 'contacts people vendors import spreadsheet equipment budget type group',
-      intro: 'The Directory is the ministry’s address book and storeroom. Events pull people and equipment from here.',
+      t: 'People And Ministry', s: 'Contacts, equipment and the budget', ic: 'book', keys: 'contacts people vendors import spreadsheet equipment budget type group',
+      intro: 'People is the ministry’s address book. Ministry is its storeroom and budget. Events pull people and equipment from here.',
       steps: [
-        ['Contacts', 'Tap <b>Directory</b>. Pick a type at the top, like Team, Speakers, Volunteers or Vendors, or search by name.', 'dir-contacts'],
+        ['Contacts', 'Tap <b>People</b>. Pick a type at the top, like Team, Speakers, Volunteers or Vendors, or search by name.', 'dir-contacts'],
         ['Add a contact', 'Tap <b>Add Contact</b>. Choose their type and, for team members, their group (Board, Worship, Prayer Team). The type decides where they show up in events.', 'dir-form'],
-        ['Equipment', 'Tap <b>Equipment</b> for everything the ministry owns, how many and where it is stored. Events warn you when two events need more than you have.', 'dir-equipment']
+        ['Equipment', 'Tap <b>Ministry</b>, then <b>Equipment</b>, for everything the ministry owns, how many and where it is stored. Events warn you when two events need more than you have.', 'dir-equipment']
       ],
       tips: ['Have a spreadsheet of contacts? Use Import on the Contacts page to bring them all in at once.'],
       see: ['team', 'search']
@@ -177,15 +177,15 @@ window.ED_HELP = {
     },
     board: {
       t: 'Board Meetings And Minutes', s: 'Schedule a meeting, take votes, record it and lock the minutes', ic: 'book', keys: 'board directors minutes motion vote quorum record recording transcript illinois nonprofit not for profit agenda approve lock pdf',
-      intro: 'The Board tab is only for the account owner and the board members the owner lists. Nobody else on your account can see it. It follows the Illinois rules for a not-for-profit board; your own bylaws still come first.',
+      intro: 'The Board page, under <b>Ministry</b>, is only for the account owner and the board members the owner lists. Nobody else on your account can see it. It follows the Illinois rules for a not-for-profit board; your own bylaws still come first.',
       steps: [
-        ['List your board members', 'Only the account owner can do this. Open <b>Board</b>, then <b>Choose</b> beside Board Members, and tick your directors from the Directory. You can also open any contact in the <b>Directory</b> and set the type to Team, then Board. Tap a board member to pick the office, and under <b>Login</b> choose their login so they can open the Board tab. A director without a login is still listed for attendance and votes. Illinois needs at least three directors.', ''],
+        ['List your board members', 'Only the account owner can do this. Open <b>Ministry</b>, then <b>Board</b>, then <b>Choose</b> beside Board Members, and tick your directors from People. You can also open any contact in <b>People</b> and set the type to Team, then Board. Tap a board member to pick the office, and under <b>Login</b> choose their login so they can open the Board tab. A director without a login is still listed for attendance and votes. Illinois needs at least three directors.', ''],
         ['Check items off as you go', 'Each agenda item has a red checkbox on the left. Tick it when the board finishes that item. It is crossed out in red and stamped with the time. Tick it again to clear it.', ''],
         ['Schedule a meeting', 'Tap <b>Schedule Meeting</b>. Give it a name, date, time and place, tick the board members you expect, and say how notice was given. It starts with a standard agenda that you can change.', ''],
         ['Build the agenda', 'Tap an item, or <b>Add Item</b>. Each item has a title, a <b>Purpose</b> (why it is on the agenda), a <b>Description</b> for background, and who leads it. Turn on <b>A Decision Is Needed</b> when the board must vote. <b>Share Agenda</b> makes a PDF with your logo to send ahead.', ''],
         ['Start the meeting', 'Tap <b>Start Meeting</b>. Mark who made it: <b>Here</b>, <b>Remote</b> or <b>Absent</b>. The app shows whether you have a quorum. Leave <b>Record this meeting</b> ticked if everyone has agreed, then tap <b>Start Meeting</b>. The date and time go into the minutes and the recording begins.', ''],
         ['Notes, motions and votes', 'Tap an agenda item to type discussion notes. For a decision, type the motion, who moved and who seconded, then tap each director’s vote: <b>Yes</b>, <b>No</b>, <b>Abstain</b> or <b>Recused</b>. <b>Everyone Voted Yes</b> fills them all in. The app says whether it passes. Use <b>Tabled</b> for something put off, and write why in the notes.', ''],
-        ['Follow-ups', 'At the bottom of an item, write what happens next, who does it and by when. Open follow-ups show on the Board tab until someone marks them done.', ''],
+        ['Follow-ups', 'At the bottom of an item, write what happens next, who does it and by when. Open follow-ups show on the Board page until someone marks them done.', ''],
         ['While it records', 'Type notes without stopping the recording. The words appear in red a little after they are said. Keep the app open and on screen. <b>Stop And Save</b> keeps the audio with the meeting, and <b>Listen And Read</b> plays it back. Tap a line to hear that moment.', ''],
         ['Adjourn and share', 'Tap <b>Adjourn</b> when you close. <b>Share Minutes</b> makes a PDF with your logo at the top left that you can text or email. Until the board approves them, the minutes are marked as a draft.', ''],
         ['Approve and lock at the next meeting', 'At the next meeting, open <b>Approve The Last Meeting’s Minutes</b>, read them, and take the vote. When it passes, tap <b>Approve And Lock</b>. Locked minutes can’t be changed; only the account owner can unlock them to correct a mistake.', ''],

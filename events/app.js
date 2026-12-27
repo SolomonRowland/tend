@@ -900,20 +900,33 @@ function viewSetup() {
 function viewShell() {
   if (S.tab === 'settings') return viewSettings();
   if (S.tab === 'board' && !isBoard()) S.tab = 'home';
+  if (S.tab === 'ministry') goMinistry();
+  var nk = navKey(S.tab), mk = minKey();
   var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : S.tab === 'board' ? viewBoard() : viewHome();
+  var bar = nk === 'home' ? tabs([['home', 'Overview'], ['mine', 'My Stuff']], S.tab === 'mine' ? 'mine' : 'home', 'nav', 'areabar') : nk === 'ministry' ? tabs(minTabs(), mk, 'min-tab', 'areabar') : '';
   var me = myMember(), hr = new Date().getHours();
-  var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: 'Directory', mine: 'My Stuff', board: 'Board' }[S.tab];
-  var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Meetings and minutes · board members only' : '';
-  return head(title, sub, logoMark(),
+  var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: nk === 'ministry' ? 'Ministry' : 'People', mine: 'My Stuff', board: 'Ministry' }[S.tab];
+  var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Board meetings · board members only' : nk === 'ministry' ? 'What your ministry owns and plans to spend' : S.tab === 'directory' ? 'Everyone your ministry works with' : '';
+  return shellHead(bar, title, sub, logoMark(),
       (S.tab === 'events' ? '<button class="btn sm newev" data-a="new-event" aria-label="New Event">' + IC.plus + '<span> New Event</span></button>' : '') + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
     '<main>' + body + demoNote() + '</main>' +
     mainNav(S.tab, '');
 }
+function shellHead(bar) { var h = head.apply(null, [].slice.call(arguments, 1)); return bar ? h.replace(/<\/header>$/, bar + '</header>') : h; }
+/* Four main places. Home holds Overview and My Stuff; People is the contacts; Ministry holds Board (board members
+   only), Budget and Equipment. Inside, S.tab keeps its older values (mine, board, directory + S.dirTab). */
+function navKey(tab) { return tab === 'mine' ? 'home' : tab === 'board' || tab === 'ministry' || (tab === 'directory' && S.dirTab !== 'contacts') ? 'ministry' : tab; }
+function minKey() { return S.tab === 'board' ? 'board' : S.dirTab; }
+function minTabs() { return (isBoard() ? [['board', 'Board']] : []).concat([['budget', 'Budget'], ['equipment', 'Equipment']]); }
+function goMinistry(k) {
+  k = k || S.minTab || (isBoard() ? 'board' : 'budget'); if (k === 'board' && !isBoard()) k = 'budget';
+  S.minTab = k; if (k === 'board') S.tab = 'board'; else { S.tab = 'directory'; S.dirTab = k; S.dirQ = ''; S.dirCat = ''; }
+}
 // The four main places. On a phone it is the bottom bar (hidden inside an event, which has its own back button);
 // on a wide screen it is a sidebar that stays put inside events too.
 function mainNav(cur, cls) {
-  return '<nav class="bottomnav' + (cls ? ' ' + cls : '') + '" aria-label="Main"><div class="navbrand">' + logoMark() + '<b>' + esc(org().name) + '</b></div>' + [['home', 'Home', IC.home], ['mine', 'My Stuff', IC.user], ['events', 'Events', IC.cal], ['directory', 'Directory', IC.book]].concat(isBoard() ? [['board', 'Board', IC.board]] : []).map(function (t) {
-    return '<button data-a="nav" data-v="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>';
+  return '<nav class="bottomnav' + (cls ? ' ' + cls : '') + '" aria-label="Main"><div class="navbrand">' + logoMark() + '<b>' + esc(org().name) + '</b></div>' + [['home', 'Home', IC.home], ['events', 'Events', IC.cal], ['directory', 'People', IC.user], ['ministry', 'Ministry', IC.book]].map(function (t) {
+    return '<button data-a="nav" data-v="' + t[0] + '"' + (navKey(cur) === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>';
   }).join('') + '</nav>';
 }
 function demoNote() { return DB.mode === 'demo' ? '<p class="small muted demo-note">This is a demo ministry kept in your browser. <a href="#" data-a="reset-demo">Reset The Demo</a>' + (window.supabase && !window.ED_DEMO ? ' · <a href="#" data-a="leave-demo">Leave The Demo</a>' : '') + '</p>' : ''; }
@@ -944,7 +957,7 @@ function usedIn(t, id) {
   return T(map[0]).filter(function (a) { return a[map[1]] === id; }).map(function (a) { return { a: a, e: byId('ed_events', a.event_id) }; }).filter(function (x) { return x.e; });
 }
 function viewDirectory() {
-  var t = S.dirTab, h = tabs(DIRTABS.map(function (d) { return [d[0], d[1]]; }), t, 'dir-tab', 'seg-tabs');
+  var t = S.dirTab, h = '';
   if (t === 'budget') return h + viewBudget();
   var q = S.dirQ.toLowerCase();
   var tool = '<div class="toolbar"><label class="search">' + IC.search + '<input id="dir_q" type="search" placeholder="Search ' + esc(DIRTABS.find(function (d) { return d[0] === t; })[1]) + '" value="' + esc(S.dirQ) + '" data-input="dir-q" aria-label="Search"></label>';
@@ -1342,7 +1355,7 @@ function pickMe() {
   openSheet(function () {
     var cs = allContacts().filter(function (c) { return c.t === 'ed_people' && c.status !== 'previous'; });
     return '<h3>Which Contact Is You?</h3><p class="lead">Tasks, segments and teams assigned to this contact show up in your My Stuff.</p><div class="fgrid"><div class="fld"><label for="me_ref">You</label><select class="inp" id="me_ref"><option value="">Match me by email, phone or name</option>' +
-      cs.map(function (c) { var r = refOf(c); return '<option value="' + esc(r) + '"' + (cur === r ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select><span class="hint">Not listed? Add yourself in Directory › Contacts first.</span></div></div>' + sheetFoot(false);
+      cs.map(function (c) { var r = refOf(c); return '<option value="' + esc(r) + '"' + (cur === r ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select><span class="hint">Not listed? Add yourself under People first.</span></div></div>' + sheetFoot(false);
   }, function () {
     var me = myMember(), p = Object.assign({}, me.prefs || {}, { contact_ref: $('#me_ref').value });
     return busy(DB.updateMe(org().id, { prefs: p }), 'Saved').then(function () { me.prefs = p; closeSheet(); render(); }).catch(function () {});
@@ -1417,7 +1430,7 @@ function settingsMenu(cur) {
   '<div class="setgrp"><h4 class="setgh">Account</h4><div class="list">' +
     (DB.mode === 'demo' ? row({ act: 'reset-demo', id: 'x', title: 'Reset The Demo', sub: 'Put the sample ministry back the way it started' }) : '') +
     row({ act: 'signout', id: 'x', title: 'Sign Out', sub: esc(S.user.email || '') }) +
-    row({ act: 'leave-org', id: 'x', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and Directory' }) + '</div></div>' +
+    row({ act: 'leave-org', id: 'x', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and people' }) + '</div></div>' +
   '<p class="small muted center setfoot">Tent &amp; Table · ' + esc(APP_VER) + '</p>';
 }
 function viewSettings() {
@@ -2305,13 +2318,13 @@ function pick(t, team) {
     return (cfg.has(a) ? 1 : 0) - (cfg.has(b) ? 1 : 0) || ga - gb || a.name.localeCompare(b.name);
   });
   openSheet(function () {
-    return '<h3>' + esc(cfg.title) + '</h3><p class="lead">' + (t === 'ed_equipment' ? 'From your equipment in the Directory.' : 'From your contacts. ' + (t === 'ed_people' ? (PICK_ONLY[team] ? 'Showing ' + PICK_ONLY[team][1] + ' only.' : esc(groupHint) + ' contacts are listed first.') : '')) + '</p>' +
+    return '<h3>' + esc(cfg.title) + '</h3><p class="lead">' + (t === 'ed_equipment' ? 'From your equipment, under Ministry.' : 'From your contacts. ' + (t === 'ed_people' ? (PICK_ONLY[team] ? 'Showing ' + PICK_ONLY[team][1] + ' only.' : esc(groupHint) + ' contacts are listed first.') : '')) + '</p>' +
       '<label class="search block">' + IC.search + '<input type="search" placeholder="Search" data-input="pick-q" aria-label="Search" autofocus></label>' +
       (t === 'ed_people' ? '<div class="fgrid pick-only"><div class="fld"><label for="pk_role">Role At This Event</label><input class="inp" id="pk_role" list="pk_roles" placeholder="Optional"><datalist id="pk_roles">' + TITLES.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div></div>' : '') +
       '<div class="picklist">' + list.map(function (r) {
         var has = cfg.has(r);
         return '<label class="pickrow' + (has ? ' has' : '') + '" data-name="' + esc((r.name + ' ' + cfg.sub(r)).toLowerCase()) + '"><input type="checkbox" value="' + r.id + '"' + (has ? ' disabled checked' : '') + '>' + (t !== 'ed_equipment' ? avatar(r.name) : '') + '<span class="main"><span class="t">' + esc(r.name) + '</span><span class="s">' + esc(has ? 'Already Added' : cfg.sub(r)) + '</span></span></label>';
-      }).join('') + (list.length ? '' : '<p class="muted small">' + (t === 'ed_people' && PICK_ONLY[team] ? 'No ' + PICK_ONLY[team][1] + ' in your contacts yet. Add one below, or give a contact that type in the Directory.' : 'Nothing here yet. Add one below.') + '</p>') + '</div>' +
+      }).join('') + (list.length ? '' : '<p class="muted small">' + (t === 'ed_people' && PICK_ONLY[team] ? 'No ' + PICK_ONLY[team][1] + ' in your contacts yet. Add one below, or give a contact that type under People.' : 'Nothing here yet. Add one below.') + '</p>') + '</div>' +
       '<div class="acts pickfoot"><button class="btn ghost pf-new" data-a="pick-new" data-t="' + t + '" data-id="' + esc(team || '') + '">' + IC.plus + ' ' + esc(cfg.newLabel) + '</button><button class="btn plain pf-clear" data-a="pick-clear">Clear</button><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button><button class="btn pf-add" data-save data-a="sheet-save">Add</button></div>';
   }, function () {
     var root = $('#layer .sheet'), ids = $$('.picklist input:checked:not(:disabled)', root).map(function (x) { return x.value; });
@@ -2339,7 +2352,7 @@ function assignRow(t, id, team, role) {
 function assignTop(dirTable, id) {
   return function () {
     var r = byId(dirTable, id) || {};
-    return '<div class="sheethead">' + (dirTable !== 'ed_equipment' ? avatar(r.name) : '') + '<div><b>' + esc(r.name) + '</b><div class="small muted">' + esc(r.title || r.category || r.role || '') + '</div></div><button class="link" data-a="dir-edit" data-t="' + dirTable + '" data-id="' + id + '">Edit In Directory</button></div>' + actions(r);
+    return '<div class="sheethead">' + (dirTable !== 'ed_equipment' ? avatar(r.name) : '') + '<div><b>' + esc(r.name) + '</b><div class="small muted">' + esc(r.title || r.category || r.role || '') + '</div></div><button class="link" data-a="dir-edit" data-t="' + dirTable + '" data-id="' + id + '">' + (dirTable === 'ed_equipment' ? 'Edit Equipment' : 'Edit In People') + '</button></div>' + actions(r);
   };
 }
 function editAssign(t, a) {
@@ -2429,9 +2442,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 70';
+var APP_VER = 'Version 71';
 var CHANGES = [
-  ['2026-12-27', ['Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
+  ['2026-12-27', ['Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
@@ -3025,7 +3038,7 @@ var A = {
     p.then(done, done);
   },
   'sheet-del': function () { if (S.sheet && S.sheet.del) S.sheet.del(); },
-  nav: function (t) { S.tab = t.getAttribute('data-v'); S.mtg = null; if (S.ev) { closeEvent(); return; } render(); window.scrollTo(0, 0); },
+  nav: function (t) { var v = t.getAttribute('data-v'); S.mtg = null; if (v === 'ministry') goMinistry(); else { S.tab = v; if (v === 'directory') { S.dirTab = 'contacts'; S.dirQ = ''; S.dirCat = ''; } } if (S.ev) { closeEvent(); return; } render(); window.scrollTo(0, 0); },
   'auth-via': function (t) { S.authVia = t.getAttribute('data-v'); S.authMsg = ''; S.otpPhone = ''; render(); },
   'otp-change': function () { S.otpPhone = ''; S.authMsg = ''; render(); },
   'otp-resend': function () { var ph = S.otpPhone; S.authMsg = ''; DB.sendCode(ph).then(function () { toast('Code sent again'); }, function (e) { S.authMsg = otpErr(e); render(); }); },
@@ -3035,6 +3048,7 @@ var A = {
   'reset-demo': function () { ask('Put the demo back to its starting data?', 'Reset Demo', function () { DB.reset(); S.ev = null; S.tab = 'home'; return loadAll().then(function () { render(); toast('Demo reset'); }); }); },
   signout: function () { try { localStorage.removeItem(snapKey()); localStorage.removeItem('ed.snap.last'); } catch (e) {} DB.signOut().catch(function () {}).then(function () { if (DB.mode === 'demo') { lset('ed.mode', null); location.href = location.pathname; return; } S.user = null; S.acct = null; S.db = {}; S.ev = null; render(); }); },
   // directory
+  'min-tab': function (t) { S.mtg = null; goMinistry(t.getAttribute('data-v')); render(); window.scrollTo(0, 0); },
   'dir-tab': function (t) { S.dirTab = t.getAttribute('data-v'); S.dirQ = ''; S.dirCat = ''; render(); },
   'contact-new': function (t, id) { if (id) { newContact(id); return; } openSheet(function () {
     return '<h3>Add Contact</h3><p class="lead">What kind of contact is this?</p><div class="list">' + CTYPES.map(function (c) { return row({ act: 'contact-type', id: c[0], lead: '<span class="avatar ic tone-' + CTYPE_TONE[c[0]] + '">' + { team: IC.user, speaker: IC.mic, volunteer: IC.check, guest: IC.home, vendor: IC.tent, other: IC.book }[c[0]] + '</span>', title: esc(c[2] === 'Team' ? 'Team' : c[2]), sub: esc(CTYPE_HINT[c[0]]) }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
@@ -3188,7 +3202,7 @@ var A = {
   invite: function () { busy(DB.rpc('ed_create_invite', { oid: org().id })).then(function (code) { S.acct.invites.push({ code: code, org_id: org().id }); render(); copyText(inviteUrl(code)); }).catch(function () {}); },
   'cancel-invite': function (t, id) { DB.cancelInvite(id).then(function () { S.acct.invites = S.acct.invites.filter(function (i) { return i.code !== id; }); render(); }); },
   'remove-member': function (t, id) { var m = S.acct.members.find(function (x) { return x.user_id === id; }); ask('Remove ' + (m.name || m.email) + ' from the ministry?', 'Remove', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: id }), 'Removed').then(function () { S.acct.members = S.acct.members.filter(function (x) { return x.user_id !== id; }); render(); }); }); },
-  'leave-org': function () { ask('Leave ' + org().name + '?', 'Leave', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: S.user.id })).then(function () { S.acct = null; S.db = {}; render(); }); }, 'You’ll lose access to its events and Directory.'); },
+  'leave-org': function () { ask('Leave ' + org().name + '?', 'Leave', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: S.user.id })).then(function () { S.acct = null; S.db = {}; render(); }); }, 'You’ll lose access to its events and people.'); },
   'open-settings': function (t) { if (S.tab !== 'settings') S.prevTab = S.tab; S.tab = 'settings'; S.setSec = (t && t.getAttribute && t.getAttribute('data-v')) || null; closeSheet(); render(); window.scrollTo(0, 0); },
   'set-sec': function (t, id) { S.setSec = id; render(); if (!isDesk()) window.scrollTo(0, 0); },
   'set-back': function () { S.setSec = null; render(); window.scrollTo(0, 0); },

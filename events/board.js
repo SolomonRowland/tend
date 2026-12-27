@@ -68,7 +68,7 @@ var ITEM_HINT = {
 
 /* ---------- the Board tab */
 function viewBoard() {
-  if (!isBoard()) return '<div class="empty card">The Board tab is for board members. The account owner can add you.</div>';
+  if (!isBoard()) return '<div class="empty card">The Board page is for board members. The account owner can add you.</div>';
   var ms = T('ed_meetings').slice().sort(function (a, b) { return String(b.on_date || '9999').localeCompare(String(a.on_date || '9999')); });
   var up = ms.filter(function (m) { return m.status === 'scheduled' || m.status === 'open'; }).reverse(), past = ms.filter(function (m) { return m.status === 'adjourned' || m.status === 'approved'; });
   boardSyncSoon();
@@ -83,7 +83,7 @@ function viewBoard() {
   h += secHead('Board Members', isOwner() ? addBtn('Choose', 'seat-pick', '', 'ghost') : '', ss.length ? String(ss.length) : '') + listBox(seats(true).map(function (b) {
     var login = b.user_id && (S.acct.members || []).find(function (x) { return x.user_id === b.user_id; });
     return row({ act: isOwner() ? 'seat-edit' : '', id: b.id, lead: '<span class="avatar tone-red">' + esc(initials(b.name)) + '</span>', title: esc(b.name), sub: esc([b.title, b.active === false ? 'No longer serving' : login ? 'Has a login' : 'No login'].join(' · ')) });
-  }), isOwner() ? 'Tap Choose and tick your directors from the Directory. They stay here for every meeting.' : 'No board members listed yet.');
+  }), isOwner() ? 'Tap Choose and tick your directors from People. They stay here for every meeting.' : 'No board members listed yet.');
   h += '<div class="helpgrp"><div class="list">' + row({ act: 'board-guide', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: 'Illinois Board Meeting Basics', sub: 'What the law asks of a not-for-profit board, in plain words' }) + '</div></div>';
   return h;
 }
@@ -91,8 +91,8 @@ function initials(n) { return String(n || '?').split(/\s+/).map(function (x) { r
 function seatFields(b) {
   var cur = (b && b.user_id) || '', taken = T('ed_board').map(function (b) { return b.user_id; });
   var linked = !!(b && b.contact);
-  return (linked ? [{ html: function () { return '<p class="lead" style="flex:1 1 100%;grid-column:1/-1;margin:0">The name comes from the Directory. To take this person off the board, tap Choose on the Board tab and untick them.</p>'; } }] : [{ k: 'name', label: 'Name', auto: true }]).concat([{ k: 'title', label: 'Office', type: 'list', opts: BOARD_TITLES, def: 'Director', half: true },
-    { k: 'user_id', label: 'Login', type: 'select', half: true, opts: function () { return [['', 'No login']].concat((S.acct.members || []).filter(function (x) { return x.user_id === cur || taken.indexOf(x.user_id) < 0; }).map(function (x) { return [x.user_id, x.name || x.email]; })); }, hint: 'A linked login can open the Board tab. Others are listed for attendance and votes only.' },
+  return (linked ? [{ html: function () { return '<p class="lead" style="flex:1 1 100%;grid-column:1/-1;margin:0">The name comes from People. To take this person off the board, tap Choose on the Board page and untick them.</p>'; } }] : [{ k: 'name', label: 'Name', auto: true }]).concat([{ k: 'title', label: 'Office', type: 'list', opts: BOARD_TITLES, def: 'Director', half: true },
+    { k: 'user_id', label: 'Login', type: 'select', half: true, opts: function () { return [['', 'No login']].concat((S.acct.members || []).filter(function (x) { return x.user_id === cur || taken.indexOf(x.user_id) < 0; }).map(function (x) { return [x.user_id, x.name || x.email]; })); }, hint: 'A linked login can open the Board page. Others are listed for attendance and votes only.' },
     ], linked ? [] : [{ k: 'active', label: 'Currently Serving', type: 'check', def: true, hint: 'Turn this off when someone leaves the board, so old minutes keep their name.' }]);
 }
 /* The roster follows the Directory: every current contact whose type includes Board has a seat. Only the owner
@@ -116,15 +116,15 @@ function boardSync() {
   var jobs = boardDiff(); if (!jobs.length) return Promise.resolve();
   BSYNC.busy = true;
   return jobs.reduce(function (p, j) { return p.then(function () { return j[0] === 'del' ? DB.remove('ed_board', j[1].id).then(function () { drop('ed_board', j[1].id); }) : DB.save('ed_board', j[1]).then(function (r) { put('ed_board', r); }); }); }, Promise.resolve())
-    .then(function () { BSYNC.busy = false; render(); }, function (e) { BSYNC.busy = false; BSYNC.off = true; toast(/contact/i.test(errMsg(e)) ? 'Run schema.sql again so board members can come from the Directory.' : errMsg(e)); });
+    .then(function () { BSYNC.busy = false; render(); }, function (e) { BSYNC.busy = false; BSYNC.off = true; toast(/contact/i.test(errMsg(e)) ? 'Run schema.sql again so board members can come from People.' : errMsg(e)); });
 }
 function boardSyncSoon() { if (isOwner() && !BSYNC.busy && !BSYNC.off && boardDiff().length) setTimeout(boardSync, 0); }
 function seatPick() {
   var on = {}; boardPeople().forEach(function (p) { on[p.id] = true; });
   openSheet(function () {
     var ppl = T('ed_people').filter(function (p) { return p.status !== 'previous' || S.sheet.on[p.id]; }).sort(function (a, b) { return String(a.name).localeCompare(b.name); }), n = ppl.filter(function (p) { return S.sheet.on[p.id]; }).length;
-    return '<h3>Board Members</h3><p class="lead">Tick everyone who sits on the board. They come from your Directory, and they stay on the Board tab for every meeting.</p>' +
-      (ppl.length ? '<div class="stbox pickbox">' + ppl.map(function (p) { return '<label class="cbx pickrow"><input type="checkbox" data-pick="' + p.id + '"' + (S.sheet.on[p.id] ? ' checked' : '') + '><span><b>' + esc(p.name) + '</b>' + (p.title ? '<small>' + esc(p.title) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' : '<div class="empty">Your Directory has no people yet.</div>') +
+    return '<h3>Board Members</h3><p class="lead">Tick everyone who sits on the board. They come from People, and they stay on the Board page for every meeting.</p>' +
+      (ppl.length ? '<div class="stbox pickbox">' + ppl.map(function (p) { return '<label class="cbx pickrow"><input type="checkbox" data-pick="' + p.id + '"' + (S.sheet.on[p.id] ? ' checked' : '') + '><span><b>' + esc(p.name) + '</b>' + (p.title ? '<small>' + esc(p.title) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' : '<div class="empty">You have no people yet. Add them under People.</div>') +
       '<p class="small muted" id="pickn">' + plural(n, 'board member') + ' ticked. Illinois needs at least three.</p>' +
       '<div class="acts"><button class="btn ghost" data-a="seat-newp">New Person</button><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button><button class="btn" data-save data-a="sheet-save">Save</button></div>';
   }, function () {
@@ -268,7 +268,7 @@ function itemFields(m, isNew, d) {
     { k: 'moved_by', label: 'Moved By', type: 'list', opts: hereNames, half: true }, { k: 'seconded_by', label: 'Seconded By', type: 'list', opts: hereNames, half: true },
     { html: function () { return '<div class="fld votebox" id="votebox">' + voteBox(m, voters) + '</div>'; } },
     { k: 'tabled', label: 'Tabled (Put Off Without A Vote)', type: 'check', hint: 'Write why in the discussion notes.' }] : []).concat([
-    { html: function () { return '<div class="fld motionhead"><h4>Follow-Up</h4><p class="small muted">Shows on the Board tab until it’s done.</p></div>'; } },
+    { html: function () { return '<div class="fld motionhead"><h4>Follow-Up</h4><p class="small muted">Shows on the Board page until it’s done.</p></div>'; } },
     { k: 'follow_up', label: 'What Happens Next', ph: 'Sign the contract' },
     { k: 'owner', label: 'Who', type: 'list', opts: names, half: true }, { k: 'due_on', label: 'By When', type: 'date', half: true }]).concat(d && d.id && d.follow_up ? [{ k: 'follow_done', label: 'Follow-Up Is Done', type: 'check' }] : []);
 }
