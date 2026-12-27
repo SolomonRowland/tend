@@ -765,7 +765,7 @@ function boardGuide() {
 
 /* ---------- buttons */
 Object.assign(A, {
-  'mtg-open': function (t, id) { S.mtg = id; render(); window.scrollTo(0, 0); },
+  'mtg-open': function (t, id) { S.mtg = id; S.tab = 'board'; S.ev = null; render(); window.scrollTo(0, 0); },
   'mtg-back': function () { S.mtg = null; S.tab = 'board'; render(); window.scrollTo(0, 0); },
   'mtg-new': function () { newMeeting(); },
   'mtg-menu': function () { var m = mtg(), locked = mtgLocked(m);
