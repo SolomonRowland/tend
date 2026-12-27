@@ -91,6 +91,13 @@ var TEAM_GROUPS = ['Team Member', 'Board', 'Worship', 'Prayer Team'];
 var CTYPES = [['team', 'Team', 'Team'], ['speaker', 'Speakers', 'Speaker'], ['volunteer', 'Volunteers', 'Volunteer'], ['guest', 'Guests', 'Guest'], ['vendor', 'Vendors', 'Vendor'], ['other', 'Other', 'Other']];
 var CTYPE_HINT = { team: 'Leaders, staff, board, worship team, prayer team.', speaker: 'Preachers and guest speakers: ministry, bio, travel and honorarium.', volunteer: 'People who serve at your events.', guest: 'People who attend: RSVPs and connection cards.', vendor: 'Businesses you hire: tent, sound, food, printing.', other: 'Landowners, permit offices, partner churches, officials.' };
 var CTYPE_TONE = { speaker: 'plum', team: 'red', volunteer: 'green', guest: 'blue', vendor: 'amber', other: 'slate' };
+// The contact types as People shows them, in one flat list. Board, Team, Worship and Prayer Team are stored as a
+// person's groups (and count as 'team' inside events); the rest are the types above.
+var PTYPES = [['board', 'Board', 'Board', 'Directors and officers of the ministry.', 'red', 'board', 'Board'], ['team', 'Team', 'Team', 'Leaders and staff who run the ministry.', 'red', 'user', 'Team Member'], ['worship', 'Worship', 'Worship', 'Worship leaders, singers and musicians.', 'plum', 'mic', 'Worship'], ['prayer', 'Prayer Team', 'Prayer Team', 'Intercessors and altar counselors.', 'blue', 'user', 'Prayer Team'],
+  ['speaker', 'Speakers', 'Speaker', 'Preachers and guest speakers: ministry, bio, travel and honorarium.', 'plum', 'mic', 'Speaker'], ['guest', 'Guests', 'Guest', 'People who attend: RSVPs and connection cards.', 'blue', 'home', 'Guest'], ['volunteer', 'Volunteers', 'Volunteer', 'People who serve at your events.', 'green', 'check', 'Volunteer'],
+  ['vendor', 'Vendors', 'Vendor', 'Businesses you hire: tent, sound, food, printing.', 'amber', 'tent', ''], ['other', 'Other', 'Other', 'Landowners, permit offices, partner churches, officials.', 'slate', 'book', '']];
+function ptypesOf(c) { if (c.t === 'ed_vendors') return ['vendor']; if (c.t !== 'ed_people') return ['other']; var g = c.r.groups || [], out = PTYPES.filter(function (p) { return p[6] && g.indexOf(p[6]) >= 0; }).map(function (p) { return p[0]; }); return out.length ? out : ['other']; }
+function ptype(k) { return PTYPES.find(function (p) { return p[0] === k; }) || PTYPES[PTYPES.length - 1]; }
 function ctypeOne(k) { return (CTYPES.find(function (c) { return c[0] === k; }) || [, , 'Other'])[2]; }
 function personTypes(p) {
   var g = p.groups || [], out = [];
@@ -101,7 +108,7 @@ function personTypes(p) {
   return out.length ? out : ['other'];
 }
 function allContacts() {
-  return T('ed_people').map(function (r) { return { t: 'ed_people', r: r, name: r.name, types: personTypes(r), detail: [r.title], phone: r.phone, email: r.email, status: r.status || 'current' }; })
+  return T('ed_people').map(function (r) { return { t: 'ed_people', r: r, name: r.name, types: personTypes(r), detail: [r.title, (r.info || {}).roles], phone: r.phone, email: r.email, status: r.status || 'current' }; })
     .concat(T('ed_vendors').map(function (r) { return { t: 'ed_vendors', r: r, name: r.name, types: ['vendor'], detail: [r.contact_name, r.category], phone: r.phone, email: r.email, status: 'current' }; }))
     .concat(T('ed_contacts').map(function (r) { return { t: 'ed_contacts', r: r, name: r.name, types: ['other'], detail: [r.role, r.organization], phone: r.phone, email: r.email, status: 'current' }; }))
     .sort(function (x, y) { return x.name.localeCompare(y.name); });
@@ -121,7 +128,7 @@ function refPill(ref) { var c = refContact(ref); return c ? pill(ctypeOne(c.type
 // The one contact row: name on top, what they do and how to reach them underneath, type on the right.
 function contactSub(detail, phone, email) { var d = detail.filter(Boolean), c = phone || email; return esc(d.join(' · ')) + (c ? (d.length ? ' · ' : '') + '<span class="nw">' + esc(c) + '</span>' : ''); }
 function contactRow(c) {
-  return row({ act: 'dir-open', id: c.r.id, t: c.t, lead: avatar(c.name, CTYPE_TONE[c.types[0]]), title: esc(c.name) + (c.status === 'previous' ? ' ' + pill('Previous') : ''), sub: contactSub(c.detail, c.phone, c.email), right: pill(ctypeOne(c.types[0]), 'tone-' + CTYPE_TONE[c.types[0]]) });
+  return row({ act: 'dir-open', id: c.r.id, t: c.t, lead: avatar(c.name, ptype(ptypesOf(c)[0])[4]), title: esc(c.name) + (c.status === 'previous' ? ' ' + pill('Previous') : ''), sub: contactSub(c.detail, c.phone, c.email), right: pill(ptype(ptypesOf(c)[0])[2], 'tone-' + ptype(ptypesOf(c)[0])[4]) });
 }
 var TITLES = ['Founder', 'President', 'Vice President', 'Pastor', 'Board Member', 'Treasurer', 'Secretary', 'Events Director', 'Worship Director', 'Worship Leader', 'Songwriter', 'Vocalist', 'Musician', 'Sound Engineer', 'Speaker', 'Guest Speaker', 'In-House Speaker', 'Evangelist', 'Prayer Director', 'Altar Counselor', 'Volunteer Coordinator', 'Volunteer'];
 var VENDOR_CATS = ['Tent', 'Sound And Lights', 'Food', 'Restrooms', 'Rentals', 'Printing', 'Security', 'Power', 'Venue', 'Other'];
@@ -684,28 +691,23 @@ function travelTable(data) {
 
 /* ================================================================ contact fields by type */
 var SHIRTS = [['', 'Not set'], 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'].map(function (x) { return Array.isArray(x) ? x : [x, x]; });
-var TYPE_PICK = [['Team Member', 'Team'], ['Board', 'Board'], ['Worship', 'Worship Team'], ['Prayer Team', 'Prayer Team'], ['Speaker', 'Speaker'], ['Volunteer', 'Volunteer'], ['Guest', 'Guest']];
+var TYPE_PICK = [['Board', 'Board'], ['Team Member', 'Team'], ['Worship', 'Worship'], ['Prayer Team', 'Prayer Team'], ['Speaker', 'Speaker'], ['Guest', 'Guest'], ['Volunteer', 'Volunteer']];
 function groupLabel(g) { return (TYPE_PICK.find(function (x) { return x[0] === g; }) || [g, g])[1]; }
 // The type sits at the top as one line. Change opens the checkboxes, and ticking one rebuilds the form for that type.
 function typeBlock(data) {
   var g = (data && data.groups) || [], open = S.sheet && S.sheet.typeOpen, team = g.some(function (x) { return TEAM_GROUPS.indexOf(x) >= 0; });
   var box = function (o) { return '<label class="cbx"><input type="checkbox" name="groups" value="' + esc(o[0]) + '"' + (g.indexOf(o[0]) >= 0 ? ' checked' : '') + '><span>' + esc(o[1]) + '</span></label>'; };
-  // a team member picks their team roles right here; other types stay tucked behind "Change"
-  if (!open && team) return '<div class="fld typeline"><label>Team Role</label><span class="hint">Pick all that fit.</span><div class="multi">' + TYPE_PICK.slice(0, 4).map(box).join('') + '</div>' +
-    g.filter(function (x) { return TEAM_GROUPS.indexOf(x) < 0; }).map(function (x) { return '<input type="checkbox" name="groups" value="' + esc(x) + '" checked hidden>'; }).join('') +
-    '<p class="small muted tl-also">' + (g.some(function (x) { return TEAM_GROUPS.indexOf(x) < 0; }) ? 'Also: ' + esc(g.filter(function (x) { return TEAM_GROUPS.indexOf(x) < 0; }).map(groupLabel).join(', ')) + '. ' : '') + '<button type="button" class="link" data-a="type-open">Also a speaker, volunteer or guest?</button></p></div>';
-  if (!open) return '<div class="fld typeline"><label>Contact Type</label><div class="tl-row"><span class="tl-v">' + (g.length ? esc(g.map(groupLabel).join(' · ')) : '<i>Not set</i>') + '</span><button type="button" class="link" data-a="type-open">Change</button></div>' +
+  if (!open && g.length) return '<div class="fld typeline"><label>Contact Type</label><div class="tl-row"><span class="tl-v">' + esc(TYPE_PICK.filter(function (o) { return g.indexOf(o[0]) >= 0; }).map(function (o) { return o[1]; }).join(' · ')) + '</span><button type="button" class="link" data-a="type-open">Change</button></div>' +
     g.map(function (x) { return '<input type="checkbox" name="groups" value="' + esc(x) + '" checked hidden>'; }).join('') + '</div>';
-  return '<div class="fld typeline open"><label>Contact Type</label><span class="hint">Pick all that fit. The form below changes to match.</span>' +
-    '<div class="tl-grp">Team</div><div class="multi">' + TYPE_PICK.slice(0, 4).map(box).join('') + '</div>' +
-    '<div class="tl-grp">Also</div><div class="multi">' + TYPE_PICK.slice(4).map(box).join('') + '</div></div>';
+  return '<div class="fld typeline open"><label>Contact Type</label><span class="hint">Pick all that fit. The form below changes to match.</span><div class="multi">' + TYPE_PICK.map(box).join('') + '</div></div>';
 }
-function typeView(data) { var g = (data && data.groups) || []; return g.length ? '<div class="rv-row"><dt>Contact Type</dt><dd>' + esc(g.map(groupLabel).join(', ')) + '</dd></div>' : ''; }
+function typeView(data) { var g = (data && data.groups) || []; return g.length ? '<div class="rv-row"><dt>Contact Type</dt><dd>' + esc(TYPE_PICK.filter(function (o) { return g.indexOf(o[0]) >= 0; }).map(function (o) { return o[1]; }).join(', ')) + '</dd></div>' : ''; }
 function personFields(data) {
   var g = (data && data.groups) || [], has = function (x) { return g.indexOf(x) >= 0; }, team = g.some(function (x) { return TEAM_GROUPS.indexOf(x) >= 0; });
   var spk = has('Speaker'), vol = has('Volunteer'), gst = has('Guest');
   var f = [{ k: 'name', label: 'Name', auto: true }, { html: typeBlock, view: typeView }, { k: 'groups', label: 'Contact Type', type: 'multi', opts: GROUPS, drawn: true }];
-  if (team || spk) f.push({ k: 'title', label: 'Title', type: 'list', opts: TITLES, half: true, ph: spk && !team ? 'Evangelist' : 'Worship Director' });
+  if (team || spk) f.push({ k: 'title', label: 'Title', type: 'list', opts: TITLES, half: true, ph: spk && !team ? 'Evangelist' : has('Board') ? 'Treasurer' : 'Worship Director' });
+  if (team) f.push({ k: 'info.roles', label: 'Roles', half: true, ph: has('Worship') ? 'Keys, vocals' : has('Board') ? 'Finance, building' : 'Setup, sound, hosting', hint: 'What they do, separated by commas.' });
   f.push({ k: 'status', label: 'Status', type: 'select', opts: [['current', 'Current'], ['previous', 'Previous']], half: true });
   f.push({ k: 'phone', label: 'Phone', type: 'tel', half: true }, { k: 'email', label: 'Email', type: 'email', half: true });
   if (spk) f.push({ html: function () { return '<div class="fsec">Speaker</div>'; } },
@@ -917,7 +919,7 @@ function plusBtn(label, act, id) { return '<button class="btn sm newev" data-a="
 function plusFor() {
   if (S.tab === 'events') return plusBtn('New Event', 'new-event');
   if (S.tab === 'board') return plusBtn('Schedule Meeting', 'mtg-new');
-  if (S.tab === 'directory') { var ty = S.dirType || ''; return S.dirTab === 'equipment' ? plusBtn('Add Equipment', 'dir-add', 'ed_equipment') : S.dirTab === 'budget' ? plusBtn('Add Line', 'dir-add', 'ed_budget') : plusBtn('Add Contact', 'contact-new', ty && ty.indexOf('g:') !== 0 ? ty : ''); }
+  if (S.tab === 'directory') { var ty = S.dirType || ''; return S.dirTab === 'equipment' ? plusBtn('Add Equipment', 'dir-add', 'ed_equipment') : S.dirTab === 'budget' ? plusBtn('Add Line', 'dir-add', 'ed_budget') : plusBtn('Add Contact', 'contact-new', ty); }
   return plusBtn('Add', 'quick-add');
 }
 function shellHead(bar) { var h = head.apply(null, [].slice.call(arguments, 1)); return bar ? h.replace(/<\/header>$/, bar + '</header>') : h; }
@@ -971,15 +973,15 @@ function viewDirectory() {
   var tool = '<div class="toolbar"><label class="search">' + IC.search + '<input id="dir_q" type="search" placeholder="Search ' + esc(DIRTABS.find(function (d) { return d[0] === t; })[1]) + '" value="' + esc(S.dirQ) + '" data-input="dir-q" aria-label="Search"></label>';
   function match(r, keys) { return !q || keys.some(function (k) { return String(r[k] || '').toLowerCase().indexOf(q) >= 0; }); }
   if (t === 'contacts') {
-    var every = allContacts().filter(function (c) { return S.dirStatus === 'all' || c.status === S.dirStatus; }), ty = S.dirType || '', grp = ty.indexOf('g:') === 0 ? ty.slice(2) : '';
+    var every = allContacts().filter(function (c) { return S.dirStatus === 'all' || c.status === S.dirStatus; }), ty = S.dirType || '';
+    if (ty && !PTYPES.some(function (p) { return p[0] === ty; })) ty = S.dirType = '';
     var list = every.filter(function (c) {
-      return (!ty || (grp ? (c.r.groups || []).indexOf(grp) >= 0 : c.types.indexOf(ty) >= 0)) &&
+      return (!ty || ptypesOf(c).indexOf(ty) >= 0) &&
         match(c.r, ['name', 'title', 'phone', 'email', 'contact_name', 'category', 'role', 'organization']);
     });
-    var cnt = function (k) { return every.filter(function (c) { return c.types.indexOf(k) >= 0; }).length; };
-    tool += '<div class="filters"><select class="inp sm" data-change="dir-type" aria-label="Type"><option value="">All Contacts · ' + every.length + '</option>' + CTYPES.map(function (c) {
-      return '<option value="' + c[0] + '"' + (ty === c[0] ? ' selected' : '') + '>' + c[1] + ' · ' + cnt(c[0]) + '</option>' + (c[0] === 'team' ? TEAM_GROUPS.map(function (g) {
-        return '<option value="g:' + g + '"' + (ty === 'g:' + g ? ' selected' : '') + '>&nbsp;&nbsp;– ' + esc({ 'Team Member': 'Team', Worship: 'Worship Team' }[g] || g) + '</option>'; }).join('') : '');
+    var cnt = function (k) { return every.filter(function (c) { return ptypesOf(c).indexOf(k) >= 0; }).length; };
+    tool += '<div class="filters"><select class="inp sm" data-change="dir-type" aria-label="Type"><option value="">All Contacts · ' + every.length + '</option>' + PTYPES.map(function (c) {
+      return '<option value="' + c[0] + '"' + (ty === c[0] ? ' selected' : '') + '>' + c[1] + ' · ' + cnt(c[0]) + '</option>';
     }).join('') + '</select>' +
       '<select class="inp sm" data-change="dir-status" aria-label="Status">' + [['current', 'Current'], ['previous', 'Previous'], ['all', 'Current And Previous']].map(function (o) { return '<option value="' + o[0] + '"' + (S.dirStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>';
     return h + tool + secHead(plural(list.length, 'Contact'), '<span class="hbtns"><label class="btn sm plain filebtn">Import<input type="file" accept=".csv,.vcf,.txt,text/csv,text/vcard" data-change="import-file" hidden></label>' + '</span>') +
@@ -1028,7 +1030,7 @@ function viewBudget() {
 function openDirRecord(t, id) {
   var r = byId(t, id); if (!r) return;
   var used = usedIn(t, id), sub = '', info = [];
-  if (t === 'ed_people') { sub = [personTypes(r).map(ctypeOne).join(', '), r.title, r.status === 'previous' ? 'Previous' : ''].filter(Boolean).join(' · '); info = [['Contact Type', (r.groups || []).map(groupLabel).join(', ')], ['Phone', r.phone], ['Email', r.email], ['Background Check', r.bg_cleared_on || personTypes(r).indexOf('volunteer') >= 0 ? bgText(r) : ''], ['Address', r.address], ['Notes', r.notes]]; }
+  if (t === 'ed_people') { sub = [ptypesOf({ t: t, r: r }).map(function (k) { return ptype(k)[2]; }).join(', '), r.title, r.status === 'previous' ? 'Previous' : ''].filter(Boolean).join(' · '); info = [['Contact Type', TYPE_PICK.filter(function (o) { return (r.groups || []).indexOf(o[0]) >= 0; }).map(function (o) { return o[1]; }).join(', ')], ['Roles', (r.info || {}).roles], ['Phone', r.phone], ['Email', r.email], ['Background Check', r.bg_cleared_on || personTypes(r).indexOf('volunteer') >= 0 ? bgText(r) : ''], ['Address', r.address], ['Notes', r.notes]]; }
   if (t === 'ed_vendors') { sub = ['Vendor', r.category].filter(Boolean).join(' · '); info = [['Contact', r.contact_name], ['Phone', r.phone], ['Email', r.email], ['Website', r.website], ['Address', r.address], ['Notes', r.notes]]; }
   if (t === 'ed_contacts') { sub = ['Other', r.role, r.organization].filter(Boolean).join(' · '); info = [['Phone', r.phone], ['Email', r.email], ['Website', r.website], ['Address', r.address], ['Notes', r.notes]]; }
   if (t === 'ed_equipment') {
@@ -1133,9 +1135,9 @@ function importSheet() {
     return busy(fresh.reduce(function (p, r) { var x = rowFor(r); return p.then(function () { return DB.save(x[0], x[1]).then(function (saved) { put(x[0], saved); n++; }); }); }, Promise.resolve()), '').then(function () { closeSheet(); S.imp = null; toast('Imported ' + plural(n, 'contact')); render(); }).catch(function () { render(); });
   });
 }
-function newTitle(g) { g = g || []; return g.indexOf('Speaker') >= 0 ? 'Speaker' : g.indexOf('Volunteer') >= 0 ? 'Volunteer' : g.indexOf('Guest') >= 0 ? 'Guest' : g.length ? 'Team Contact' : 'Contact'; }
+function newTitle(g) { g = g || []; return g.indexOf('Speaker') >= 0 ? 'Speaker' : g.indexOf('Volunteer') >= 0 ? 'Volunteer' : g.indexOf('Guest') >= 0 ? 'Guest' : g.length ? ((TYPE_PICK.find(function (o) { return g.indexOf(o[0]) >= 0; }) || [, 'Team'])[1] + ' Contact').replace('Prayer Team Contact', 'Prayer Team Member') : 'Contact'; }
 function newContact(type, after) {
-  S.newGroups = { team: ['Team Member'], speaker: ['Speaker'], volunteer: ['Volunteer'], guest: ['Guest'] }[type] || [];
+  S.newGroups = { board: ['Board'], team: ['Team Member'], worship: ['Worship'], prayer: ['Prayer Team'], speaker: ['Speaker'], volunteer: ['Volunteer'], guest: ['Guest'] }[type] || [];
   editDir(type === 'vendor' ? 'ed_vendors' : type === 'other' ? 'ed_contacts' : 'ed_people', null, after);
   S.newGroups = null;
 }
@@ -2357,7 +2359,7 @@ function pickFits(p, team) {
 function assignTable(t) { return { ed_people: 'ed_event_people', ed_vendors: 'ed_event_vendors', ed_contacts: 'ed_event_contacts', ed_equipment: 'ed_event_equipment' }[t]; }
 function assignRow(t, id, team, role) {
   var e = S.ev.id;
-  if (t === 'ed_people') { var p = byId('ed_people', id) || {}; return { event_id: e, person_id: id, team: team, role: role || (team === 'speaker' ? (p.title || 'Speaker') : p.title || ''), days: '', details: team === 'speaker' || team === 'worship' ? Object.assign(team === 'speaker' ? { status: 'Invited' } : {}, (p.info || {}).diet ? { diet: p.info.diet } : {}, (p.info || {}).travel_with ? { party: p.info.travel_with } : {}) : {}, amount: team === 'speaker' ? num((p.info || {}).fee) : 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }; }
+  if (t === 'ed_people') { var p = byId('ed_people', id) || {}; return { event_id: e, person_id: id, team: team, role: role || (team === 'speaker' ? (p.title || 'Speaker') : team === 'worship' ? ((p.info || {}).roles || p.title || '') : p.title || ''), days: '', details: team === 'speaker' || team === 'worship' ? Object.assign(team === 'speaker' ? { status: 'Invited' } : {}, (p.info || {}).diet ? { diet: p.info.diet } : {}, (p.info || {}).travel_with ? { party: p.info.travel_with } : {}) : {}, amount: team === 'speaker' ? num((p.info || {}).fee) : 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }; }
   if (t === 'ed_vendors') return { event_id: e, vendor_id: id, service: '', status: 'Quoted', arrival: '', cost: 0, paid: 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' };
   if (t === 'ed_contacts') { var c = byId('ed_contacts', id) || {}; return { event_id: e, contact_id: id, role: c.role || '', notes: '' }; }
   return { event_id: e, equipment_id: id, quantity: 1, loaded: false, returned: false, notes: '' };
@@ -2455,9 +2457,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 75';
+var APP_VER = 'Version 76';
 var CHANGES = [
-  ['2026-12-27', ['The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
+  ['2026-12-27', ['Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
@@ -3064,7 +3066,7 @@ var A = {
   'min-tab': function (t) { S.mtg = null; goMinistry(t.getAttribute('data-v')); render(); window.scrollTo(0, 0); },
   'dir-tab': function (t) { S.dirTab = t.getAttribute('data-v'); S.dirQ = ''; S.dirCat = ''; render(); },
   'contact-new': function (t, id) { if (id) { newContact(id); return; } openSheet(function () {
-    return '<h3>Add Contact</h3><p class="lead">What kind of contact is this?</p><div class="list">' + CTYPES.map(function (c) { return row({ act: 'contact-type', id: c[0], lead: '<span class="avatar ic tone-' + CTYPE_TONE[c[0]] + '">' + { team: IC.user, speaker: IC.mic, volunteer: IC.check, guest: IC.home, vendor: IC.tent, other: IC.book }[c[0]] + '</span>', title: esc(c[2] === 'Team' ? 'Team' : c[2]), sub: esc(CTYPE_HINT[c[0]]) }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
+    return '<h3>Add Contact</h3><p class="lead">What kind of contact is this?</p><div class="list">' + PTYPES.map(function (c) { return row({ act: 'contact-type', id: c[0], lead: '<span class="avatar ic tone-' + c[4] + '">' + (IC[c[5]] || IC.user) + '</span>', title: esc(c[2]), sub: esc(c[3]) }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
   'contact-type': function (t, id) { newContact(id); },
   'dir-open': function (t, id) { openDirRecord(t.getAttribute('data-t'), id); },
   'dir-add': function (t, id) { closeSheet(); editDir(id, null); },

@@ -145,7 +145,7 @@ window.ED_HELP = {
       intro: 'People is the ministry’s address book. Ministry is its storeroom and budget. Events pull people and equipment from here.',
       steps: [
         ['Contacts', 'Tap <b>People</b>. Pick a type at the top, like Team, Speakers, Volunteers or Vendors, or search by name.', 'dir-contacts'],
-        ['Add a contact', 'Tap the <b>plus</b> at the top right. Choose their type and, for team members, their group (Board, Worship, Prayer Team). The type decides where they show up in events.', 'dir-form'],
+        ['Add a contact', 'Tap the <b>plus</b> at the top right. Choose their type: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor or Other. Board, Team, Worship and Prayer Team contacts also get a Title and Roles. The type decides where they show up in events.', 'dir-form'],
         ['Equipment', 'Tap <b>Ministry</b>, then <b>Equipment</b>, for everything the ministry owns, how many and where it is stored. Events warn you when two events need more than you have.', 'dir-equipment']
       ],
       tips: ['Have a spreadsheet of contacts? Use Import on the Contacts page to bring them all in at once.'],
