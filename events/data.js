@@ -476,7 +476,7 @@ function demoSeed() {
   var sid = function (i) { return seats[i].id; }, att = {}; seats.forEach(function (b, i) { att[b.id] = i === 5 ? 'absent' : i === 4 ? 'remote' : 'present'; });
   var allYes = {}; seats.forEach(function (b, i) { if (i !== 5) allYes[b.id] = 'yes'; });
   var split = Object.assign({}, allYes); split[sid(3)] = 'no'; split[sid(2)] = 'recused';
-  var past = addDays(today, -28), m1 = add('ed_meetings', { org_id: O, title: 'November Board Meeting', kind: 'regular', on_date: past, start_time: '18:30', location: 'Fellowship Room', status: 'adjourned', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4,
+  var past = addDays(today, -28), m1 = add('ed_meetings', { org_id: O, title: 'November Board Meeting', kind: 'regular', on_date: past, start_time: '18:30', location: '410 Miller Road, Waterman, IL 60556', status: 'adjourned', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4,
     called_at: past + 'T18:32:00', adjourned_at: past + 'T19:41:00', attendance: att, guests: '', notice: 'Emailed to all directors 7 days before.', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
   [['order', 'Call To Order And Opening Prayer', 'Solomon Rowland', 'Called to order at 6:32 PM. Pam opened in prayer.'],
    ['roll', 'Roll Call And Quorum', 'Pam Hughes', 'Five of six directors present, one by video. Quorum met.'],
@@ -488,7 +488,7 @@ function demoSeed() {
    ['next', 'Next Meeting Date', '', 'Next regular meeting in four weeks, same time and place.'],
    ['adjourn', 'Closing Prayer And Adjournment', 'Solomon Rowland', 'Adjourned at 7:41 PM.']
   ].forEach(function (x, i) { add('ed_meeting_items', { org_id: O, meeting_id: m1.id, sort: i, kind: x[0], title: x[1], presenter: x[2], notes: x[3], motion: x[4] || '', moved_by: x[5] || '', seconded_by: x[6] || '', votes: x[7] || {}, result: x[8] || '', follow_up: x[9] || '' }); });
-  var m2 = add('ed_meetings', { org_id: O, title: 'December Board Meeting', kind: 'regular', on_date: addDays(today, 2), start_time: '18:30', location: 'Fellowship Room', status: 'scheduled', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4, attendance: {}, guests: '', notice: '', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
+  var m2 = add('ed_meetings', { org_id: O, title: 'December Board Meeting', kind: 'regular', on_date: addDays(today, 2), start_time: '18:30', location: '410 Miller Road, Waterman, IL 60556', status: 'scheduled', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4, attendance: {}, guests: '', notice: '', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
   [['order', 'Call To Order And Opening Prayer', 'Solomon Rowland'], ['roll', 'Roll Call And Quorum', 'Pam Hughes'], ['conflict', 'Conflict Of Interest Check', 'Solomon Rowland'], ['minutes', 'Approve The Last Meeting’s Minutes', 'Pam Hughes'], ['report', 'Financial Report', 'Gary Hughes'], ['report', 'Ministry Reports', ''], ['old', 'Old Business', ''], ['new', 'New Business', ''], ['next', 'Next Meeting Date', ''], ['adjourn', 'Closing Prayer And Adjournment', 'Solomon Rowland']]
     .forEach(function (x, i) { add('ed_meeting_items', { org_id: O, meeting_id: m2.id, sort: i, kind: x[0], title: x[1], presenter: x[2], notes: '', motion: '', moved_by: '', seconded_by: '', votes: {}, result: '', follow_up: '' }); });
 

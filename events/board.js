@@ -28,7 +28,9 @@ function attOf(m) { return m.attendance || {}; }
 function hereIds(m) { var a = attOf(m); return seats(true).filter(function (b) { return a[b.id] === 'present' || a[b.id] === 'remote'; }).map(function (b) { return b.id; }); }
 function clock(iso) { return iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''; }
 function mmss(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (x < 10 ? '0' : '') + x; }
-function mtgWhen(m) { return [m.on_date ? fmtDay(m.on_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'No date yet', fmtTime(m.start_time), m.location].filter(Boolean).join(' · '); }
+function mtgWhen(m) { return [m.on_date ? fmtDay(m.on_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'No date yet', fmtTime(m.start_time)].filter(Boolean).join(' · '); }
+function lastMeeting() { return T('ed_meetings').slice().sort(function (a, b) { return String(b.on_date || '').localeCompare(String(a.on_date || '')); })[0] || null; }
+function mapLink(addr) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr); }
 function mtgTag(m) { return m.status === 'approved' ? pill('Approved', 'tone-green') : m.status === 'adjourned' ? pill('Draft Minutes', 'tone-amber') : m.status === 'open' ? pill('In Session', 'tone-red') : m.on_date && m.on_date < TODAY ? pill('Not Held Yet', '') : pill('Scheduled', ''); }
 // 108.15(b): the act of a majority of the directors present, with a quorum, is the act of the board. An abstention still
 // counts as present. 108.60(c): a director with a conflict counts toward the quorum but not in the vote.
@@ -73,8 +75,9 @@ function viewBoard() {
   var up = ms.filter(function (m) { return m.status === 'scheduled' || m.status === 'open'; }).reverse(), past = ms.filter(function (m) { return m.status === 'adjourned' || m.status === 'approved'; });
   boardSyncSoon();
   var ss = seats(), draft = past.filter(function (m) { return m.status === 'adjourned'; }).length;
-  var mrow = function (m) { return row({ act: 'mtg-open', id: m.id, lead: m.on_date ? '<span class="datebox sm"><small>' + dt(m.on_date).toLocaleDateString('en-US', { month: 'short' }) + '</small><b>' + dt(m.on_date).getDate() + '</b></span>' : '<span class="avatar ic tone-red">' + IC.board + '</span>', title: esc(m.title), sub: esc([fmtTime(m.start_time), m.location].filter(Boolean).join(' · ') || 'Board meeting'), right: mtgTag(m) }); };
+  var mrow = function (m) { return row({ act: 'mtg-open', id: m.id, lead: m.on_date ? '<span class="datebox sm"><small>' + dt(m.on_date).toLocaleDateString('en-US', { month: 'short' }) + '</small><b>' + dt(m.on_date).getDate() + '</b></span>' : '<span class="avatar ic tone-red">' + IC.board + '</span>', title: esc(m.title), sub: esc([fmtTime(m.start_time), String(m.location || '').split(',')[0]].filter(Boolean).join(' · ') || 'Board meeting'), right: mtgTag(m) }); };
   var h = '<div class="stats three">' + stat('Directors', ss.length) + stat('Quorum', ss.length ? majority(ss.length) : '–') + stat('To Approve', draft, draft > 0) + '</div>';
+  h += schemaNote();
   if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isOwner() ? 'Tap Choose under Board Members before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
   h += secHead('Upcoming', addBtn('Schedule Meeting', 'mtg-new')) + listBox(up.map(mrow), 'No meeting scheduled. Tap Schedule Meeting to start one from the template.');
   h += secHead('Past Meetings', '', past.length ? String(past.length) : '') + listBox(past.map(mrow), 'Minutes of past meetings will be kept here.');
@@ -91,34 +94,76 @@ function initials(n) { return String(n || '?').split(/\s+/).map(function (x) { r
 function seatFields(b) {
   var cur = (b && b.user_id) || '', taken = T('ed_board').map(function (b) { return b.user_id; });
   var linked = !!(b && b.contact);
-  return (linked ? [{ html: function () { return '<p class="lead" style="flex:1 1 100%;grid-column:1/-1;margin:0">The name comes from People. To take this person off the board, tap Choose on the Board page and untick them.</p>'; } }] : [{ k: 'name', label: 'Name', auto: true }]).concat([{ k: 'title', label: 'Office', type: 'list', opts: BOARD_TITLES, def: 'Director', half: true },
+  return (linked ? [{ html: function () { return '<p class="lead" style="flex:1 1 100%;grid-column:1/-1;margin:0">The name comes from People. To take this person off the board, tap Choose on the Board page and untick them.</p>'; } }] : [{ k: 'name', label: 'Name', auto: true }].concat(b && b.id ? [{ k: 'link', label: 'Same Person As', type: 'select', opts: function () { return [['', 'Not linked to People']].concat(T('ed_people').filter(function (p) { return p.status !== 'previous'; }).sort(function (x, y) { return String(x.name).localeCompare(y.name); }).map(function (p) { return [p.id, p.name]; })); }, hint: 'This entry was typed by hand. Pick the matching contact and the two become one, with attendance and votes kept.' }] : [])).concat([{ k: 'title', label: 'Office', type: 'list', opts: BOARD_TITLES, def: 'Director', half: true },
     { k: 'user_id', label: 'Login', type: 'select', half: true, opts: function () { return [['', 'No login']].concat((S.acct.members || []).filter(function (x) { return x.user_id === cur || taken.indexOf(x.user_id) < 0; }).map(function (x) { return [x.user_id, x.name || x.email]; })); }, hint: 'A linked login can open the Board page. Others are listed for attendance and votes only.' },
     ], linked ? [] : [{ k: 'active', label: 'Currently Serving', type: 'check', def: true, hint: 'Turn this off when someone leaves the board, so old minutes keep their name.' }]);
 }
 /* The roster follows the Directory: every current contact whose type includes Board has a seat. Only the owner
    can change the roster, so the owner's app keeps the two in step whenever the Board tab is drawn. */
-var BSYNC = { busy: false, off: false };
+var BSYNC = { busy: false, off: false, force: {}, last: '' };
 function boardPeople() { return T('ed_people').filter(function (p) { return (p.groups || []).indexOf('Board') >= 0 && p.status !== 'previous'; }); }
-function seatUsed(id) { return T('ed_meetings').some(function (m) { return attOf(m)[id]; }) || T('ed_meeting_items').some(function (i) { return (i.votes || {})[id] || i.moved_by === id || i.seconded_by === id; }); }
+function seatUsed(id) { return T('ed_meetings').some(function (m) { return attOf(m)[id] || (m.invited || []).indexOf(id) >= 0; }) || T('ed_meeting_items').some(function (i) { return (i.votes || {})[id]; }); }
+function nameBits(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(function (w) { return w && !/^(pastor|rev|dr|mr|mrs|ms|bro|sis|brother|sister|elder|deacon|minister|evangelist|apostle|bishop)$/.test(w); }); }
+// "Kelly" and "Kelly Rowland" are the same person when one name's words are all inside the other's
+function sameName(a, b) { var x = nameBits(a), y = nameBits(b); if (!x.length || !y.length) return false; var sub = function (p, q) { return p.every(function (w) { return q.indexOf(w) >= 0; }); }; return sub(x, y) || sub(y, x); }
 function boardDiff() {
   var all = T('ed_board'), want = boardPeople(), jobs = [], used = {}, n = all.length;
-  var norm = function (x) { return String(x || '').trim().toLowerCase(); };
-  want.forEach(function (p) {
-    var ref = 'ed_people:' + p.id, b = all.find(function (x) { return x.contact === ref; }) || all.find(function (x) { return !x.contact && !used[x.id] && norm(x.name) === norm(p.name); });
-    if (!b) jobs.push(['save', { org_id: org().id, name: p.name, title: BOARD_TITLES.indexOf(p.title) >= 0 ? p.title : 'Director', user_id: null, active: true, sort: n++, contact: ref }]);
-    else { used[b.id] = 1; if (b.contact !== ref || b.name !== p.name || b.active === false) jobs.push(['save', Object.assign({}, b, { contact: ref, name: p.name, active: true })]); }
+  var norm = function (x) { return String(x || '').trim().toLowerCase(); }, hand = function () { return all.filter(function (x) { return !x.contact && !used[x.id]; }); };
+  // 1. pair each board person with a seat: already linked, then linked by hand, then the same name, then a close name
+  var pairs = want.map(function (p) { return { p: p, ref: 'ed_people:' + p.id, linked: all.find(function (x) { return x.contact === 'ed_people:' + p.id; }), old: null }; });
+  pairs.forEach(function (o) { var b = hand().find(function (x) { return BSYNC.force[x.id] === o.p.id; }); if (b) { o.old = b; used[b.id] = 1; } });
+  pairs.forEach(function (o) { if (o.old) return; var b = hand().find(function (x) { return norm(x.name) === norm(o.p.name); }); if (b) { o.old = b; used[b.id] = 1; } });
+  pairs.forEach(function (o) {
+    if (o.old) return; var c = hand().filter(function (x) { return !BSYNC.force[x.id] && sameName(x.name, o.p.name); });
+    if (c.length === 1 && pairs.filter(function (q) { return !q.old && sameName(c[0].name, q.p.name); }).length === 1) { o.old = c[0]; used[c[0].id] = 1; }
   });
-  all.forEach(function (b) { if (!b.contact || used[b.id] || want.some(function (p) { return 'ed_people:' + p.id === b.contact; })) return; if (seatUsed(b.id)) { if (b.active !== false) jobs.push(['save', Object.assign({}, b, { active: false })]); } else jobs.push(['del', b]); });
+  pairs.forEach(function (o) {
+    var L = o.linked, M = o.old;
+    if (L) used[L.id] = 1;
+    if (L && M) jobs.push(['merge', M, L, o]);               // a hand-typed seat and a People seat for one person: fold into one
+    else if (M) jobs.push(['save', Object.assign({}, M, { contact: o.ref, name: o.p.name, active: true })]);
+    else if (!L) jobs.push(['save', { org_id: org().id, name: o.p.name, title: BOARD_TITLES.indexOf(o.p.title) >= 0 ? o.p.title : 'Director', user_id: null, active: true, sort: n++, contact: o.ref }]);
+    else if (L.name !== o.p.name || L.active === false) jobs.push(['save', Object.assign({}, L, { name: o.p.name, active: true })]);
+  });
+  all.forEach(function (b) { if (!b.contact || used[b.id]) return; if (seatUsed(b.id)) { if (b.active !== false) jobs.push(['save', Object.assign({}, b, { active: false })]); } else jobs.push(['del', b]); });
   return jobs;
+}
+// Fold seat `gone` into seat `keep`: attendance, expected lists and votes move over, then `gone` is removed.
+function seatMerge(keep, gone, o) {
+  var mv = function (obj) { if (!obj || !(gone.id in obj)) return null; var c = Object.assign({}, obj); if (!(keep.id in c)) c[keep.id] = c[gone.id]; delete c[gone.id]; return c; }, p = Promise.resolve();
+  T('ed_meetings').forEach(function (m) {
+    var a = mv(m.attendance), inv = (m.invited || []).indexOf(gone.id) >= 0 ? (m.invited || []).map(function (x) { return x === gone.id ? keep.id : x; }).filter(function (x, i, arr) { return arr.indexOf(x) === i; }) : null;
+    if (a || inv) p = p.then(function () { return DB.save('ed_meetings', Object.assign({}, m, a ? { attendance: a } : {}, inv ? { invited: inv } : {})).then(function (r) { put('ed_meetings', r); }); });
+  });
+  T('ed_meeting_items').forEach(function (i) { var v = mv(i.votes); if (v) p = p.then(function () { return DB.save('ed_meeting_items', Object.assign({}, i, { votes: v })).then(function (r) { put('ed_meeting_items', r); }); }); });
+  return p.then(function () { return DB.remove('ed_board', gone.id); }).then(function () { drop('ed_board', gone.id); delete BSYNC.force[gone.id];
+    return DB.save('ed_board', Object.assign({}, keep, { contact: o.ref, name: o.p.name, active: true, user_id: keep.user_id || gone.user_id || null, title: keep.title && keep.title !== 'Director' ? keep.title : gone.title || keep.title })); }).then(function (r) { put('ed_board', r); });
 }
 function boardSync() {
   if (!isOwner() || BSYNC.busy || BSYNC.off) return Promise.resolve();
-  var jobs = boardDiff(); if (!jobs.length) return Promise.resolve();
-  BSYNC.busy = true;
-  return jobs.reduce(function (p, j) { return p.then(function () { return j[0] === 'del' ? DB.remove('ed_board', j[1].id).then(function () { drop('ed_board', j[1].id); }) : DB.save('ed_board', j[1]).then(function (r) { put('ed_board', r); }); }); }, Promise.resolve())
-    .then(function () { BSYNC.busy = false; render(); }, function (e) { BSYNC.busy = false; BSYNC.off = true; toast(/contact/i.test(errMsg(e)) ? 'Run schema.sql again so board members can come from People.' : errMsg(e)); });
+  var jobs = boardDiff(); if (!jobs.length) { BSYNC.last = ''; return Promise.resolve(); }
+  // the same work twice in a row means the saves aren't sticking (the database is a version behind): stop, don't loop
+  var sig = JSON.stringify(jobs.map(function (j) { return [j[0], j[1].id || j[1].contact]; }));
+  if (sig === BSYNC.last) { BSYNC.off = true; S.schemaOld = true; render(); return Promise.resolve(); }
+  BSYNC.last = sig; BSYNC.busy = true;
+  return jobs.reduce(function (p, j) { return p.then(function () {
+    // the older hand-typed seat is the one meetings point at, so it is kept and the newer one is folded in
+    if (j[0] === 'merge') return seatMerge(j[1], j[2], j[3]);
+    return j[0] === 'del' ? DB.remove('ed_board', j[1].id).then(function () { drop('ed_board', j[1].id); }) : DB.save('ed_board', j[1]).then(function (r) { put('ed_board', r); }); }); }, Promise.resolve())
+    .then(function () { BSYNC.busy = false; render(); }, function (e) { BSYNC.busy = false; BSYNC.off = true; toast(errMsg(e)); });
 }
 function boardSyncSoon() { if (isOwner() && !BSYNC.busy && !BSYNC.off && boardDiff().length) setTimeout(boardSync, 0); }
+/* The cloud save drops a field the database doesn't have yet, so an old database fails quietly. This spots it:
+   a saved row that is missing one of the newer columns means schema.sql hasn't been run since that version. */
+function schemaBehind() {
+  if (S.schemaOld) return true; if (DB.mode !== 'cloud') return false;
+  var b = T('ed_board')[0], m = T('ed_meetings')[0], i = T('ed_meeting_items')[0];
+  return !!((b && !('contact' in b)) || (m && !('rating' in m)) || (i && !('done_at' in i)));
+}
+function schemaNote() {
+  if (!schemaBehind()) return '';
+  return '<div class="nstat">' + IC.warn + '<span><b>Your database is a step behind the app.</b> ' + (isOwner() ? 'Checkboxes, the wrap-up and board members from People won’t save until you run schema.sql again. <a href="https://github.com/SolomonRowland/tent-and-table/blob/main/supabase/schema.sql" target="_blank" rel="noopener">Open schema.sql</a>, copy all of it, paste it into the Supabase SQL editor and tap Run. Then pull down to refresh.' : 'Ask the account owner to run the latest schema.sql. Until then some board features won’t save.') + '</span></div>';
+}
 function seatPick() {
   var on = {}; boardPeople().forEach(function (p) { on[p.id] = true; });
   openSheet(function () {
@@ -137,14 +182,21 @@ function seatPick() {
 }
 function editSeat(b) {
   editRow('ed_board', b, seatFields, { title: b ? (b.contact ? b.name : 'Board Member') : 'Add Board Member', del: b && b.contact ? false : undefined, base: { org_id: org().id, active: true, title: 'Director', sort: T('ed_board').length },
-    prep: function (v) { v.org_id = org().id; if (!v.user_id) v.user_id = null; v.active = v.active !== false; return v; },
+    prep: function (v) { v.org_id = org().id; if (!v.user_id) v.user_id = null; v.active = v.active !== false; S.seatLink = v.link || ''; delete v.link; return v; },
+    after: function (r) {
+      var pid = S.seatLink, p = pid && byId('ed_people', pid); S.seatLink = ''; if (!p || r.contact) return;
+      BSYNC.force[r.id] = pid; BSYNC.off = false; BSYNC.last = '';
+      var g = (p.groups || []).slice(); if (g.indexOf('Board') < 0) g.push('Board');
+      busy(DB.save('ed_people', Object.assign({}, p, { groups: g, status: 'current' })).then(function (x) { put('ed_people', x); return boardSync(); }), 'Linked').then(render, function () {});
+    },
     delMsg: b ? 'Remove ' + b.name + ' from the roster?' : '', delSub: 'Old minutes will show “Former Director” in place of the name. If they only left the board, turn off Currently Serving instead.' });
 }
 function mtgFields(m) {
   var names = seats().map(function (b) { return b.name; }), n = seats().length;
   return [{ k: 'title', label: 'Meeting Name', auto: true, def: function () { return new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-US', { month: 'long' }) + ' Board Meeting'; } },
     { k: 'kind', label: 'Kind', type: 'select', opts: MTG_KINDS, half: true, hint: m && m.id ? '' : 'Each kind starts with its own agenda.' }, { k: 'on_date', label: 'Date', type: 'date', half: true, hint: m && m.id ? '' : 'Pick a past date to enter a meeting you already held.' },
-    { k: 'start_time', label: 'Time', type: 'time', half: true }, { k: 'location', label: 'Place', half: true, ph: 'Fellowship Room' },
+    { k: 'start_time', label: 'Time', type: 'time', half: true, def: function () { return (lastMeeting() || {}).start_time || ''; } },
+    { k: 'location', label: 'Address', ph: '123 Main Street, Springfield, IL 62704', def: function () { return (lastMeeting() || {}).location || org().address || ''; }, hint: 'The full street address, city, state and ZIP. It goes into the minutes and opens in Maps.' },
     { k: 'remote', label: 'Call Or Video Link', ph: 'For directors joining remotely', hint: 'Directors on a call where everyone can hear each other count as present.' },
     { k: 'chair', label: 'Who Leads', type: 'list', opts: names, half: true, def: function () { return seatByTitle(/president|chair/i); } }, { k: 'secretary', label: 'Who Takes Minutes', type: 'list', opts: names, half: true, def: function () { return seatByTitle(/secretary/i); } },
     { k: 'quorum', label: 'Quorum', type: 'int', half: true, def: function () { return n ? majority(n) : ''; }, hint: 'Directors needed to do business. The law’s default is more than half of the ' + (n || '') + ' in office; your bylaws may set another number, never under a third.' },
@@ -177,7 +229,7 @@ function viewMeeting() {
   var locked = mtgLocked(m), items = mtgItems(m.id), ss = seats(true).filter(function (b) { return b.active !== false || attOf(m)[b.id]; }), a = attOf(m), here = hereIds(m).length, q = quorumOf(m), hasQ = here >= q;
   var menu = '<button class="iconbtn" data-a="mtg-menu" aria-label="Meeting Options">' + IC.more + '</button>';
   var h = head(m.title, mtgWhen(m), '<button class="iconbtn" data-a="mtg-back" aria-label="Back To Board">' + IC.back + '</button>', srchBtn() + menu, (MTG_KINDS.find(function (k) { return k[0] === m.kind; }) || MTG_KINDS[0])[1]);
-  var b = '';
+  var b = schemaNote();
   // where the meeting stands
   if (locked) b += '<div class="card mstat lockd"><span class="docic">' + IC.lock + '</span><div class="main"><b>Minutes Approved And Locked</b><span>' + esc('Approved ' + (m.approved_at ? new Date(m.approved_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '') + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + byId('ed_meetings', m.approved_in).title : '') + '.') + '</span></div><button class="btn sm" data-a="mtg-doc">Read Minutes</button></div>';
   else if (m.status === 'scheduled') b += '<div class="card mstat"><div class="main"><b>' + (m.on_date && m.on_date < TODAY ? 'This Date Has Passed' : 'Ready When You Are') + '</b><span>' + (m.on_date && m.on_date < TODAY ? 'If the meeting was already held, enter its times and attendance by hand.' : 'Start stamps the date and time, asks who made it, and can begin the recording.') + esc(creatorOf(m)) + '</span></div><div class="mbtns">' + (m.on_date && m.on_date <= TODAY ? '<button class="btn sm ' + (m.on_date < TODAY ? '' : 'plain') + '" data-a="mtg-past">Enter As Past Meeting</button>' : '') + '<button class="btn sm' + (m.on_date && m.on_date < TODAY ? ' plain' : '') + '" data-a="mtg-start">Start Meeting</button></div></div>';
@@ -186,6 +238,10 @@ function viewMeeting() {
   // last meeting's draft minutes, to review and lock inside this meeting
   var pd = !locked && m.status !== 'adjourned' ? prevDraft(m) : null, mi = pd && items.find(function (i) { return i.kind === 'minutes'; });
   if (pd) b += '<div class="card mstat prevm"><span class="docic">' + IC.list + '</span><div class="main"><b>Last Meeting’s Minutes</b><span>' + esc(pd.title + (pd.on_date ? ', ' + fmtDay(pd.on_date, { month: 'long', day: 'numeric' }) : '')) + '. Review them together, then vote. A yes vote locks them and makes the PDF.</span></div><div class="mbtns"><button class="btn sm plain" data-a="mtg-doc" data-id="' + pd.id + '">Review</button>' + (mi ? '<button class="btn sm" data-a="mi-open" data-id="' + mi.id + '">' + (mi.result ? 'See Vote' : 'Vote') + '</button>' : '') + '</div></div>';
+  if (m.location || m.remote) b += '<div class="card whererow">' + (m.location ? '<a class="wherea" href="' + esc(mapLink(m.location)) + '" target="_blank" rel="noopener">' + IC.pin + '<span><b>' + esc(m.location) + '</b><small>Open In Maps</small></span></a>' : '') + (m.remote ? '<div class="wherea">' + IC.mic2 + '<span><b>Call Or Video</b><small>' + esc(m.remote) + '</small></span></div>' : '') + '</div>';
+  // promises from earlier meetings, to go over under old business
+  var efu = !locked && m.status !== 'adjourned' ? openFollowUps().filter(function (x) { return x.m.id !== m.id; }) : [];
+  if (efu.length) b += secHead('Follow-Ups From Earlier Meetings', '', String(efu.length)) + listBox(efu.map(function (x) { var late = x.i.due_on && x.i.due_on < TODAY; return row({ act: 'fu-done', id: x.i.id, lead: '<span class="avatar ic ' + (late ? 'tone-red' : 'tone-amber') + '">' + IC.check + '</span>', title: esc(x.i.follow_up), sub: esc([x.i.owner, x.i.due_on ? (late ? 'Was due ' : 'Due ') + fmtDay(x.i.due_on, { month: 'short', day: 'numeric' }) : '', x.m.title].filter(Boolean).join(' · ')) }); }), '');
   // attendance
   b += secHead('Attendance', '', here + ' of ' + ss.length + ' · quorum ' + q) +
     '<div class="card attcard">' + (ss.length ? ss.map(function (s) {
@@ -296,6 +352,7 @@ function editItem(i) {
       v.result = v.tabled ? 'tabled' : v.motion && t.any ? (t.passed ? 'passed' : 'failed') : '';
       if (v.result && v.result !== 'tabled' && hereIds(m).length < quorumOf(m)) return 'There’s no quorum marked (' + hereIds(m).length + ' of ' + quorumOf(m) + '), so the board can’t vote yet. Mark attendance first.';
       if (v.result === 'passed' || v.result === 'failed') { if (!v.moved_by) return 'Who made the motion? Fill in Moved By.'; }
+      if (v.result && !v.done_at && m.status === 'open') v.done_at = new Date().toISOString(); // a vote or tabling finishes the item
       delete v.tabled; return v;
     },
     after: function (r) {
@@ -732,14 +789,14 @@ Object.assign(A, {
     if (rec) recStart(m, true); // asked for in this same tap, so the microphone prompt shows right away
     mtgSave(m, Object.assign({ status: 'open', called_at: new Date().toISOString(), attendance: att }, rec ? { record_consent: true } : {}), 'Meeting started'); },
   'fu-done': function (t, id) { var i = byId('ed_meeting_items', id); if (!i) return; ask('Mark this follow-up done?', 'Mark Done', function () { return save('ed_meeting_items', Object.assign({}, i, { follow_done: true }), 'Done').then(render); }, i.follow_up); },
-  'mtg-adjourn': function () { var m = mtg(); ask('Adjourn the meeting?', 'Adjourn', function () { if (REC && REC.mid === m.id && REC.state === 'on') recStop(); return mtgSave(m, { status: 'adjourned', adjourned_at: new Date().toISOString() }, 'Adjourned').then(function (r) { if (r) setTimeout(function () { wrapSheet(r); }, 250); }); }, 'The time is written into the minutes. You can still tidy the notes afterward.'); },
+  'mtg-adjourn': function () { var m = mtg(), its = mtgItems(m.id), open = its.filter(function (i) { return !i.done_at && i.kind !== 'adjourn'; }).length, nov = its.filter(function (i) { return needsDecision(i) && !i.result; }).length; ask('Adjourn the meeting?', 'Adjourn', function () { if (REC && REC.mid === m.id && REC.state === 'on') recStop(); return mtgSave(m, { status: 'adjourned', adjourned_at: new Date().toISOString() }, 'Adjourned').then(function (r) { if (r) setTimeout(function () { wrapSheet(r); }, 250); }); }, [open ? plural(open, 'agenda item') + (open === 1 ? ' isn’t' : ' aren’t') + ' checked off.' : '', nov ? plural(nov, 'decision') + (nov === 1 ? ' has' : ' have') + ' no vote yet.' : '', 'The time is written into the minutes. You can still tidy the notes afterward.'].filter(Boolean).join(' ')); },
   'mtg-reopen': function () { closeSheet(); mtgSave(mtg(), { status: 'open', adjourned_at: null }, 'Back in session'); },
   'mtg-unlock': function () { var m = mtg(); ask('Unlock these approved minutes?', 'Unlock', function () { return mtgSave(m, { status: 'adjourned', approved_at: null, approved_in: null }, 'Unlocked. They are a draft again.'); }, 'They go back to draft and the board should approve them again at its next meeting.'); },
   'mtg-doc': function (t, id) { var m = (id && byId('ed_meetings', id)) || mtg(); if (m) openMinutes(m); },
   'mtg-print': function (t, id) { var m = byId('ed_meetings', id); if (window.ED_DEMO) { toast('Printing works in the app, not in this demo'); return; } printHtml(minutesHtml(m)); },
   'mtg-pdf': function (t, id) { var m = byId('ed_meetings', id) || mtg(); if (m) sharePdf(m); },
   'mi-new': function () { editItem(null); },
-  'mi-done': function (t, id) { var i = byId('ed_meeting_items', id); if (!i || mtgLocked(mtg())) return; save('ed_meeting_items', Object.assign({}, i, { done_at: i.done_at ? null : new Date().toISOString() }), '').then(render, function () {}); },
+  'mi-done': function (t, id) { var i = byId('ed_meeting_items', id); if (!i || mtgLocked(mtg())) return; var at = i.done_at ? null : new Date().toISOString(); save('ed_meeting_items', Object.assign({}, i, { done_at: at }), '').then(function (r) { if (at && !r.done_at) { S.schemaOld = true; toast('The checkbox can’t save yet. Run schema.sql again first.'); } render(); }, function () {}); },
   'mtg-wrap': function () { wrapSheet(mtg()); },
   'wrap-rate': function (t) { var v = t.getAttribute('data-v'); S.sheet.rating = S.sheet.rating === v ? '' : v; S.sheet.dirty = true; document.querySelectorAll('#layer .rate3 button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === S.sheet.rating)); }); },
   'mi-open': function (t, id) { editItem(byId('ed_meeting_items', id)); },
