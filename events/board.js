@@ -193,14 +193,22 @@ function editSeat(b) {
     },
     delMsg: b ? 'Remove ' + b.name + ' from the roster?' : '', delSub: 'Old minutes will show “Former Director” in place of the name. If they only left the board, turn off Currently Serving instead.' });
 }
+// "January 2027 Board Meeting". While the name is still that default, picking a date renames it to the date's month.
+function mtgName(d) { return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) + ' Board Meeting'; }
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t || t.name !== 'on_date' || !t.value || !t.closest || !t.closest('#layer')) return;
+  var n = document.querySelector('#layer [name="title"]'); if (n && /^[A-Z][a-z]+( \d{4})? Board Meeting$/.test(n.value.trim())) n.value = mtgName(new Date(t.value + 'T12:00:00'));
+}, true);
 function mtgFields(m) {
   var names = seats().map(function (b) { return b.name; }), n = seats().length;
-  return [{ k: 'title', label: 'Meeting Name', auto: true, def: function () { return new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-US', { month: 'long' }) + ' Board Meeting'; } },
-    { k: 'kind', label: 'Kind', type: 'select', opts: MTG_KINDS, half: true, hint: m && m.id ? '' : 'Each kind starts with its own agenda.' }, { k: 'on_date', label: 'Date', type: 'date', half: true, hint: m && m.id ? '' : 'Pick a past date to enter a meeting you already held.' },
-    { k: 'start_time', label: 'Time', type: 'time', half: true, def: function () { return (lastMeeting() || {}).start_time || ''; } },
+  // one board member each; a name saved earlier that is no longer on the board stays in its own list so it isn't lost
+  var pick = function (cur) { return [['', 'Choose A Board Member']].concat(names.concat(cur && names.indexOf(cur) < 0 ? [cur] : []).map(function (x) { return [x, x]; })); };
+  return [{ k: 'title', label: 'Meeting Name', auto: true, def: function () { return mtgName(new Date(Date.now() + 7 * 864e5)); } },
+    { k: 'kind', label: 'Meeting Type', type: 'select', opts: MTG_KINDS.map(function (k) { return [k[0], k[1].replace(' Meeting', '')]; }), hint: m && m.id ? '' : 'Each type starts with its own agenda.' },
+    { k: 'on_date', label: 'Date', type: 'date', half: true, keep: true, ph: 'Choose a date' }, { k: 'start_time', label: 'Time', type: 'time', half: true, keep: true, ph: 'Choose a time', def: function () { return (lastMeeting() || {}).start_time || ''; } },
     { k: 'location', label: 'Address', ph: '123 Main Street, Springfield, IL 62704', def: function () { return (lastMeeting() || {}).location || org().address || ''; }, hint: 'The full street address, city, state and ZIP. It goes into the minutes and opens in Maps.' },
     { k: 'remote', label: 'Call Or Video Link', ph: 'For directors joining remotely', hint: 'Directors on a call where everyone can hear each other count as present.' },
-    { k: 'chair', label: 'Who Leads', type: 'list', opts: names, half: true, def: function () { return seatByTitle(/president|chair/i); } }, { k: 'secretary', label: 'Who Takes Minutes', type: 'list', opts: names, half: true, def: function () { return seatByTitle(/secretary/i); } },
+    { k: 'chair', label: 'Chairman', type: 'select', opts: pick(m && m.chair), half: true, hint: 'Leads the meeting.', def: function () { return seatByTitle(/president|chair/i); } }, { k: 'secretary', label: 'Secretary', type: 'select', opts: pick(m && m.secretary), half: true, hint: 'Takes the minutes.', def: function () { return seatByTitle(/secretary/i); } },
     { k: 'quorum', label: 'Quorum', type: 'int', half: true, def: function () { return n ? majority(n) : ''; }, hint: 'Directors needed to do business. The law’s default is more than half of the ' + (n || '') + ' in office; your bylaws may set another number, never under a third.' },
     { k: 'notice', label: 'Notice Given', half: true, ph: 'Emailed 7 days before', hint: 'How and when directors were told, as your bylaws require.' },
     { k: 'invited', label: 'Board Members Expected', type: 'multi', opts: function () { return seats().map(function (b) { return [b.id, b.name]; }); }, def: function () { return seats().map(function (b) { return b.id; }); }, hint: 'Every director should get notice. Untick only someone who has already said they can’t come.' },
@@ -445,7 +453,7 @@ function minutesPdf(m, logo, agenda) {
   if (m.status !== 'approved' && !agenda) para('DRAFT - NOT YET APPROVED BY THE BOARD', { bold: true, size: 8.5, color: [215, 19, 29], gap: 6 });
   pair('Date', m.on_date ? fmtDay(m.on_date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : '');
   pair('Place', [m.location, m.remote ? 'and by call or video' : ''].filter(Boolean).join(' '));
-  if (agenda) { pair('Time', fmtTime(m.start_time)); pair('Call or video', m.remote); pair('Led by', m.chair); pair('Minutes by', m.secretary); pair('Expected', invitedIds(m).map(seatName).join(', ')); pair('Also attending', m.guests); pair('Quorum', q + ' directors are needed to do business.'); }
+  if (agenda) { pair('Time', fmtTime(m.start_time)); pair('Call or video', m.remote); pair('Chairman', m.chair); pair('Secretary', m.secretary); pair('Expected', invitedIds(m).map(seatName).join(', ')); pair('Also attending', m.guests); pair('Quorum', q + ' directors are needed to do business.'); }
   else { pair('Called to order', [clock(m.called_at) || fmtTime(m.start_time), m.chair ? 'by ' + m.chair : ''].filter(Boolean).join(' '));
   pair('Notice', m.notice); pair('Directors present', here.join(', ')); pair('By call or video', rem.join(', ')); pair('Directors absent', abs.join(', ')); pair('Also attending', m.guests); }
   if (!agenda) pair('Quorum', cnt + ' of ' + inOffice + ' directors were present. ' + (cnt >= q ? 'A quorum (' + q + ') was present.' : 'A quorum (' + q + ') was NOT present, so no action could be taken.'));

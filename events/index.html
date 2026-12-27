@@ -282,6 +282,7 @@ button.row:hover{background:var(--soft)}
 .fld{grid-column:span 12}
 .fld.half{grid-column:span 6}
 @media(max-width:380px){.fld.half{grid-column:span 12}}
+@media(max-width:380px){.fld.half.keep{grid-column:span 6}}
 .fld.w6{grid-column:span 6}.fld.w5{grid-column:span 5}.fld.w4{grid-column:span 4}.fld.w3{grid-column:span 3}
 .fld > label,.fld legend{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0;margin-bottom:2px}
 .fld .hint{font-size:12px;color:var(--muted)}
@@ -540,7 +541,9 @@ input[type=date].inp::-webkit-calendar-picker-indicator,input[type=time].inp::-w
 .fld.half:has(> .cbx){align-self:end}
 .sheet .btn.plain{background:var(--card);border:1.5px solid var(--ke3dadb);color:var(--ink)}
 .sheet .btn.plain:hover{border-color:var(--red);color:var(--red)}
-input[type=date].inp::-webkit-date-and-time-value{min-height:22px}
+input[type=date].inp::-webkit-date-and-time-value,input[type=time].inp::-webkit-date-and-time-value{min-height:22px}
+input[type=date].inp,input[type=time].inp{height:48px}
+@supports (-webkit-touch-callout:none){input.inp[data-empty]::before{content:attr(data-dt);color:var(--muted);opacity:.75}}
 .search:focus-within{border-color:var(--red);box-shadow:0 0 0 3px rgba(215,19,29,.16)}
 
 /* v8: share links live with their lists */
@@ -1074,6 +1077,14 @@ body.desk .scrim.searchsheet{align-items:stretch;justify-content:flex-end}
 .setgrp .list,.helpgrp .list{margin-top:0}
 .setgrp .row .avatar.ic svg,.helprow .avatar.ic svg{width:18px;height:18px}
 .setfoot{margin-top:22px}
+/* The buttons at the foot of a form stay on screen while it scrolls. They keep clear of the bottom edge and the
+   iPhone home bar; the Home Screen app reports no bottom inset, so it gets a fixed allowance. */
+.sheet .acts{padding-bottom:calc(14px + var(--safe-bot))}
+/* A pop-up page in the Home Screen app stops lower, so its title is clear of the blur iOS draws at the top. */
+@media(max-width:899px){html.iosapp .sheet:not(.searchsheet){max-height:calc(100dvh - 100px - var(--kb,0px))}
+  html.iosapp .sheet:not(.searchsheet) > h3:first-child{padding-top:22px}}
+html.iosapp .sheet .acts{padding-bottom:max(30px, calc(14px + var(--safe-bot)))}
+@media(min-width:900px){body.desk .sheet .acts{padding-bottom:16px}}
 .givecard .urlbox{margin-bottom:10px}
 .offr{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
 @media(max-width:340px){.top .areabar button{font-size:10.5px}}
