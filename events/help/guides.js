@@ -1,4 +1,4 @@
-/* Help Center guides for Tent & Table. They load the first time someone opens the Help Center.
+/* Help Center guides for Gather & Govern. They load the first time someone opens the Help Center.
    Each guide: t (title), s (one line under the title), ic (icon), keys (extra search words), intro,
    steps [[step title, text, picture]], tips, see (related guide ids).
    Pictures live in help/img and show the demo ministry only (made-up people). Text may use <b>. */
@@ -166,11 +166,11 @@ window.ED_HELP = {
     },
     install: {
       t: 'Put It On Your Home Screen', s: 'Open it like an app, even with no signal', ic: 'phone', keys: 'install iphone android home screen offline app refresh pull',
-      intro: 'Tent & Table works in the browser, but it is quicker from your Home Screen.',
+      intro: 'Gather & Govern works in the browser, but it is quicker from your Home Screen.',
       steps: [
         ['iPhone', 'Open the app in Safari. Tap the Share button, then <b>Add to Home Screen</b>, then <b>Add</b>.', ''],
         ['Android', 'Open the app in Chrome. Tap the three dots at the top right, then <b>Add to Home screen</b> or <b>Install app</b>.', ''],
-        ['Pull down to update', 'In the Home Screen app, pull down from the top of any page. You will see the Tent &amp; Table logo and <b>Updating…</b>, then the newest version and your team’s latest changes load.', ''],
+        ['Pull down to update', 'In the Home Screen app, pull down from the top of any page. You will see the Gather &amp; Govern logo and <b>Updating…</b>, then the newest version and your team’s latest changes load.', ''],
         ['No signal?', 'The app opens with the last copy it saved, so event-day lists still work. Changes wait until you are back online.', '']
       ],
       see: ['settings', 'notify']
@@ -198,7 +198,7 @@ window.ED_HELP = {
       t: 'Get Notifications On Your Phone', s: 'Pop-ups for sign-ups, tasks due and events coming up', ic: 'bell', keys: 'notifications push pop-up alert phone badge reminders',
       intro: 'Each phone turns notifications on for itself. They are free and do not need texting turned on.',
       steps: [
-        ['iPhone first', 'On iPhone, notifications only work from the Home Screen app. Add it first (see Put It On Your Home Screen), then open Tent &amp; Table from your Home Screen.', ''],
+        ['iPhone first', 'On iPhone, notifications only work from the Home Screen app. Add it first (see Put It On Your Home Screen), then open Gather &amp; Govern from your Home Screen.', ''],
         ['Turn them on', 'Go to <b>Settings</b>, then <b>Notifications</b>. Under Phone Notifications, tap <b>Turn On</b>, then <b>Allow</b> when your phone asks.', ''],
         ['Check it works', 'A test pop-up arrives in a few seconds. You can send another any time with <b>Send Me A Test</b>.', ''],
         ['Choose what you get', 'The switches under Texts And Emails (Weekly Summary, My Tasks, New Sign-Ups and the rest) decide which notices come to your phone too.', ''],

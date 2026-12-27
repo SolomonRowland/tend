@@ -1,4 +1,4 @@
-/* Tent & Table: board meeting minutes.
+/* Gather & Govern: board meeting minutes.
    Only the account owner and the logins the owner lists as board members see the Board tab (the database enforces it).
    A meeting has attendance, an agenda, a motion and a vote per item, notes, an optional recording with the words
    typed out, and printable minutes. The next meeting approves the last one's minutes, which locks them.
@@ -627,7 +627,7 @@ async function whFile(blob, say, part) {
   } catch (e) {
     // A file this reader can't open is decoded whole, the older way, which only suits shorter recordings.
     var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, secs = await audioSecs(blob);
-    if (!OC || blob.size > 60 * 1024 * 1024 || secs > 45 * 60) throw new Error('This device can’t read a recording this long. Open Tent & Table on a computer with Chrome, Edge or Safari and import it there.');
+    if (!OC || blob.size > 60 * 1024 * 1024 || secs > 45 * 60) throw new Error('This device can’t read a recording this long. Open Gather & Govern on a computer with Chrome, Edge or Safari and import it there.');
     say('Opening the recording…');
     var ab = await blob.arrayBuffer(), dec = await new Promise(function (ok, no) { new OC(1, R, R).decodeAudioData(ab, ok, no); }), pcm = dec.getChannelData(0); lines = [];
     for (var p0 = 0; p0 < pcm.length;) {
@@ -718,7 +718,7 @@ function recStart(m, sure) {
       REC.keep = setInterval(recKeep, 45000);
       if (!sure && !m.record_consent) { var cur = byId('ed_meetings', m.id); if (cur) save('ed_meetings', Object.assign({}, cur, { record_consent: true }), '').catch(function () {}); }
       render();
-    }, function () { toast('The microphone is blocked. Allow it for Tent & Table in your phone’s or browser’s settings, then try again.'); });
+    }, function () { toast('The microphone is blocked. Allow it for Gather & Govern in your phone’s or browser’s settings, then try again.'); });
   };
   if (m.audio_path && !sure) ask('Record again?', 'Record Again', go, 'The new recording replaces the one saved for this meeting.'); else go();
 }

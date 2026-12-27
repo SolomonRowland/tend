@@ -1,4 +1,4 @@
-/* Tent & Table: designed emails for an event (invite, photo story, letter, reminder, thank-you).
+/* Gather & Govern: designed emails for an event (invite, photo story, letter, reminder, thank-you).
    The logo comes from the ministry profile; the date, place and words come from the event.
    mailHtml() builds the email; the rest is the screen for writing, previewing and sending one.
    Real sending goes through the ed-mail function (see supabase/EMAIL.md); the demo only pretends. */
@@ -240,7 +240,7 @@ function mailHosted(m) {
 }
 function mailFinal(m) { return mailHtml(m.template, mailData(m, true)); }
 function mailBase() { return location.href.split('#')[0].split('?')[0]; }
-function mailErr(e) { var t = String((e && e.message) || e || ''); return /non-2xx|not found|Failed to send a request|FunctionsFetchError|FunctionsHttpError/i.test(t) ? 'Email sending isn’t turned on yet. Your draft is saved. Whoever set up Tent & Table can turn it on (see EMAIL.md).' : errMsg(e); }
+function mailErr(e) { var t = String((e && e.message) || e || ''); return /non-2xx|not found|Failed to send a request|FunctionsFetchError|FunctionsHttpError/i.test(t) ? 'Email sending isn’t turned on yet. Your draft is saved. Whoever set up Gather & Govern can turn it on (see EMAIL.md).' : errMsg(e); }
 function mailBusy(on, note) { S.busy = !!on; if (note !== undefined) S.mailNote = note; redrawSheet(); renderLayer(); }
 
 var MAIL_ACTIONS = {
@@ -329,7 +329,7 @@ document.addEventListener('change', function (ev) {
 /* ---------------------------------------------------------------- the unsubscribe page (the link at the bottom of every email) */
 function viewUnsub() {
   var u = S.unsub || {};
-  return '<main class="auth"><div class="logo">' + IC.tent + '</div>' + (u.err ? '<h1>Something Went Wrong</h1><p class="lead">' + esc(u.err) + '</p>' : u.done ? '<h1>You’re Unsubscribed</h1><p class="lead">' + esc(u.org ? u.org + ' won’t send you' : 'You won’t get') + ' any more group emails. If this was a mistake, just let them know and they can add you back.</p>' : '<p class="muted">One moment…</p>') + '</main>';
+  return '<main class="auth"><div class="logo">' + IC.logo + '</div>' + (u.err ? '<h1>Something Went Wrong</h1><p class="lead">' + esc(u.err) + '</p>' : u.done ? '<h1>You’re Unsubscribed</h1><p class="lead">' + esc(u.org ? u.org + ' won’t send you' : 'You won’t get') + ' any more group emails. If this was a mistake, just let them know and they can add you back.</p>' : '<p class="muted">One moment…</p>') + '</main>';
 }
 
 // The people picker: ticking a name updates the count right away; typing in the search box narrows the list without losing your place.

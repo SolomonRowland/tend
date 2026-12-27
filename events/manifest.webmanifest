@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Tent & Table",
-  "description": "Event sign-ups, RSVPs and planning for ministries.",
-  "short_name": "Tent & Table",
+  "name": "Gather & Govern",
+  "description": "Events, people and board meetings for ministries, in order.",
+  "short_name": "Gather",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
