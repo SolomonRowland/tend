@@ -368,7 +368,7 @@ main{padding-top:18px}
 .top h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.15;font-family:var(--serif);font-size:25px;font-weight:700;letter-spacing:-.01em;margin-top:2px}
 .top .hsub{margin:6px 0 0;font-size:13px;color:rgba(255,255,255,.88)}
 .top .hrow:has(> .iconbtn:first-child) + .hsub,.top .hrow:has(> .brandmark:first-child) + .hsub{margin-left:50px}
-.top .iconbtn{background:rgba(255,255,255,.18);border-radius:50%;width:38px;height:38px}
+.top .iconbtn{background:rgba(255,255,255,.18);border-radius:50%;width:42px;height:42px}
 .top .iconbtn:hover{background:rgba(255,255,255,.28)}
 .top .btn{border-radius:999px;background:var(--card);color:var(--red)}
 .brandmark{background:rgba(255,255,255,.18);border-radius:12px}
@@ -1115,9 +1115,10 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
   .top .hact .demo-flag{display:none}
   .top .hact .btn.newev span{display:none}
   .top h1{-webkit-line-clamp:3}
-  .top .hact .btn.newev{width:40px;min-width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;justify-content:center}
+  .top .hact .btn.newev{width:42px;min-width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;justify-content:center}
+  .top .hact .btn.newev svg{width:20px;height:20px}
 }
-@media (max-width:380px){ .top h1{font-size:22px} .top .hact .iconbtn{width:36px;height:36px} }
+@media (max-width:380px){ .top h1{font-size:22px} .top .hact .iconbtn,.top .hact .btn.newev{width:40px;min-width:40px;height:40px;min-height:40px} }
 
 /* the X at the top right of every form and pop-up (Cancel and Save stay at the bottom while a long form scrolls) */
 .sheetxw{position:relative;height:0;z-index:6;display:flex;justify-content:flex-end;pointer-events:none}

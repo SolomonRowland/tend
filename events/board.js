@@ -79,7 +79,7 @@ function viewBoard() {
   var h = '<div class="stats three">' + stat('Directors', ss.length) + stat('Quorum', ss.length ? majority(ss.length) : '–') + stat('To Approve', draft, draft > 0) + '</div>';
   h += schemaNote();
   if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isOwner() ? 'Tap Choose under Board Members before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
-  h += secHead('Upcoming', addBtn('Schedule Meeting', 'mtg-new')) + listBox(up.map(mrow), 'No meeting scheduled. Tap Schedule Meeting to start one from the template.');
+  h += secHead('Upcoming') + listBox(up.map(mrow), 'No meeting scheduled. Tap the plus at the top to schedule one from the template.');
   h += secHead('Past Meetings', '', past.length ? String(past.length) : '') + listBox(past.map(mrow), 'Minutes of past meetings will be kept here.');
   var fu = openFollowUps();
   if (fu.length) h += secHead('Follow-Ups', '', String(fu.length)) + listBox(fu.map(function (x) { var late = x.i.due_on && x.i.due_on < TODAY; return row({ act: 'fu-done', id: x.i.id, lead: '<span class="avatar ic ' + (late ? 'tone-red' : 'tone-amber') + '">' + IC.check + '</span>', title: esc(x.i.follow_up), sub: esc([x.i.owner, x.i.due_on ? (late ? 'Was due ' : 'Due ') + fmtDay(x.i.due_on, { month: 'short', day: 'numeric' }) : '', x.m.title].filter(Boolean).join(' · ')) }); }), '');
@@ -228,7 +228,7 @@ function viewMeeting() {
   var m = mtg(); if (!m) { S.mtg = null; return viewShell(); }
   var locked = mtgLocked(m), items = mtgItems(m.id), ss = seats(true).filter(function (b) { return b.active !== false || attOf(m)[b.id]; }), a = attOf(m), here = hereIds(m).length, q = quorumOf(m), hasQ = here >= q;
   var menu = '<button class="iconbtn" data-a="mtg-menu" aria-label="Meeting Options">' + IC.more + '</button>';
-  var h = head(m.title, mtgWhen(m), '<button class="iconbtn" data-a="mtg-back" aria-label="Back To Board">' + IC.back + '</button>', srchBtn() + menu, (MTG_KINDS.find(function (k) { return k[0] === m.kind; }) || MTG_KINDS[0])[1]);
+  var h = head(m.title, mtgWhen(m), '<button class="iconbtn" data-a="mtg-back" aria-label="Back To Board">' + IC.back + '</button>', (locked ? '' : plusBtn('Add Agenda Item', 'mi-new')) + srchBtn() + menu, (MTG_KINDS.find(function (k) { return k[0] === m.kind; }) || MTG_KINDS[0])[1]);
   var b = schemaNote();
   // where the meeting stands
   if (locked) b += '<div class="card mstat lockd"><span class="docic">' + IC.lock + '</span><div class="main"><b>Minutes Approved And Locked</b><span>' + esc('Approved ' + (m.approved_at ? new Date(m.approved_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '') + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + byId('ed_meetings', m.approved_in).title : '') + '.') + '</span></div><button class="btn sm" data-a="mtg-doc">Read Minutes</button></div>';
@@ -253,11 +253,11 @@ function viewMeeting() {
   b += secHead('Recording') + recCard(m, locked);
   // agenda
   var n = 0;
-  b += secHead('Agenda', locked ? '' : addBtn('Add Item', 'mi-new', '', 'ghost'), String(items.length)) + listBox(items.map(function (i) {
+  b += secHead('Agenda', '', String(items.length)) + listBox(items.map(function (i) {
     n++; var t = i.motion ? tally(i.votes, m) : null;
     return agRow({ id: i.id, done: i.done_at, locked: locked, title: n + '. ' + esc(i.title), right: resultPill(i) || (needsDecision(i) ? pill('Decision', 'tone-amber') : ''),
       sub: [i.done_at ? '<b class="agdone">Done ' + esc(clock(i.done_at)) + '</b>' : '', i.presenter ? esc(i.presenter) : '', i.motion ? 'Motion: ' + esc(i.motion.length > 70 ? i.motion.slice(0, 68) + '…' : i.motion) + (t && t.any ? ' <b>(' + t.yes + '–' + t.no + ')</b>' : '') : (i.notes ? esc(i.notes.length > 80 ? i.notes.slice(0, 78) + '…' : i.notes) : i.purpose ? esc(i.purpose) : '<span class="muted">No notes yet</span>')].filter(Boolean).join(' · ') });
-  }), 'No agenda items. Tap Add Item.');
+  }), 'No agenda items. Tap the plus at the top to add one.');
   b += '<div class="btnrow mfoot"><button class="btn sm plain" data-a="mtg-doc">' + IC.list + ' Minutes</button><button class="btn sm plain" data-a="mtg-pdf">' + IC.share + ' Share Minutes</button><button class="btn sm plain" data-a="mtg-agenda">' + IC.share + ' Share Agenda</button>' + (locked ? '' : '<button class="btn sm plain" data-a="mtg-notes">Other Notes' + (m.notes ? ' · On' : '') + '</button>') + '</div>';
   return h + '<main class="mtgpage">' + b + demoNote() + '</main>' + mainNav('board', '');
 }

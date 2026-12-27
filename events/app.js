@@ -908,9 +908,17 @@ function viewShell() {
   var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: nk === 'ministry' ? 'Ministry' : 'People', mine: 'My Stuff', board: 'Ministry' }[S.tab];
   var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Board meetings · board members only' : nk === 'ministry' ? 'What your ministry owns and plans to spend' : S.tab === 'directory' ? 'Everyone your ministry works with' : '';
   return shellHead(bar, title, sub, logoMark(),
-      (S.tab === 'events' ? '<button class="btn sm newev" data-a="new-event" aria-label="New Event">' + IC.plus + '<span> New Event</span></button>' : '') + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
+      plusFor() + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
     '<main>' + body + demoNote() + '</main>' +
     mainNav(S.tab, '');
+}
+// The white plus at the top right adds whatever belongs to the tab or sub-tab you are on.
+function plusBtn(label, act, id) { return '<button class="btn sm newev" data-a="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + ' aria-label="' + esc(label) + '">' + IC.plus + '<span> ' + esc(label) + '</span></button>'; }
+function plusFor() {
+  if (S.tab === 'events') return plusBtn('New Event', 'new-event');
+  if (S.tab === 'board') return plusBtn('Schedule Meeting', 'mtg-new');
+  if (S.tab === 'directory') { var ty = S.dirType || ''; return S.dirTab === 'equipment' ? plusBtn('Add Equipment', 'dir-add', 'ed_equipment') : S.dirTab === 'budget' ? plusBtn('Add Line', 'dir-add', 'ed_budget') : plusBtn('Add Contact', 'contact-new', ty && ty.indexOf('g:') !== 0 ? ty : ''); }
+  return plusBtn('Add', 'quick-add');
 }
 function shellHead(bar) { var h = head.apply(null, [].slice.call(arguments, 1)); return bar ? h.replace(/<\/header>$/, bar + '</header>') : h; }
 /* Four main places. Home holds Overview and My Stuff; People is the contacts; Ministry holds Board (board members
@@ -974,7 +982,7 @@ function viewDirectory() {
         return '<option value="g:' + g + '"' + (ty === 'g:' + g ? ' selected' : '') + '>&nbsp;&nbsp;– ' + esc({ 'Team Member': 'Staff And Team Members', Worship: 'Worship Team' }[g] || g) + '</option>'; }).join('') : '');
     }).join('') + '</select>' +
       '<select class="inp sm" data-change="dir-status" aria-label="Status">' + [['current', 'Current'], ['previous', 'Previous'], ['all', 'Current And Previous']].map(function (o) { return '<option value="' + o[0] + '"' + (S.dirStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>';
-    return h + tool + secHead(plural(list.length, 'Contact'), '<span class="hbtns"><label class="btn sm plain filebtn">Import<input type="file" accept=".csv,.vcf,.txt,text/csv,text/vcard" data-change="import-file" hidden></label>' + addBtn('Add Contact', 'contact-new', ty && !grp ? ty : '') + '</span>') +
+    return h + tool + secHead(plural(list.length, 'Contact'), '<span class="hbtns"><label class="btn sm plain filebtn">Import<input type="file" accept=".csv,.vcf,.txt,text/csv,text/vcard" data-change="import-file" hidden></label>' + '</span>') +
       listBox(list.map(contactRow), q || ty ? 'No contacts match.' : 'Add your team, volunteers, guests, vendors and everyone else here once, then add them to any event.');
   }
   // equipment
@@ -984,7 +992,7 @@ function viewDirectory() {
   var groups = {}; gear.forEach(function (g) { (groups[g.category || 'Other'] = groups[g.category || 'Other'] || []).push(g); });
   var total = T('ed_equipment').reduce(function (s, g) { return s + num(g.quantity); }, 0), repair = T('ed_equipment').filter(function (g) { return g.condition !== 'Good'; }).length;
   return h + tool + '<div class="stats">' + stat('Items', T('ed_equipment').length) + stat('Pieces Owned', total) + stat('Need Attention', repair, repair > 0) + '</div>' +
-    secHead('Equipment', addBtn('Add Equipment', 'dir-add', 'ed_equipment')) +
+    secHead('Equipment') +
     (gear.length ? Object.keys(groups).sort().map(function (c) {
       return '<div class="grouplbl">' + esc(c) + '</div>' + listBox(groups[c].sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (g) {
         return row({ act: 'dir-open', id: g.id, t: 'ed_equipment', title: esc(g.name), sub: esc('Stored At ' + (g.location || '—')) + (g.condition !== 'Good' ? ' · <span class="danger">' + esc(g.condition) + '</span>' : ''), right: '<span class="qty">' + num(g.quantity) + '</span>' });
@@ -1008,7 +1016,7 @@ function viewBudget() {
   var tot = { committed: 0, paid: 0, given: 0 }; var per = evs.map(function (e) { var m = eventMoney(e); tot.committed += m.committed; tot.paid += m.paid; tot.given += m.given; return { e: e, m: m }; });
   return '<div class="toolbar"><label class="sr" for="b_year">Year</label><select class="inp sm" id="b_year" data-change="budget-year">' + Object.keys(years).sort().map(function (x) { return '<option' + (+x === +y ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
     '<div class="stats">' + stat('Planned', money(planned)) + stat('Committed', money(tot.committed)) + stat(planned - tot.committed >= 0 ? 'Left To Commit' : 'Over Plan', money(Math.abs(planned - tot.committed)), planned - tot.committed < 0) + '</div>' +
-    secHead('Budget Lines', addBtn('Add Line', 'dir-add', 'ed_budget')) +
+    secHead('Budget Lines') +
     listBox(lines.map(function (b) { var e = b.event_id && byId('ed_events', b.event_id); return row({ act: 'dir-edit', id: b.id, t: 'ed_budget', title: esc(b.name), sub: esc([e ? 'For ' + e.title : '', b.notes].filter(Boolean).join(' · ')), right: '<span class="amt">' + money(b.planned) + '</span>' }); }),
       'Add what you plan to spend this year, by event or category.') +
     secHead('Events In ' + y, '', 'Given ' + money(tot.given)) +
@@ -1184,9 +1192,7 @@ function viewHome() {
   h += '<div id="home-week"></div>' + secHead('This Week') + listBox(week.slice(0, 8).map(function (w) {
     return '<button class="row" data-a="open-event-tab" data-id="' + w.e.id + '" data-v="' + w.tab + '"><span class="datebox sm"><small>' + dt(w.d).toLocaleDateString('en-US', { weekday: 'short' }) + '</small><b>' + dt(w.d).getDate() + '</b></span><div class="main"><div class="t">' + esc(w.title) + '</div><div class="s">' + esc(w.sub) + '</div></div><span class="chev">' + IC.chev + '</span></button>';
   }), 'Nothing scheduled in the next 7 days.');
-  h += secHead('Quick Add') + '<div class="quick">' + [['new-event', 'Event', IC.cal, ''], ['contact-new', 'Contact', IC.user, ''], ['dir-add', 'Equipment', IC.box, 'ed_equipment']].map(function (q) {
-    return '<button class="qa" data-a="' + q[0] + '"' + (q[3] ? ' data-id="' + q[3] + '"' : '') + '>' + q[2] + '<span>' + q[1] + '</span></button>';
-  }).join('') + '</div>';
+
   return h;
 }
 
@@ -2442,9 +2448,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 72';
+var APP_VER = 'Version 73';
 var CHANGES = [
-  ['2026-12-27', ['Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
+  ['2026-12-27', ['The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
@@ -3054,7 +3060,10 @@ var A = {
     return '<h3>Add Contact</h3><p class="lead">What kind of contact is this?</p><div class="list">' + CTYPES.map(function (c) { return row({ act: 'contact-type', id: c[0], lead: '<span class="avatar ic tone-' + CTYPE_TONE[c[0]] + '">' + { team: IC.user, speaker: IC.mic, volunteer: IC.check, guest: IC.home, vendor: IC.tent, other: IC.book }[c[0]] + '</span>', title: esc(c[2] === 'Team' ? 'Team' : c[2]), sub: esc(CTYPE_HINT[c[0]]) }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
   'contact-type': function (t, id) { newContact(id); },
   'dir-open': function (t, id) { openDirRecord(t.getAttribute('data-t'), id); },
-  'dir-add': function (t, id) { editDir(id, null); },
+  'dir-add': function (t, id) { closeSheet(); editDir(id, null); },
+  'quick-add': function () { openSheet(function () {
+    var opts = [['new-event', '', 'Event', 'A revival, outreach, service or meeting to plan', IC.cal], ['contact-new', '', 'Contact', 'A team member, speaker, volunteer, guest or vendor', IC.user], ['dir-add', 'ed_equipment', 'Equipment', 'Something the ministry owns', IC.box], ['dir-add', 'ed_budget', 'Budget Line', 'Money you plan to spend this year', IC.list]].concat(window.isBoard && isBoard() ? [['mtg-new', '', 'Board Meeting', 'Schedule a meeting with a standard agenda', IC.board || IC.book]] : []);
+    return '<h3>Add</h3><p class="lead">What would you like to add?</p><div class="list">' + opts.map(function (o) { return row({ act: o[0], id: o[1] || 'x', lead: '<span class="avatar ic tone-red">' + o[4] + '</span>', title: o[2], sub: o[3] }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
   'dir-edit': function (t, id) { var tb = t.getAttribute('data-t'); editDir(tb, byId(tb, id)); },
   // events
   'new-event': function () { newEventWizard(); },
