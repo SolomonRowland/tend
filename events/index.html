@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tent &amp; Table</title>
 <meta name="theme-color" content="#D7131D">
-<script>try{var t=localStorage.getItem('ed.theme');if(t==='dark'||t==='auto')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<script>try{if(navigator.standalone===true)document.documentElement.className+=' iosapp'}catch(e){}try{var t=localStorage.getItem('ed.theme');if(t==='dark'||t==='auto')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <meta name="description" content="Event sign-ups, RSVPs and planning for ministries.">
 <meta property="og:title" content="Tent &amp; Table">
 <meta property="og:description" content="Event sign-ups, RSVPs and planning for ministries.">
@@ -1127,12 +1127,15 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
 .sheet > h3:first-of-type,.sheet > .sheethead,.sheet > .wiz-step{padding-right:40px}
 .sheet .acts.askacts{flex-wrap:nowrap}
 /* iPhone Home Screen app (iOS 26+): the phone blurs a band under the status bar, so the top row starts below it.
-   min(28px, inset) is zero in a browser, so nothing changes there. */
-.top{padding-top:calc(14px + var(--safe-top) + min(28px,var(--safe-top)))}
-.srchbar{padding-top:calc(10px + var(--safe-top) + min(28px,var(--safe-top)))}
-.auth{padding-top:calc(48px + var(--safe-top))}
-.ptr{top:calc(var(--safe-top) + 10px + min(28px,var(--safe-top)))}
-.has-sheet .toast{top:calc(var(--safe-top) + 14px + min(28px,var(--safe-top)))}
+   min(28px, inset) is zero in a browser, so nothing changes there. An app opened from the iPhone Home Screen
+   (html.iosapp) always gets the full 28px, because this app's status bar style reports no inset at all. */
+:root{--blurpad:min(28px,var(--safe-top))}
+html.iosapp{--blurpad:28px}
+.top{padding-top:calc(14px + var(--safe-top) + var(--blurpad))}
+.srchbar{padding-top:calc(10px + var(--safe-top) + var(--blurpad))}
+.auth{padding-top:calc(48px + var(--safe-top) + var(--blurpad))}
+.ptr{top:calc(var(--safe-top) + 10px + var(--blurpad))}
+.has-sheet .toast{top:calc(var(--safe-top) + 14px + var(--blurpad))}
 /* Board meetings */
 .mtgpage .sec:first-of-type{margin-top:16px}
 .mstat{display:flex;align-items:center;gap:12px;padding:14px;flex-wrap:wrap}
