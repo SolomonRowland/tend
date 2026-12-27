@@ -15,6 +15,8 @@ IC.lock = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="c
 
 function isBoard() { return !!(S.acct && S.user && (S.acct.role === 'owner' || T('ed_board').some(function (b) { return b.user_id === S.user.id && b.active !== false; }))); }
 function isOwner() { return !!(S.acct && S.acct.role === 'owner'); }
+// the owner and admins choose the board members; only the owner unlocks approved minutes
+function isAdmin() { return !!(S.acct && (S.acct.role === 'owner' || S.acct.role === 'admin')); }
 function seats(all) { return T('ed_board').filter(function (b) { return all || b.active !== false; }).sort(function (a, b) { return (a.sort || 0) - (b.sort || 0) || String(a.name).localeCompare(b.name); }); }
 function seatName(id) { var b = byId('ed_board', id); return b ? b.name : 'Former Director'; }
 function seatByTitle(re) { var b = seats().find(function (x) { return re.test(x.title || ''); }); return b ? b.name : ''; }
@@ -78,15 +80,15 @@ function viewBoard() {
   var mrow = function (m) { return row({ act: 'mtg-open', id: m.id, lead: m.on_date ? '<span class="datebox sm"><small>' + dt(m.on_date).toLocaleDateString('en-US', { month: 'short' }) + '</small><b>' + dt(m.on_date).getDate() + '</b></span>' : '<span class="avatar ic tone-red">' + IC.board + '</span>', title: esc(m.title), sub: esc([fmtTime(m.start_time), String(m.location || '').split(',')[0]].filter(Boolean).join(' · ') || 'Board meeting'), right: mtgTag(m) }); };
   var h = '<div class="stats three">' + stat('Directors', ss.length) + stat('Quorum', ss.length ? majority(ss.length) : '–') + stat('To Approve', draft, draft > 0) + '</div>';
   h += schemaNote();
-  if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isOwner() ? 'Tap Choose under Board Members before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
+  if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isAdmin() ? 'Tap Choose under Board Members before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
   h += secHead('Upcoming') + listBox(up.map(mrow), 'No meeting scheduled. Tap the plus at the top to schedule one from the template.');
   h += secHead('Past Meetings', '', past.length ? String(past.length) : '') + listBox(past.map(mrow), 'Minutes of past meetings will be kept here.');
   var fu = openFollowUps();
   if (fu.length) h += secHead('Follow-Ups', '', String(fu.length)) + listBox(fu.map(function (x) { var late = x.i.due_on && x.i.due_on < TODAY; return row({ act: 'fu-done', id: x.i.id, lead: '<span class="avatar ic ' + (late ? 'tone-red' : 'tone-amber') + '">' + IC.check + '</span>', title: esc(x.i.follow_up), sub: esc([x.i.owner, x.i.due_on ? (late ? 'Was due ' : 'Due ') + fmtDay(x.i.due_on, { month: 'short', day: 'numeric' }) : '', x.m.title].filter(Boolean).join(' · ')) }); }), '');
-  h += secHead('Board Members', isOwner() ? addBtn('Choose', 'seat-pick', '', 'ghost') : '', ss.length ? String(ss.length) : '') + listBox(seats(true).map(function (b) {
+  h += secHead('Board Members', isAdmin() ? addBtn('Choose', 'seat-pick', '', 'ghost') : '', ss.length ? String(ss.length) : '') + listBox(seats(true).map(function (b) {
     var login = b.user_id && (S.acct.members || []).find(function (x) { return x.user_id === b.user_id; });
-    return row({ act: isOwner() ? 'seat-edit' : '', id: b.id, lead: '<span class="avatar tone-red">' + esc(initials(b.name)) + '</span>', title: esc(b.name), sub: esc([b.title, b.active === false ? 'No longer serving' : login ? 'Has a login' : 'No login'].join(' · ')) });
-  }), isOwner() ? 'Tap Choose and tick your directors from People. They stay here for every meeting.' : 'No board members listed yet.');
+    return row({ act: isAdmin() ? 'seat-edit' : '', id: b.id, lead: '<span class="avatar tone-red">' + esc(initials(b.name)) + '</span>', title: esc(b.name), sub: esc([b.title, b.active === false ? 'No longer serving' : login ? 'Has a login' : 'No login'].join(' · ')) });
+  }), isAdmin() ? 'Tap Choose and tick your directors from People. They stay here for every meeting.' : 'No board members listed yet.');
   h += '<div class="helpgrp"><div class="list">' + row({ act: 'board-guide', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: 'Illinois Board Meeting Basics', sub: 'What the law asks of a not-for-profit board, in plain words' }) + '</div></div>';
   return h;
 }
@@ -140,7 +142,7 @@ function seatMerge(keep, gone, o) {
     return DB.save('ed_board', Object.assign({}, keep, { contact: o.ref, name: o.p.name, active: true, user_id: keep.user_id || gone.user_id || null, title: keep.title && keep.title !== 'Director' ? keep.title : gone.title || keep.title })); }).then(function (r) { put('ed_board', r); });
 }
 function boardSync() {
-  if (!isOwner() || BSYNC.busy || BSYNC.off) return Promise.resolve();
+  if (!isAdmin() || BSYNC.busy || BSYNC.off) return Promise.resolve();
   var jobs = boardDiff(); if (!jobs.length) { BSYNC.last = ''; return Promise.resolve(); }
   // the same work twice in a row means the saves aren't sticking (the database is a version behind): stop, don't loop
   var sig = JSON.stringify(jobs.map(function (j) { return [j[0], j[1].id || j[1].contact]; }));
@@ -152,7 +154,7 @@ function boardSync() {
     return j[0] === 'del' ? DB.remove('ed_board', j[1].id).then(function () { drop('ed_board', j[1].id); }) : DB.save('ed_board', j[1]).then(function (r) { put('ed_board', r); }); }); }, Promise.resolve())
     .then(function () { BSYNC.busy = false; render(); }, function (e) { BSYNC.busy = false; BSYNC.off = true; toast(errMsg(e)); });
 }
-function boardSyncSoon() { if (isOwner() && !BSYNC.busy && !BSYNC.off && boardDiff().length) setTimeout(boardSync, 0); }
+function boardSyncSoon() { if (isAdmin() && !BSYNC.busy && !BSYNC.off && boardDiff().length) setTimeout(boardSync, 0); }
 /* The cloud save drops a field the database doesn't have yet, so an old database fails quietly. This spots it:
    a saved row that is missing one of the newer columns means schema.sql hasn't been run since that version. */
 function schemaBehind() {
@@ -162,7 +164,7 @@ function schemaBehind() {
 }
 function schemaNote() {
   if (!schemaBehind()) return '';
-  return '<div class="nstat">' + IC.warn + '<span><b>Your database is a step behind the app.</b> ' + (isOwner() ? 'Checkboxes, the wrap-up and board members from People won’t save until you run schema.sql again. <a href="https://github.com/SolomonRowland/tent-and-table/blob/main/supabase/schema.sql" target="_blank" rel="noopener">Open schema.sql</a>, copy all of it, paste it into the Supabase SQL editor and tap Run. Then pull down to refresh.' : 'Ask the account owner to run the latest schema.sql. Until then some board features won’t save.') + '</span></div>';
+  return '<div class="nstat">' + IC.warn + '<span><b>Your database is a step behind the app.</b> ' + (isAdmin() ? 'Checkboxes, the wrap-up and board members from People won’t save until you run schema.sql again. <a href="https://github.com/SolomonRowland/tent-and-table/blob/main/supabase/schema.sql" target="_blank" rel="noopener">Open schema.sql</a>, copy all of it, paste it into the Supabase SQL editor and tap Run. Then pull down to refresh.' : 'Ask the account owner to run the latest schema.sql. Until then some board features won’t save.') + '</span></div>';
 }
 function seatPick() {
   var on = {}; boardPeople().forEach(function (p) { on[p.id] = true; });
@@ -211,7 +213,7 @@ function mtgPrep(v) {
   delete v.t_start; delete v.t_end; return v;
 }
 function newMeeting() {
-  if (seats().length < 3) { toast(isOwner() ? 'Choose at least three board members first.' : 'The account owner needs to add the board members first.'); return; }
+  if (seats().length < 3) { toast(isAdmin() ? 'Choose at least three board members first.' : 'The owner or an admin needs to add the board members first.'); return; }
   editRow('ed_meetings', null, mtgFields, { title: 'Schedule A Board Meeting', sub: 'It starts with a standard agenda you can change.', saveLabel: 'Schedule',
     base: { org_id: org().id, kind: 'regular', status: 'scheduled', attendance: {}, transcript: [], marks: [] },
     prep: mtgPrep,
@@ -256,13 +258,23 @@ function viewMeeting() {
   b += secHead('Agenda', '', String(items.length)) + listBox(items.map(function (i) {
     n++; var t = i.motion ? tally(i.votes, m) : null;
     return agRow({ id: i.id, done: i.done_at, locked: locked, title: n + '. ' + esc(i.title), right: resultPill(i) || (needsDecision(i) ? pill('Decision', 'tone-amber') : ''),
-      sub: [i.done_at ? '<b class="agdone">Done ' + esc(clock(i.done_at)) + '</b>' : '', i.presenter ? esc(i.presenter) : '', i.motion ? 'Motion: ' + esc(i.motion.length > 70 ? i.motion.slice(0, 68) + '…' : i.motion) + (t && t.any ? ' <b>(' + t.yes + '–' + t.no + ')</b>' : '') : (i.notes ? esc(i.notes.length > 80 ? i.notes.slice(0, 78) + '…' : i.notes) : i.purpose ? esc(i.purpose) : '<span class="muted">No notes yet</span>')].filter(Boolean).join(' · ') });
+      sub: [i.done_at ? '<b class="agdone">Done ' + esc(clock(i.done_at)) + '</b>' : '', i.presenter ? esc(i.presenter) : '', i.motion ? 'Motion: ' + esc(i.motion.length > 70 ? i.motion.slice(0, 68) + '…' : i.motion) + (t && t.any ? ' <b>(' + t.yes + '–' + t.no + ')</b>' : '') : (i.purpose ? esc(i.purpose) : '')].filter(Boolean).join(' · '), notes: i.notes, form: 'agnote' });
   }), 'No agenda items. Tap the plus at the top to add one.');
-  b += '<div class="btnrow mfoot"><button class="btn sm plain" data-a="mtg-doc">' + IC.list + ' Minutes</button><button class="btn sm plain" data-a="mtg-pdf">' + IC.share + ' Share Minutes</button><button class="btn sm plain" data-a="mtg-agenda">' + IC.share + ' Share Agenda</button>' + (locked ? '' : '<button class="btn sm plain" data-a="mtg-notes">Other Notes' + (m.notes ? ' · On' : '') + '</button>') + '</div>';
+  b += secHead('General Notes', locked || !m.notes ? '' : '<button class="btn sm ghost" data-a="mtg-notes">Edit</button>') + '<div class="card gnotes">' + (noteBox(m.notes, 'mtgnote', m.id, locked, 'Add a general note') || '') + (locked && !m.notes ? '<p class="small muted">No general notes.</p>' : '') + '</div>';
+  b += '<div class="btnrow mfoot"><button class="btn sm plain" data-a="mtg-doc">' + IC.list + ' Minutes</button><button class="btn sm plain" data-a="mtg-pdf">' + IC.share + ' Share Minutes</button><button class="btn sm plain" data-a="mtg-agenda">' + IC.share + ' Share Agenda</button>' + '</div>';
   return h + '<main class="mtgpage">' + b + demoNote() + '</main>' + mainNav('board', '');
 }
 // An agenda row: a red checkbox on the left that crosses the item out, and the rest of the row opens it.
+function noteLines(t) { return String(t || '').split(/\n+/).map(function (x) { return x.replace(/^\s*[-•*]\s*/, '').trim(); }).filter(Boolean); }
+function bullets(t) { var l = noteLines(t); return l.length ? '<ul class="nbul">' + l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''; }
+// notes as bullet points, with a box to add one more without opening anything
+function noteBox(text, form, id, locked, ph) {
+  return '<div class="agnotes">' + bullets(text) + (locked ? '' : '<form class="recnote agnote" data-form="recnote"><input class="inp" name="note" placeholder="' + esc(ph || 'Add a note') + '" autocomplete="off" aria-label="Add a note" maxlength="500"><button class="btn sm plain" type="submit" data-a="' + form + '" data-id="' + esc(id || 'x') + '">Add</button></form>') + '</div>';
+}
 function agRow(o) {
+  return '<div class="agwrap">' + agRow0(o) + noteBox(o.notes, o.form, o.id, o.locked, 'Add a note for this item') + '</div>';
+}
+function agRow0(o) {
   return '<div class="row agrow' + (o.done ? ' done' : '') + '"><button type="button" class="agchk" data-a="mi-done" data-id="' + esc(o.id) + '" aria-pressed="' + !!o.done + '" aria-label="' + (o.done ? 'Mark not done' : 'Mark done') + '"' + (o.locked ? ' disabled' : '') + '><i>' + IC.check + '</i></button>' +
     '<button type="button" class="agmain" data-a="mi-open" data-id="' + esc(o.id) + '"><div class="main"><div class="t">' + o.title + '</div>' + (o.sub ? '<div class="s">' + o.sub + '</div>' : '') + '</div>' + (o.right || '') + '<span class="chev">' + IC.chev + '</span></button></div>';
 }
@@ -318,7 +330,7 @@ function itemFields(m, isNew, d) {
     { k: 'presenter', label: 'Led By', type: 'list', opts: names },
     { k: 'needs_decision', label: 'A Decision Is Needed', type: 'check', hint: dec ? '' : 'Turn this on when the board has to vote. The motion and votes appear below.' },
     { html: function () { return '<div class="fld motionhead"><h4>At The Meeting</h4></div>'; } },
-    { k: 'notes', label: 'Discussion Notes', type: 'textarea', ph: 'What was reported or discussed, and who said what' }
+    { k: 'notes', label: 'Notes', type: 'textarea', ph: 'One point per line. Each line becomes a bullet.', hint: 'What was reported or discussed. Each line prints as a bullet point in the minutes.' }
   ].concat(dec ? [
     { k: 'motion', label: 'The Motion', type: 'textarea', ph: 'Approve the tent rental contract for $2,800.' },
     { k: 'moved_by', label: 'Moved By', type: 'list', opts: hereNames, half: true }, { k: 'seconded_by', label: 'Seconded By', type: 'list', opts: hereNames, half: true },
@@ -359,7 +371,7 @@ function editItem(i) {
       // sort values may be fractions after an insert: renumber so the order is whole numbers
       var all = mtgItems(m.id), dirty = all.filter(function (x, n) { return x.sort !== n; });
       all.forEach(function (x, n) { x.sort = n; }); dirty.forEach(function (x) { DB.save('ed_meeting_items', x).catch(function () {}); });
-      if (r.kind === 'minutes' && r.result === 'passed') { var p = prevDraft(m); if (p) setTimeout(function () { ask('Lock the ' + p.title + ' minutes?', 'Approve And Lock', function () { return save('ed_meetings', Object.assign({}, p, { status: 'approved', approved_at: new Date().toISOString(), approved_in: m.id, approved_note: r.notes || '' }), 'Minutes approved and locked').then(function (pp) { render(); setTimeout(function () { ask('Share the approved minutes?', 'Share PDF', function () { sharePdf(byId('ed_meetings', p.id) || pp); }, 'The ' + p.title + ' minutes are locked. This makes the PDF with your logo, ready to text or email. You can also do it later from Past Meetings.'); }, 300); }); }, 'The board voted to approve them. After this they can’t be changed' + (isOwner() ? ' unless you unlock them.' : '.')); }, 250); }
+      if (r.kind === 'minutes' && r.result === 'passed') { var p = prevDraft(m); if (p) setTimeout(function () { ask('Lock the ' + p.title + ' minutes?', 'Approve And Lock', function () { return save('ed_meetings', Object.assign({}, p, { status: 'approved', approved_at: new Date().toISOString(), approved_in: m.id, approved_note: r.notes || '' }), 'Minutes approved and locked').then(function (pp) { render(); setTimeout(function () { ask('Share the approved minutes?', 'Share PDF', function () { sharePdf(byId('ed_meetings', p.id) || pp); }, 'The ' + p.title + ' minutes are locked. This makes the PDF with your logo, ready to text or email. You can also do it later from Past Meetings.'); }, 300); }); }, 'The board voted to approve them. After this they can’t be changed' + (isAdmin() ? ' unless you unlock them.' : '.')); }, 250); }
     } });
   if (S.sheet) { S.sheet.votes = Object.assign({}, (i && i.votes) || {}); S.sheet.voteM = m.id; redrawSheet(); }
 }
@@ -379,7 +391,7 @@ function minutesHtml(m) {
     '<p><b>Quorum:</b> ' + cnt + ' of ' + ss.filter(function (b) { return b.active !== false; }).length + ' directors were present. ' + (cnt >= q ? 'A quorum (' + q + ') was present.' : 'A quorum (' + q + ') was NOT present, so no action could be taken.') + '</p><hr>' + (m.summary ? '<section class="mitem"><h3>Summary</h3><p>' + esc(m.summary).replace(/\n/g, '<br>') + '</p></section>' : '');
   mtgItems(m.id).forEach(function (i) {
     n++; var t = tally(i.votes, m), names = function (k) { return Object.keys(i.votes || {}).filter(function (id) { return i.votes[id] === k; }).map(seatName).join(', '); };
-    h += '<section class="mitem"><h3>' + n + '. ' + esc(i.title) + (i.presenter ? ' <small>' + esc(i.presenter) + '</small>' : '') + '</h3>' + (i.purpose ? '<p class="mpurp">' + esc(i.purpose) + '</p>' : '') + (i.details ? '<p>' + esc(i.details).replace(/\n/g, '<br>') + '</p>' : '') + (i.notes ? '<p>' + esc(i.notes).replace(/\n/g, '<br>') + '</p>' : '');
+    h += '<section class="mitem"><h3>' + n + '. ' + esc(i.title) + (i.presenter ? ' <small>' + esc(i.presenter) + '</small>' : '') + '</h3>' + (i.purpose ? '<p class="mpurp">' + esc(i.purpose) + '</p>' : '') + (i.details ? '<p>' + esc(i.details).replace(/\n/g, '<br>') + '</p>' : '') + (noteLines(i.notes).length > 1 ? bullets(i.notes) : i.notes ? '<p>' + esc(noteLines(i.notes)[0] || '') + '</p>' : '');
     if (i.motion) {
       h += '<p><b>Motion:</b> ' + esc(i.motion) + '</p>' + (i.moved_by ? '<p>Moved by ' + esc(i.moved_by) + (i.seconded_by ? ', seconded by ' + esc(i.seconded_by) : '') + '.</p>' : '');
       if (i.result === 'tabled') h += '<p><b>Tabled.</b> No vote was taken.</p>';
@@ -387,7 +399,7 @@ function minutesHtml(m) {
     }
     h += (i.follow_up ? '<p><b>Follow-up:</b> ' + esc([i.follow_up, i.owner, i.due_on ? 'by ' + fmtDay(i.due_on, { month: 'long', day: 'numeric' }) : ''].filter(Boolean).join(', ')) + '</p>' : '') + '</section>';
   });
-  h += (m.notes ? '<section class="mitem"><h3>Other Notes</h3><p>' + esc(m.notes).replace(/\n/g, '<br>') + '</p></section>' : '') + '<hr>' + line('Adjourned', clock(m.adjourned_at)) +
+  h += (m.notes ? '<section class="mitem"><h3>General Notes</h3>' + (noteLines(m.notes).length > 1 ? bullets(m.notes) : '<p>' + esc(noteLines(m.notes)[0] || '') + '</p>') + '</section>' : '') + '<hr>' + line('Adjourned', clock(m.adjourned_at)) +
     (m.audio_path ? '<p class="small">An audio recording of this meeting was made with the consent of everyone present and is kept with these minutes.</p>' : '') +
     '<p class="msign">Respectfully submitted,<br><br>______________________________<br>' + esc(m.secretary || 'Secretary') + (m.secretary ? ', Secretary' : '') + '</p>' +
     (m.status === 'approved' ? '<p class="mappr"><b>Approved by the board on ' + esc(new Date(m.approved_at || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) + '</b>' + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + esc(byId('ed_meetings', m.approved_in).title) : '') + '.' + (m.approved_note ? ' Corrections noted: ' + esc(m.approved_note) : '') + '</p>' : '<p class="mappr">Approved on: ____________________</p>') + '</div>';
@@ -414,6 +426,7 @@ function minutesPdf(m, logo, agenda) {
   var here = by('present'), rem = by('remote'), abs = ss.filter(function (b) { return b.active !== false && a[b.id] !== 'present' && a[b.id] !== 'remote'; }).map(function (b) { return b.name; });
   var kind = (MTG_KINDS.find(function (k) { return k[0] === m.kind; }) || MTG_KINDS[0])[1], q = quorumOf(m), cnt = here.length + rem.length, inOffice = ss.filter(function (b) { return b.active !== false; }).length;
   var room = function (h) { if (y + h > H - 60) { doc.addPage(); y = 60; } };
+  var pdfNotes = function (t) { var l = noteLines(t); if (l.length > 1) l.forEach(function (x) { para('-  ' + x, { indent: 22, gap: 1 }); }); else para(l[0] || '', { indent: 16 }); };
   var para = function (txt, opt) { opt = opt || {}; doc.setFont('helvetica', opt.bold ? 'bold' : opt.italic ? 'italic' : 'normal'); doc.setFontSize(opt.size || 10.5); doc.setTextColor.apply(doc, opt.color || [34, 34, 34]);
     var x = L + (opt.indent || 0), lines = doc.splitTextToSize(pdfText(txt), R - x), lh = (opt.size || 10.5) * 1.42; lines.forEach(function (ln) { room(lh); doc.text(ln, x, y + (opt.size || 10.5)); y += lh; }); y += opt.gap == null ? 3 : opt.gap; };
   // a bold label and its value on the same line, wrapping under the value
@@ -445,7 +458,7 @@ function minutesPdf(m, logo, agenda) {
     if (i.purpose) para(i.purpose, { indent: 16, italic: true, color: [90, 90, 90] });
     if (i.details) para(i.details, { indent: 16 });
     if (agenda) { if (needsDecision(i)) para('Decision needed' + (i.motion ? ': ' + i.motion : ''), { indent: 16, bold: true, color: [178, 91, 0] }); y += 8; return; }
-    if (i.notes) para(i.notes, { indent: 16 });
+    if (i.notes) pdfNotes(i.notes);
     if (i.motion) {
       pair('Motion', i.motion, 16); if (i.moved_by) para('Moved by ' + i.moved_by + (i.seconded_by ? ', seconded by ' + i.seconded_by : '') + '.', { indent: 16 });
       if (i.result === 'tabled') para('Tabled. No vote was taken.', { indent: 16, bold: true });
@@ -456,7 +469,7 @@ function minutesPdf(m, logo, agenda) {
     y += 8;
   });
   if (agenda) return pdfFoot(doc, o, m, 'Agenda', L, R, H);
-  if (m.notes) { room(40); para('Other Notes', { bold: true, size: 11.5, gap: 2 }); para(m.notes, { indent: 16 }); y += 8; }
+  if (m.notes) { room(40); para('General Notes', { bold: true, size: 11.5, gap: 2 }); pdfNotes(m.notes); y += 8; }
   room(150); rule(); y += 12; pair('Adjourned', clock(m.adjourned_at));
   if (m.audio_path) para('An audio recording of this meeting was made with the consent of everyone present and is kept with these minutes.', { size: 9, color: [100, 100, 100] });
   y += 14; para('Respectfully submitted,', { gap: 26 }); doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.75); doc.line(L, y, L + 220, y); y += 4; para((m.secretary || 'Secretary') + (m.secretary ? ', Secretary' : ''), { gap: 14 });
@@ -639,8 +652,21 @@ function whJob(m, getBlob, first) {
 }
 function whFromSaved(m) { whJob(m, function (say) { say('Opening the recording…'); return DB.boardUrl(m.audio_path).then(function (u) { return fetch(u); }).then(function (r) { return r.blob(); }); }); }
 // bring in a recording made elsewhere (a phone's voice memo of a past meeting): keep the audio with the meeting and type out its words
+// The typed-out words (speech to text) are switched off: recordings keep the audio and the notes only.
+var WORDS = false;
 function importAudio(m, file) {
   var box = document.getElementById('recok'); if (!box || !box.checked) { toast('Tick the box first: everyone has to have agreed to be recorded.'); return; }
+  if (!WORDS) {
+    if (file.size > 50 * 1024 * 1024) { ask('This file is over 50 MB', 'OK', function () {}, 'That is more than the free storage takes for one file (' + Math.round(file.size / 1048576) + ' MB). Save a smaller copy, such as a voice memo shared at lower quality or an MP3, and import that.'); return; }
+    var put1 = function () {
+      var ext = (/\.([a-z0-9]{2,4})$/i.exec(file.name || '') || [, 'm4a'])[1].toLowerCase(), path = m.org_id + '/' + m.id + '-' + Date.now() + '.' + ext, old = m.audio_path;
+      S.whJob = { mid: m.id, msg: 'Saving the audio with the meeting (' + Math.max(1, Math.round(file.size / 1048576)) + ' MB)…' }; render();
+      Promise.all([DB.boardUpload(path, file), audioSecs(file)]).then(function (r) { var cur = byId('ed_meetings', m.id); return DB.save('ed_meetings', Object.assign({}, cur, { audio_path: path, audio_secs: r[1] || 0, transcript: [], record_consent: true })); })
+        .then(function (r) { put('ed_meetings', r); if (old && old !== path) DB.boardRemove(old); S.whJob = null; render(); toast('Recording saved'); }, function (e) { S.whJob = null; render(); toast(errMsg(e)); });
+    };
+    if (m.audio_path) ask('Replace the recording?', 'Replace', put1, 'The imported audio replaces what is saved for this meeting.'); else put1();
+    return;
+  }
   var big = file.size > 50 * 1024 * 1024, go = function () {
     whJob(m, function () { return Promise.resolve(file); }, function (blob, say) {
       if (big) return Promise.resolve();
@@ -660,22 +686,23 @@ function recSecs() { return REC ? REC.base + (REC.paused ? 0 : (Date.now() - REC
 function recCard(m, locked) {
   var on = REC && REC.mid === m.id, other = REC && REC.mid !== m.id, marks = (on ? REC.marks : m.marks) || [];
   if (on && REC.state === 'typing') return '<div class="card reccard"><div class="rechead"><b>Audio Saved</b></div><p class="muted" id="typing">' + typingText() + '</p><div class="btnrow"><button class="btn sm plain" data-a="rec-skipwords">Skip The Rest</button></div></div>';
-  if (S.whJob && S.whJob.mid === m.id) return '<div class="card reccard"><p class="muted" id="whjob">' + esc(S.whJob.msg) + '</p><p class="small muted">Keep the app open and on screen. This runs on your device and is free. An hour of audio can take 10 to 30 minutes, and is quickest on a computer.</p></div>';
+  if (S.whJob && S.whJob.mid === m.id) return '<div class="card reccard"><p class="muted" id="whjob">' + esc(S.whJob.msg) + '</p><p class="small muted">' + (WORDS ? 'Keep the app open and on screen. This runs on your device and is free. An hour of audio can take 10 to 30 minutes, and is quickest on a computer.' : 'Keep the app open until it finishes.') + '</p></div>';
   if (on && REC.state === 'saving') return '<div class="card reccard"><p class="muted">Saving the recording… keep the app open.</p></div>';
   if (on && REC.state === 'failed') return '<div class="card reccard"><div class="nstat">' + IC.warn + '<span><b>The recording didn’t upload.</b> It’s still on this device. Check your signal and try again, or save the file to this device.</span></div><div class="btnrow"><button class="btn sm" data-a="rec-retry">Try Again</button><button class="btn sm plain" data-a="rec-download">Save The File</button></div></div>';
   if (on) return '<div class="card reccard on"><div class="rechead"><i class="recdot' + (REC.paused ? ' paused' : '') + '"></i><b id="rectime">' + mmss(recSecs()) + '</b><span class="muted">' + (REC.paused ? 'Paused' : 'Recording') + '</span></div>' +
-    (REC.wh === 'loading' ? '<p class="small muted">Getting the speech tool ready (about 40 MB, the first time only)… <b id="whpct">' + Math.round((REC.whPct || 0) * 100) + '%</b>. The recording has already started.</p>' : REC.wh === 'on' ? '<div class="recwords" id="recwords">' + recWords() + '</div>' : REC.sr ? '<p class="small muted">Typing out the words with this device’s own dictation.</p>' : '<p class="small muted">The words can’t be typed out on this device right now. The audio is still being saved.</p>') +
+ (!WORDS ? '' : REC.wh === 'loading' ? '<p class="small muted">Getting the speech tool ready (about 40 MB, the first time only)… <b id="whpct">' + Math.round((REC.whPct || 0) * 100) + '%</b>. The recording has already started.</p>' : REC.wh === 'on' ? '<div class="recwords" id="recwords">' + recWords() + '</div>' : REC.sr ? '<p class="small muted">Typing out the words with this device’s own dictation.</p>' : '<p class="small muted">The words can’t be typed out on this device right now. The audio is still being saved.</p>') +
     '<form class="recnote" data-form="recnote"><input class="inp" name="note" placeholder="Type a note without stopping the recording" autocomplete="off" aria-label="Note"><button class="btn sm" type="submit" data-a="rec-note">Add</button></form>' +
     (marks.length ? '<div class="recmarks">' + marks.slice(-3).map(function (x) { return '<div><small>' + mmss(x.t) + '</small> ' + esc(x.s) + '</div>'; }).join('') + '</div>' : '') +
     '<div class="btnrow"><button class="btn sm plain" data-a="rec-pause">' + (REC.paused ? 'Resume' : 'Pause') + '</button><button class="btn sm" data-a="rec-stop">Stop And Save</button></div><p class="small muted">Keep the app open and on screen. Locking the phone stops the recording.</p></div>';
   var imp = '<label class="btn sm plain filebtn">Import Audio<input type="file" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac,.ogg,.webm,.mp4" data-change="rec-import" hidden></label>';
-  var saved = !m.audio_path && (m.transcript || []).length ? '<div class="recsaved"><span class="docic">' + IC.list + '</span><div class="main"><b>Words Typed Out</b><span>' + plural(m.transcript.length, 'line') + ' · the audio is not kept in the app</span></div><button class="btn sm" data-a="rec-play">Read</button></div>' : m.audio_path ? '<div class="recsaved"><span class="docic">' + IC.mic2 + '</span><div class="main"><b>Recording Saved · ' + mmss(m.audio_secs || 0) + '</b><span>' + ((m.transcript || []).length ? plural((m.transcript || []).length, 'line') + ' typed out' : 'Audio only') + ((m.marks || []).length ? ' · ' + plural(m.marks.length, 'note') : '') + '</span></div><button class="btn sm" data-a="rec-play">Listen And Read</button></div>' + (!(m.transcript || []).length && !locked && !REC ? '<div class="btnrow retype"><button class="btn sm plain" data-a="rec-type">Type Out The Words</button></div>' : '') : '';
+  var hasW = WORDS && (m.transcript || []).length > 0;
+  var saved = !m.audio_path && hasW ? '<div class="recsaved"><span class="docic">' + IC.list + '</span><div class="main"><b>Words Typed Out</b><span>' + plural(m.transcript.length, 'line') + ' · the audio is not kept in the app</span></div><button class="btn sm" data-a="rec-play">Read</button></div>' : m.audio_path ? '<div class="recsaved"><span class="docic">' + IC.mic2 + '</span><div class="main"><b>Recording Saved · ' + mmss(m.audio_secs || 0) + '</b><span>' + (hasW ? plural((m.transcript || []).length, 'line') + ' typed out' : 'Audio') + ((m.marks || []).length ? ' · ' + plural(m.marks.length, 'note') : '') + '</span></div><button class="btn sm" data-a="rec-play">' + (hasW ? 'Listen And Read' : 'Listen') + '</button></div>' + (WORDS && !(m.transcript || []).length && !locked && !REC ? '<div class="btnrow retype"><button class="btn sm plain" data-a="rec-type">Type Out The Words</button></div>' : '') : '';
   if (locked) return '<div class="card reccard">' + (saved || '<p class="small muted">This meeting wasn’t recorded.</p>') + '</div>';
   if (other) return '<div class="card reccard">' + saved + '<p class="small muted">Another meeting is being recorded right now.</p></div>';
   if (!recSupported()) return '<div class="card reccard">' + saved + '<label class="cbx recok"><input type="checkbox" id="recok"' + (m.record_consent ? ' checked' : '') + '><span>Everyone here agreed to be recorded</span></label><p class="small muted">This browser can’t record, but you can import a recording.</p><div class="btnrow">' + imp + '</div></div>';
   return '<div class="card reccard">' + saved + '<label class="cbx recok"><input type="checkbox" id="recok"' + (m.record_consent ? ' checked' : '') + '><span>Everyone here has agreed to be recorded</span></label>' +
     '<p class="small muted">Illinois law requires everyone’s consent to record a private meeting. Their agreement is written into the minutes.</p>' +
-    '<div class="btnrow"><button class="btn sm" data-a="rec-start">' + IC.mic2 + ' ' + (m.audio_path ? 'Record Again' : 'Start Recording') + '</button>' + imp + '</div><p class="small muted">Import brings in a recording made somewhere else, like a voice memo of a past meeting, and types out its words.</p></div>';
+    '<div class="btnrow"><button class="btn sm" data-a="rec-start">' + IC.mic2 + ' ' + (m.audio_path ? 'Record Again' : 'Start Recording') + '</button>' + imp + '</div><p class="small muted">Import brings in a recording made somewhere else, like a voice memo of a past meeting.</p></div>';
 }
 function recStart(m, sure) {
   if (REC) return;
@@ -686,7 +713,7 @@ function recStart(m, sure) {
       REC = { mid: m.id, mr: mr, stream: stream, chunks: [], t0: Date.now(), base: 0, paused: false, state: 'on', lines: [], marks: [], sr: null, q: [], qDone: 0, qAll: 0, type: mr.mimeType || 'audio/webm' };
       mr.ondataavailable = function (e) { if (e.data && e.data.size) REC.chunks.push(e.data); };
       mr.onstop = recFinish; mr.start(5000);
-      whTap(stream); whStart(); recLockOn();
+      if (WORDS) { whTap(stream); whStart(); } recLockOn();
       REC.tick = setInterval(function () { var el = document.getElementById('rectime'); if (el && REC) el.textContent = mmss(recSecs()); }, 1000);
       REC.keep = setInterval(recKeep, 45000);
       if (!sure && !m.record_consent) { var cur = byId('ed_meetings', m.id); if (cur) save('ed_meetings', Object.assign({}, cur, { record_consent: true }), '').catch(function () {}); }
@@ -713,7 +740,7 @@ function recPause() {
   else { REC.base = recSecs(); REC.paused = true; try { REC.mr.pause(); } catch (e) {} if (REC.sr) try { REC.sr.stop(); } catch (e) {} }
   render();
 }
-function recStop() { if (!REC || REC.state !== 'on') return; whFlush(true); REC.base = recSecs(); REC.paused = true; REC.state = 'saving'; clearInterval(REC.tick); clearInterval(REC.keep); if (REC.sr) try { REC.sr.onend = null; REC.sr.stop(); } catch (e) {} if (REC.lock) try { REC.lock.release(); } catch (e) {} try { REC.mr.stop(); } catch (e) { recFinish(); } render(); }
+function recStop() { if (!REC || REC.state !== 'on') return; if (WORDS) whFlush(true); REC.base = recSecs(); REC.paused = true; REC.state = 'saving'; clearInterval(REC.tick); clearInterval(REC.keep); if (REC.sr) try { REC.sr.onend = null; REC.sr.stop(); } catch (e) {} if (REC.lock) try { REC.lock.release(); } catch (e) {} try { REC.mr.stop(); } catch (e) { recFinish(); } render(); }
 function recFinish() {
   if (!REC) return; REC.stream.getTracks().forEach(function (t) { t.stop(); }); if (REC.ac) try { REC.ac.close(); } catch (e) {}
   REC.blob = new Blob(REC.chunks, { type: REC.type }); recUpload();
@@ -732,11 +759,11 @@ function recUpload() {
 window.addEventListener('beforeunload', function (e) { if (REC || S.whJob) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', function () { if (REC && REC.state === 'on' && document.visibilityState === 'visible' && !REC.lock) recLockOn(); });
 function openPlayback(m) {
-  var lines = (m.transcript || []).map(function (x) { return { t: x.t, s: x.s, k: 'said' }; }).concat((m.marks || []).map(function (x) { return { t: x.t, s: x.s, k: 'note' }; })).sort(function (a, b) { return a.t - b.t; });
+  var lines = (WORDS ? m.transcript || [] : []).map(function (x) { return { t: x.t, s: x.s, k: 'said' }; }).concat((m.marks || []).map(function (x) { return { t: x.t, s: x.s, k: 'note' }; })).sort(function (a, b) { return a.t - b.t; });
   openSheet(function () {
     return '<h3>Recording</h3><p class="lead">' + esc(m.title) + (m.audio_secs ? ' · ' + mmss(m.audio_secs) : '') + '</p>' + (m.audio_path ? '<div class="player"><audio id="mtgaudio" controls preload="metadata"></audio><p class="small muted" id="audiomsg">Loading the recording…</p></div>' : '') +
-      '<div class="transcript">' + (lines.length ? lines.map(function (x) { return '<button type="button" class="tline ' + x.k + '" data-a="rec-seek" data-v="' + x.t + '"><small>' + mmss(x.t) + '</small><span>' + (x.k === 'note' ? '<b>Note</b> ' : '') + esc(x.s) + '</span></button>'; }).join('') : '<p class="muted">No words were typed out for this recording. You can still listen to it.</p>') + '</div>' +
-      (lines.length ? '<p class="small muted">' + (m.audio_path ? 'Tap any line to hear that moment. ' : '') + 'The words are typed by a small speech tool on your device, so check anything important against the audio.</p>' : '') +
+      '<div class="transcript">' + (lines.length ? lines.map(function (x) { return '<button type="button" class="tline ' + x.k + '" data-a="rec-seek" data-v="' + x.t + '"><small>' + mmss(x.t) + '</small><span>' + (x.k === 'note' ? '<b>Note</b> ' : '') + esc(x.s) + '</span></button>'; }).join('') : WORDS ? '<p class="muted">No words were typed out for this recording. You can still listen to it.</p>' : '') + '</div>' +
+      (lines.length ? '<p class="small muted">' + (m.audio_path ? 'Tap any note to hear that moment. ' : '') + (WORDS ? 'The words are typed by a small speech tool on your device, so check anything important against the audio.' : '') + '</p>' : '') +
       '<div class="acts"><span class="grow"></span><button class="btn" data-a="close">Done</button></div>';
   }, null, { cls: 'playsheet', after: function (sh) {
     var au = sh.querySelector('#mtgaudio'), msg = sh.querySelector('#audiomsg'); if (!au || au.dataset.set) return; au.dataset.set = '1';
@@ -779,7 +806,9 @@ Object.assign(A, {
       '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Done</button></div>'); },
   'mtg-edit': function () { editMeeting(); },
   'mtg-del': function () { var m = mtg(); if (REC && REC.mid === m.id) { toast('Stop the recording first.'); return; } ask('Delete “' + m.title + '” and its minutes?', 'Delete', function () { var p = m.audio_path; return remove('ed_meetings', m.id, 'Meeting deleted').then(function () { if (p) DB.boardRemove(p); S.mtg = null; render(); }); }, 'The agenda, votes, notes and recording are deleted for good.'); },
-  'mtg-notes': function () { editRow('ed_meetings', mtg(), [{ k: 'notes', label: 'Other Notes', type: 'textarea', auto: true, ph: 'Anything that doesn’t belong to one agenda item' }], { title: 'Other Notes', del: false, required: 'title' }); },
+  'mtg-notes': function () { editRow('ed_meetings', mtg(), [{ k: 'notes', label: 'General Notes', type: 'textarea', auto: true, ph: 'One point per line. Anything that doesn’t belong to one agenda item.' }], { title: 'General Notes', del: false, required: 'title' }); },
+  'agnote': function (t, id) { var f = t.closest('form'), inp = f && f.querySelector('input'), i = byId('ed_meeting_items', id), v = inp && inp.value.trim(); if (!i || !v || mtgLocked(mtg())) return; save('ed_meeting_items', Object.assign({}, i, { notes: (i.notes ? i.notes.replace(/\s+$/, '') + '\n' : '') + v }), '').then(function () { render(); var n = document.querySelector('.agnote [data-id="' + id + '"]'); n = n && n.closest('form').querySelector('input'); if (n) n.focus(); }, function () {}); },
+  'mtgnote': function (t) { var f = t.closest('form'), inp = f && f.querySelector('input'), m = mtg(), v = inp && inp.value.trim(); if (!m || !v || mtgLocked(m)) return; mtgSave(m, { notes: (m.notes ? m.notes.replace(/\s+$/, '') + '\n' : '') + v }, '').then(function () { var n = document.querySelector('.gnotes input'); if (n) n.focus(); }); },
   'mtg-att': function (t, id) { var m = mtg(); if (!m || mtgLocked(m)) return; var a = Object.assign({}, attOf(m)), v = t.getAttribute('data-v'); if (a[id] === v) delete a[id]; else a[id] = v; m.attendance = a; render(); DB.save('ed_meetings', m).then(function (r) { put('ed_meetings', r); }, function (e) { toast(errMsg(e)); }); },
   'mtg-start': function () { startSheet(mtg()); },
   'mtg-past': function () { pastSheet(mtg()); },

@@ -1252,6 +1252,21 @@ html.iosapp body::before{content:"";position:fixed;top:0;left:0;right:0;height:v
 .wherea b{display:block;font-size:14.5px;font-weight:650}
 .wherea small{display:block;font-size:12.5px;color:var(--muted)}
 a.wherea small{color:var(--red);font-weight:600}
+.agwrap{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);min-width:0}
+.list .agwrap .row.agrow{background:transparent;box-shadow:none}
+.agnotes{padding:0 14px 10px 50px}
+.gnotes{padding:12px 14px}
+.gnotes .agnotes{padding:0}
+.nbul{margin:0 0 6px;padding-left:18px;font-size:14px;line-height:1.5}
+.nbul li{margin:2px 0;overflow-wrap:anywhere}
+.nbul li::marker{color:var(--red)}
+.recnote.agnote{margin:4px 0 0}
+.recnote.agnote .inp{min-height:40px;font-size:14px}
+.recnote.agnote .btn{min-height:40px}
+.docprev .nbul,.minutes .nbul{font-size:inherit}
+@media(max-width:480px){.agnotes{padding-left:14px}}
+.ws main .addb{display:none}
+.ws main .btnrow:has(> .addb:only-child){display:none}
 .pickbox{padding:0 10px;max-height:46vh;overflow-y:auto}
 .pickbox .pickrow{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 2px;margin:0;align-items:center}
 .pickbox .pickrow:has(input:checked){border-color:var(--line)}

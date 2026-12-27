@@ -54,7 +54,7 @@ function CloudDB() {
         return Promise.all([
           q(sb.from('ed_orgs').select('*').eq('id', oid).single()),
           q(sb.from('ed_members').select('org_id, user_id, email, name, role, phone, prefs').eq('org_id', oid).order('joined_at')),
-          role === 'owner' ? q(sb.from('ed_invites').select('code, org_id, expires_at').eq('org_id', oid)) : Promise.resolve([])
+          role === 'owner' || role === 'admin' ? q(sb.from('ed_invites').select('code, org_id, expires_at').eq('org_id', oid)) : Promise.resolve([])
         ]).then(function (r) { return { org: r[0], role: role, members: r[1], invites: r[2] }; });
       });
     },
@@ -140,6 +140,7 @@ function DemoDB() {
     ed_create_org: function (a) { var id = uuid(); T('ed_orgs').push({ id: id, name: a.p_name || 'Our Ministry' }); T('ed_members').push({ org_id: id, user_id: D.me.id, email: D.me.email, name: a.p_display, role: 'owner' }); return id; },
     ed_create_invite: function (a) { if (T('ed_members').filter(function (m) { return m.org_id === a.oid; }).length >= 10) throw new Error('This account already has 10 people'); var c = token(); T('ed_invites').push({ code: c, org_id: a.oid }); return c; },
     ed_accept_invite: function () { throw new Error('Invites work once the app is connected to your database.'); },
+    ed_set_role: function (a) { T('ed_members').forEach(function (m) { if (m.org_id === a.oid && m.user_id === a.uid && m.role !== 'owner') m.role = a.p_role; }); return null; },
     ed_remove_member: function (a) { D.t.ed_members = T('ed_members').filter(function (m) { return !(m.org_id === a.oid && m.user_id === a.uid); }); return null; },
     ed_public: function (a) { return pub(a.p_slug); },
     ed_guest: function (a) { var r = T('ed_mail_rcpt').find(function (x) { return x.id === a.p_rcpt; }); return r ? { name: r.name, email: r.email, phone: r.phone } : null; },
@@ -469,6 +470,9 @@ function demoSeed() {
   add('ed_budget', { org_id: O, year: y, name: 'Worship Nights', planned: 1200, event_id: null, notes: 'Snacks and sound for 4 nights a year' });
   add('ed_budget', { org_id: O, year: y, name: 'Outreach Supplies', planned: 1500, event_id: null, notes: '' });
   add('ed_budget', { org_id: O, year: y, name: 'Equipment Repairs', planned: 600, event_id: null, notes: 'Generator needs a carburetor.' });
+  // ---------- Ministry to-do list
+  [['Renew the liability insurance', 12, 'Linda Grey', false], ['File the annual report with the state', 30, 'Pam Hughes', false], ['Get the trailer tires checked', -3, 'Marcus Reed', false], ['Order new name badges', -10, 'Steve Moss', true]]
+    .forEach(function (x) { var p = P[x[2]]; add('ed_todos', { org_id: O, title: x[0], due_on: addDays(today, x[1]), owner: x[2], assignee_refs: p ? ['ed_people:' + p.id] : [], done: x[3], done_at: x[3] ? new Date().toISOString() : null, notes: '' }); });
   // ---------- Board
   ['Gary Hughes', 'Denise Clark', 'Marcus Reed'].forEach(function (n) { if (!P[n]) person(n, '', ['Board'], ''); else if (P[n].groups.indexOf('Board') < 0) P[n].groups.push('Board'); });
   var seats = [['Pastor Solomon', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Gary Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]

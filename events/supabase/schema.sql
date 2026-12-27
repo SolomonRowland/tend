@@ -1,4 +1,4 @@
--- Tent & Table database (version 27).
+-- Tent & Table database (version 28).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -33,7 +33,7 @@ create table if not exists public.ed_members (
   user_id uuid not null unique references auth.users (id) on delete cascade,
   email text,
   name text,
-  role text not null default 'member' check (role in ('owner', 'member')),
+  role text not null default 'member' check (role in ('owner', 'admin', 'member')),
   joined_at timestamptz not null default now(),
   primary key (org_id, user_id)
 );
@@ -428,6 +428,8 @@ create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 -- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
 -- version 23: six small indexes that keep deletes quick as the data grows (at the end)
 -- version 24: board meeting minutes (tables ed_board, ed_meetings, ed_meeting_items and the ed-board storage folder, at the end)
+-- version 28: a ministry to-do list for work that is not part of an event (table ed_todos, at the end);
+--             an Admin access level between the owner and team logins (ed_is_admin, ed_set_role)
 -- version 27: agenda items can be checked off (done_at); a meeting keeps a wrap-up rating and summary (at the end)
 -- version 26: a board seat can point at a Directory contact (ed_board.contact, at the end)
 -- version 25: board agenda items gain a purpose, a description, whether a decision is needed and who follows up; meetings list who is expected (at the end)
@@ -508,6 +510,16 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.ed_members m where m.org_id = oid and m.user_id = auth.uid() and m.role = 'owner');
 $$;
 
+-- version 28: three access levels. owner (one per ministry), admin, member (shown as Team).
+-- An admin can invite people, remove team logins, rename the ministry and choose the board members.
+-- Only the owner sets access levels, unlocks approved minutes and removes admins.
+alter table public.ed_members drop constraint if exists ed_members_role_check;
+alter table public.ed_members add constraint ed_members_role_check check (role in ('owner', 'admin', 'member'));
+create or replace function public.ed_is_admin(oid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.ed_members m where m.org_id = oid and m.user_id = auth.uid() and m.role in ('owner', 'admin'));
+$$;
+
 create or replace function public.ed_can_event(eid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.ed_events e join public.ed_members m on m.org_id = e.org_id
@@ -576,7 +588,7 @@ create or replace function public.ed_create_invite(oid uuid) returns text
 language plpgsql security definer set search_path = public as $$
 declare c text;
 begin
-  if not public.ed_is_owner(oid) then raise exception 'Only the account owner can invite people'; end if;
+  if not public.ed_is_admin(oid) then raise exception 'Only the owner or an admin can invite people'; end if;
   if (select count(*) from public.ed_members where org_id = oid) >= 10 then raise exception 'This account already has 10 people'; end if;
   c := replace(gen_random_uuid()::text, '-', '');
   insert into public.ed_invites (code, org_id, created_by) values (c, oid, auth.uid());
@@ -609,13 +621,25 @@ begin
     if public.ed_is_owner(oid) and (select count(*) from public.ed_members where org_id = oid) > 1 then
       raise exception 'Remove the others first, or they lose the account.';
     end if;
-  elsif not public.ed_is_owner(oid) then
-    raise exception 'Only the account owner can remove people';
+  elsif not public.ed_is_admin(oid) then
+    raise exception 'Only the owner or an admin can remove people';
+  elsif not public.ed_is_owner(oid) and exists (select 1 from public.ed_members where org_id = oid and user_id = uid and role <> 'member') then
+    raise exception 'Only the owner can remove an admin';
   end if;
   delete from public.ed_members where org_id = oid and user_id = uid;
   if not exists (select 1 from public.ed_members where org_id = oid) then
     delete from public.ed_orgs where id = oid;
   end if;
+end $$;
+
+-- The owner makes a login an admin, or sets it back to a team login. The owner's own level can't be changed here.
+create or replace function public.ed_set_role(oid uuid, uid uuid, p_role text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.ed_is_owner(oid) then raise exception 'Only the owner can change access levels'; end if;
+  if p_role not in ('admin', 'member') then raise exception 'Pick Admin or Team'; end if;
+  if uid = auth.uid() then raise exception 'The owner stays the owner'; end if;
+  update public.ed_members set role = p_role where org_id = oid and user_id = uid and role <> 'owner';
 end $$;
 
 -- ============================================================ event functions
@@ -817,15 +841,15 @@ create policy ed_orgs_read on public.ed_orgs for select to authenticated using (
 drop policy if exists ed_notify_log_read on public.ed_notify_log;
 create policy ed_notify_log_read on public.ed_notify_log for select to authenticated using (public.ed_is_member(org_id));
 drop policy if exists ed_orgs_rename on public.ed_orgs;
-create policy ed_orgs_rename on public.ed_orgs for update to authenticated using (public.ed_is_owner(id)) with check (public.ed_is_owner(id));
+create policy ed_orgs_rename on public.ed_orgs for update to authenticated using (public.ed_is_admin(id)) with check (public.ed_is_admin(id));
 drop policy if exists ed_members_read on public.ed_members;
 create policy ed_members_read on public.ed_members for select to authenticated using (public.ed_is_member(org_id));
 drop policy if exists ed_members_self on public.ed_members;
 create policy ed_members_self on public.ed_members for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 drop policy if exists ed_invites_read on public.ed_invites;
-create policy ed_invites_read on public.ed_invites for select to authenticated using (public.ed_is_owner(org_id));
+create policy ed_invites_read on public.ed_invites for select to authenticated using (public.ed_is_admin(org_id));
 drop policy if exists ed_invites_cancel on public.ed_invites;
-create policy ed_invites_cancel on public.ed_invites for delete to authenticated using (public.ed_is_owner(org_id));
+create policy ed_invites_cancel on public.ed_invites for delete to authenticated using (public.ed_is_admin(org_id));
 
 -- Directory and events: anyone in the ministry.
 do $$ declare t text; begin
@@ -871,12 +895,12 @@ grant select, insert, update, delete on public.ed_people, public.ed_vendors, pub
   public.ed_event_equipment, public.ed_schedule, public.ed_tasks, public.ed_agenda, public.ed_setlists, public.ed_items,
   public.ed_signups, public.ed_offerings, public.ed_expenses, public.ed_cards to authenticated;
 
-revoke all on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
+revoke all on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_is_admin(uuid), public.ed_set_role(uuid, uuid, text), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
   public.ed_create_org(text, text), public.ed_create_invite(uuid), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
   public.ed_renew_event(uuid, date, date, jsonb), public.ed_copy_event(uuid, text, date),
   public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean), public.ed_unsign(text), public.ed_mine(text[]),
   public.ed_connect(text, text, text, text, text[], text), public.ed_checkin(text, text) from public;
-grant execute on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
+grant execute on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_is_admin(uuid), public.ed_set_role(uuid, uuid, text), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
   public.ed_create_org(text, text), public.ed_create_invite(uuid), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
   public.ed_renew_event(uuid, date, date, jsonb), public.ed_copy_event(uuid, text, date) to authenticated;
 grant execute on function public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean), public.ed_unsign(text),
@@ -1171,7 +1195,7 @@ revoke all on public.ed_board, public.ed_meetings, public.ed_meeting_items from 
 drop policy if exists ed_board_read on public.ed_board;
 create policy ed_board_read on public.ed_board for select to authenticated using (public.ed_is_board(org_id));
 drop policy if exists ed_board_write on public.ed_board;
-create policy ed_board_write on public.ed_board for all to authenticated using (public.ed_is_owner(org_id)) with check (public.ed_is_owner(org_id));
+create policy ed_board_write on public.ed_board for all to authenticated using (public.ed_is_admin(org_id)) with check (public.ed_is_admin(org_id));
 
 drop policy if exists ed_meetings_read on public.ed_meetings;
 create policy ed_meetings_read on public.ed_meetings for select to authenticated using (public.ed_is_board(org_id));
@@ -1252,6 +1276,30 @@ do $$ begin
     alter table public.ed_meetings add constraint ed_meetings_v27_chk check (rating in ('', 'good', 'ok', 'poor') and length(summary) <= 4000);
   end if;
 end $$;
+
+-- version 28: the ministry to-do list. Anyone in the ministry can read, add, assign and check off.
+create table if not exists public.ed_todos (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  title text not null check (length(title) between 1 and 200),
+  notes text not null default '' check (length(notes) <= 4000),
+  due_on date,
+  owner text not null default '' check (length(owner) <= 300),
+  assignee_refs jsonb not null default '[]'::jsonb check (jsonb_typeof(assignee_refs) = 'array' and pg_column_size(assignee_refs) < 4000),
+  done boolean not null default false,
+  done_at timestamptz,
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ed_todos_org_idx on public.ed_todos (org_id);
+alter table public.ed_todos enable row level security;
+revoke all on public.ed_todos from anon;
+drop policy if exists ed_todos_all on public.ed_todos;
+create policy ed_todos_all on public.ed_todos for all to authenticated using (public.ed_is_member(org_id)) with check (public.ed_is_member(org_id));
+grant select, insert, update, delete on public.ed_todos to authenticated;
+drop trigger if exists ed_todos_touch on public.ed_todos;
+create trigger ed_todos_touch before update on public.ed_todos for each row execute function public.ed_touch();
 
 -- Small helpers the functions above use. Nobody needs to call them directly.
 revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_login_phone() from public, anon, authenticated;

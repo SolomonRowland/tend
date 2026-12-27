@@ -93,7 +93,7 @@ var CTYPE_HINT = { team: 'Leaders, staff, board, worship team, prayer team.', sp
 var CTYPE_TONE = { speaker: 'plum', team: 'red', volunteer: 'green', guest: 'blue', vendor: 'amber', other: 'slate' };
 // The contact types as People shows them, in one flat list. Board, Team, Worship and Prayer Team are stored as a
 // person's groups (and count as 'team' inside events); the rest are the types above.
-var PTYPES = [['board', 'Board', 'Board', 'Directors and officers of the ministry.', 'red', 'board', 'Board'], ['team', 'Team', 'Team', 'Leaders and staff who run the ministry.', 'red', 'user', 'Team Member'], ['worship', 'Worship', 'Worship', 'Worship leaders, singers and musicians.', 'plum', 'mic', 'Worship'], ['prayer', 'Prayer Team', 'Prayer Team', 'Intercessors and altar counselors.', 'blue', 'user', 'Prayer Team'],
+var PTYPES = [['board', 'Board', 'Board', 'Directors and officers of the ministry.', 'red', 'board', 'Board'], ['team', 'Team', 'Team', 'Leaders and staff who run the ministry.', 'red', 'user', 'Team Member'], ['worship', 'Worship', 'Worship', 'Worship leaders, singers and musicians.', 'plum', 'mic', 'Worship'], ['prayer', 'Prayer', 'Prayer', 'Intercessors and altar counselors.', 'blue', 'user', 'Prayer Team'],
   ['speaker', 'Speakers', 'Speaker', 'Preachers and guest speakers: ministry, bio, travel and honorarium.', 'plum', 'mic', 'Speaker'], ['guest', 'Guests', 'Guest', 'People who attend: RSVPs and connection cards.', 'blue', 'home', 'Guest'], ['volunteer', 'Volunteers', 'Volunteer', 'People who serve at your events.', 'green', 'check', 'Volunteer'],
   ['vendor', 'Vendors', 'Vendor', 'Businesses you hire: tent, sound, food, printing.', 'amber', 'tent', ''], ['other', 'Other', 'Other', 'Landowners, permit offices, partner churches, officials.', 'slate', 'book', '']];
 function ptypesOf(c) { if (c.t === 'ed_vendors') return ['vendor']; if (c.t !== 'ed_people') return ['other']; var g = c.r.groups || [], out = PTYPES.filter(function (p) { return p[6] && g.indexOf(p[6]) >= 0; }).map(function (p) { return p[0]; }); return out.length ? out : ['other']; }
@@ -342,6 +342,8 @@ function loadAll() {
     return Promise.all(EVENT_TABLES.map(function (t) { return DB.listIn(t, 'event_id', ids); })).then(function (rr) { EVENT_TABLES.forEach(function (t, i) { S.db[t] = rr[i]; }); })
       .then(function () { return DB.list('ed_mailings', 'org_id', oid).then(function (m) { S.db.ed_mailings = m; }, function () { S.db.ed_mailings = []; }); })
       .then(function () { return DB.list('ed_cal', 'org_id', oid).then(function (c) { S.db.ed_cal = c; setTimeout(calSync, 1500); }, function () { S.db.ed_cal = []; }); })
+      // the ministry to-do list. An older database has no such table yet, so a failure just leaves the list empty.
+      .then(function () { S.noTodos = false; return DB.list('ed_todos', 'org_id', oid).then(function (x) { S.db.ed_todos = x; }, function () { S.db.ed_todos = []; S.noTodos = DB.mode === 'cloud'; }); })
       // board minutes: the database hands these rows only to the owner and the board members the owner listed
       .then(function () { S.db.ed_board = []; S.db.ed_meetings = []; S.db.ed_meeting_items = []; return DB.list('ed_board', 'org_id', oid).then(function (b) { S.db.ed_board = b; if (!isBoard()) return; return Promise.all([DB.list('ed_meetings', 'org_id', oid), DB.list('ed_meeting_items', 'org_id', oid)]).then(function (x) { S.db.ed_meetings = x[0]; S.db.ed_meeting_items = x[1]; }); }).catch(function () {}); });
   });
@@ -486,7 +488,7 @@ function tabs(list, cur, act, cls) {
   }).join('') + '</nav>';
 }
 function secHead(title, right, sub) { return '<div class="sec"><h2>' + esc(title) + (sub ? ' <small>' + esc(sub) + '</small>' : '') + '</h2>' + (right || '') + '</div>'; }
-function addBtn(label, act, id, cls) { return '<button class="btn sm ' + (cls || '') + '" data-a="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + IC.plus + ' ' + esc(label) + '</button>'; }
+function addBtn(label, act, id, cls, pl) { return '<button class="btn sm addb ' + (cls || '') + '" data-a="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + (pl ? ' data-pl="' + esc(pl) + '"' : '') + '>' + IC.plus + ' ' + esc(label) + '</button>'; }
 function listBox(rows, empty) { return rows.length ? '<div class="list">' + rows.join('') + '</div>' : '<div class="empty card">' + empty + '</div>'; }
 function row(o) {
   var tag = o.act ? 'button' : 'div';
@@ -707,7 +709,7 @@ function travelTable(data) {
 
 /* ================================================================ contact fields by type */
 var SHIRTS = [['', 'Not set'], 'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'].map(function (x) { return Array.isArray(x) ? x : [x, x]; });
-var TYPE_PICK = [['Board', 'Board'], ['Team Member', 'Team'], ['Worship', 'Worship'], ['Prayer Team', 'Prayer Team'], ['Speaker', 'Speaker'], ['Guest', 'Guest'], ['Volunteer', 'Volunteer']];
+var TYPE_PICK = [['Board', 'Board'], ['Team Member', 'Team'], ['Worship', 'Worship'], ['Prayer Team', 'Prayer'], ['Speaker', 'Speaker'], ['Guest', 'Guest'], ['Volunteer', 'Volunteer']];
 function groupLabel(g) { return (TYPE_PICK.find(function (x) { return x[0] === g; }) || [g, g])[1]; }
 // The type sits at the top as one line. Change opens the checkboxes, and ticking one rebuilds the form for that type.
 function typeBlock(data) {
@@ -921,11 +923,11 @@ function viewShell() {
   if (S.tab === 'ministry') goMinistry();
   if (window.boardSyncSoon) boardSyncSoon(); // keep the board roster in step with the Board contact type, wherever the owner is
   var nk = navKey(S.tab), mk = minKey();
-  var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : S.tab === 'board' ? viewBoard() : viewHome();
+  var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : S.tab === 'board' ? viewBoard() : S.tab === 'todo' ? viewTodos() : viewHome();
   var bar = nk === 'home' ? tabs([['home', 'Overview'], ['mine', 'My Stuff']], S.tab === 'mine' ? 'mine' : 'home', 'nav', 'areabar') : nk === 'ministry' ? tabs(minTabs(), mk, 'min-tab', 'areabar') : '';
   var me = myMember(), hr = new Date().getHours();
-  var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: nk === 'ministry' ? 'Ministry' : 'People', mine: 'My Stuff', board: 'Ministry' }[S.tab];
-  var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Board meetings · board members only' : nk === 'ministry' ? 'What your ministry owns and plans to spend' : S.tab === 'directory' ? 'Everyone your ministry works with' : '';
+  var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: nk === 'ministry' ? 'Ministry' : 'People', mine: 'My Stuff', board: 'Ministry', todo: 'Ministry' }[S.tab];
+  var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Board meetings · board members only' : S.tab === 'todo' ? 'Work that isn’t part of an event' : nk === 'ministry' ? 'What your ministry owns and plans to spend' : S.tab === 'directory' ? 'Everyone your ministry works with' : '';
   return shellHead(bar, title, sub, logoMark(),
       plusFor() + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
     '<main>' + body + demoNote() + '</main>' +
@@ -936,18 +938,19 @@ function plusBtn(label, act, id) { return '<button class="btn sm newev" data-a="
 function plusFor() {
   if (S.tab === 'events') return plusBtn('New Event', 'new-event');
   if (S.tab === 'board') return plusBtn('Schedule Meeting', 'mtg-new');
+  if (S.tab === 'todo') return plusBtn('Add To-Do', 'todo-new');
   if (S.tab === 'directory') { var ty = S.dirType || ''; return S.dirTab === 'equipment' ? plusBtn('Add Equipment', 'dir-add', 'ed_equipment') : S.dirTab === 'budget' ? plusBtn('Add Line', 'dir-add', 'ed_budget') : plusBtn('Add Contact', 'contact-new', ty === 'dup' ? '' : ty); }
   return plusBtn('Add', 'quick-add');
 }
 function shellHead(bar) { var h = head.apply(null, [].slice.call(arguments, 1)); return bar ? h.replace(/<\/header>$/, bar + '</header>') : h; }
 /* Four main places. Home holds Overview and My Stuff; People is the contacts; Ministry holds Board (board members
    only), Budget and Equipment. Inside, S.tab keeps its older values (mine, board, directory + S.dirTab). */
-function navKey(tab) { return tab === 'mine' ? 'home' : tab === 'board' || tab === 'ministry' || (tab === 'directory' && S.dirTab !== 'contacts') ? 'ministry' : tab; }
-function minKey() { return S.tab === 'board' ? 'board' : S.dirTab; }
-function minTabs() { return (isBoard() ? [['board', 'Board']] : []).concat([['budget', 'Budget'], ['equipment', 'Equipment']]); }
+function navKey(tab) { return tab === 'mine' ? 'home' : tab === 'board' || tab === 'todo' || tab === 'ministry' || (tab === 'directory' && S.dirTab !== 'contacts') ? 'ministry' : tab; }
+function minKey() { return S.tab === 'board' ? 'board' : S.tab === 'todo' ? 'todo' : S.dirTab; }
+function minTabs() { return (isBoard() ? [['board', 'Board']] : []).concat([['todo', 'To-Do'], ['budget', 'Budget'], ['equipment', 'Equipment']]); }
 function goMinistry(k) {
-  k = k || S.minTab || (isBoard() ? 'board' : 'budget'); if (k === 'board' && !isBoard()) k = 'budget';
-  S.minTab = k; if (k === 'board') S.tab = 'board'; else { S.tab = 'directory'; S.dirTab = k; S.dirQ = ''; S.dirCat = ''; }
+  k = k || S.minTab || (isBoard() ? 'board' : 'todo'); if (k === 'board' && !isBoard()) k = 'todo';
+  S.minTab = k; if (k === 'board') S.tab = 'board'; else if (k === 'todo') S.tab = 'todo'; else { S.tab = 'directory'; S.dirTab = k; S.dirQ = ''; S.dirCat = ''; }
 }
 // The four main places. On a phone it is the bottom bar (hidden inside an event, which has its own back button);
 // on a wide screen it is a sidebar that stays put inside events too.
@@ -1156,7 +1159,7 @@ function importSheet() {
     return busy(fresh.reduce(function (p, r) { var x = rowFor(r); return p.then(function () { return DB.save(x[0], x[1]).then(function (saved) { put(x[0], saved); n++; }); }); }, Promise.resolve()), '').then(function () { closeSheet(); S.imp = null; toast('Imported ' + plural(n, 'contact')); render(); }).catch(function () { render(); });
   });
 }
-function newTitle(g) { g = g || []; return g.indexOf('Speaker') >= 0 ? 'Speaker' : g.indexOf('Volunteer') >= 0 ? 'Volunteer' : g.indexOf('Guest') >= 0 ? 'Guest' : g.length ? ((TYPE_PICK.find(function (o) { return g.indexOf(o[0]) >= 0; }) || [, 'Team'])[1] + ' Contact').replace('Prayer Team Contact', 'Prayer Team Member') : 'Contact'; }
+function newTitle(g) { g = g || []; return g.indexOf('Speaker') >= 0 ? 'Speaker' : g.indexOf('Volunteer') >= 0 ? 'Volunteer' : g.indexOf('Guest') >= 0 ? 'Guest' : g.length ? ((TYPE_PICK.find(function (o) { return g.indexOf(o[0]) >= 0; }) || [, 'Team'])[1] + ' Contact') : 'Contact'; }
 function newContact(type, after) {
   S.newGroups = { board: ['Board'], team: ['Team Member'], worship: ['Worship'], prayer: ['Prayer Team'], speaker: ['Speaker'], volunteer: ['Volunteer'], guest: ['Guest'] }[type] || [];
   editDir(type === 'vendor' ? 'ed_vendors' : type === 'other' ? 'ed_contacts' : 'ed_people', null, after);
@@ -1173,6 +1176,39 @@ function editDir(t, rec, after) {
     },
     after: after, delMsg: t === 'ed_equipment' ? 'Delete this from your equipment?' : t === 'ed_budget' ? 'Delete this budget line?' : 'Delete this contact?', delSub: rec && usedIn(t, rec.id).length ? 'It will also be removed from every event that uses it.' : '' });
 }
+
+/* ---------------------------------------------------------------- ministry to-do list
+   Things to get done that don't belong to one event. Anyone in the ministry can add, assign and check them off.
+   An assigned to-do shows in that person's My Stuff. */
+var TODO_FIELDS = [{ k: 'title', label: 'To-Do', auto: true, ph: 'Renew the insurance policy' }, { k: 'due_on', label: 'Due Date', type: 'date', half: true },
+  { k: 'assignee_refs', label: 'Assigned To', type: 'contacts', filter: taskEligible, hint: 'Pick as many as you need. It shows in their My Stuff.' },
+  { k: 'owner_typed', label: 'Or Type A Name', ph: 'Not in contacts? Type names, separated by commas.' },
+  { k: 'done', label: 'Done', type: 'check' }, { k: 'notes', label: 'Notes', type: 'textarea' }];
+function todoPrep(v) {
+  v.org_id = org().id; v.assignee_refs = (v.assignee_refs || []).filter(function (r) { return refContact(r); }); v.due_on = v.due_on || null;
+  var n = refNames(v.assignee_refs); v.owner = n.concat(splitNames(v.owner_typed).filter(function (x) { return n.indexOf(x) < 0; })).join(', ').slice(0, 300);
+  v.done = !!v.done; v.done_at = v.done ? v.done_at || new Date().toISOString() : null; delete v.owner_typed; return v;
+}
+function editTodo(r) {
+  if (S.noTodos) { toast('Run schema.sql again first. The to-do list needs the newest database.'); return; }
+  var n = r ? refNames(r.assignee_refs) : [];
+  editRow('ed_todos', r ? Object.assign({}, r, { owner_typed: splitNames(r.owner).filter(function (x) { return n.indexOf(x) < 0; }).join(', ') }) : null, TODO_FIELDS, { title: r ? 'To-Do' : 'Add To-Do', base: { org_id: org().id, done: false, assignee_refs: [], owner_typed: '', notes: '' }, prep: todoPrep, delMsg: 'Delete this to-do?' });
+}
+function todoRow(t) {
+  var late = !t.done && t.due_on && t.due_on < TODAY;
+  return '<div class="row">' + ck(t.done, 'toggle-todo', t.id) + '<button class="main" data-a="todo-edit" data-id="' + t.id + '"><div class="t' + (t.done ? ' done' : '') + '">' + esc(t.title) + '</div><div class="s">' + [t.due_on ? '<span class="' + (late ? 'need' : '') + '">' + (late ? 'Was due ' : 'Due ') + esc(fmtDay(t.due_on, { month: 'short', day: 'numeric' })) + '</span>' : '', t.owner ? esc(t.owner) : '<span class="muted">Not assigned</span>'].filter(Boolean).join(' · ') + '</div></button></div>';
+}
+function todoSort(a, b) { return String(a.due_on || '9999').localeCompare(String(b.due_on || '9999')) || String(a.title).localeCompare(b.title); }
+function viewTodos() {
+  var all = T('ed_todos'), open = all.filter(function (t) { return !t.done; }).sort(todoSort), done = all.filter(function (t) { return t.done; }).sort(function (a, b) { return String(b.done_at || '').localeCompare(String(a.done_at || '')); });
+  var late = open.filter(function (t) { return t.due_on && t.due_on < TODAY; }).length;
+  var h = '<div class="stats three">' + stat('Open', open.length) + stat('Overdue', late, late > 0) + stat('Done', done.length) + '</div>';
+  if (S.noTodos) h += '<div class="nstat">' + IC.warn + '<span><b>The to-do list needs a database update.</b> ' + (S.acct.role === 'owner' ? 'Run the newest schema.sql in the Supabase SQL editor, then pull down to refresh.' : 'Ask the account owner to run the newest schema.sql.') + '</span></div>';
+  h += secHead('To Do', '', open.length ? String(open.length) : '') + listBox(open.map(todoRow), 'Nothing on the list. Tap the plus at the top to add a to-do.');
+  if (done.length) h += secHead('Done', '', String(done.length)) + listBox(done.slice(0, S.todoAll ? 500 : 5).map(todoRow), '') + (done.length > 5 && !S.todoAll ? '<div class="btnrow"><button class="btn sm plain" data-a="todo-all">Show All ' + done.length + '</button></div>' : '');
+  return h;
+}
+function myTodos() { var refs = myRefs(), names = myNames(); return T('ed_todos').filter(function (t) { return !t.done && ((t.assignee_refs || []).some(function (r) { return refs.indexOf(r) >= 0; }) || hasName(t.owner, names)); }).sort(todoSort); }
 
 /* ---------------------------------------------------------------- home */
 function upcomingEvents() { return events().filter(function (e) { return (e.ends_on || e.starts_on || '9999') >= TODAY; }).sort(function (a, b) { return String(a.starts_on || '9').localeCompare(String(b.starts_on || '9')); }); }
@@ -1203,7 +1239,7 @@ function viewHome() {
     '<button class="stat ' + (late ? 'c-red' : 'c-ink') + '" data-a="home-jump" data-v="week"><div class="v">' + dueWk + '</div><div class="k">Tasks This Week' + (late ? ' · ' + late + ' Late' : '') + '</div></button>' +
     '<button class="stat ' + (volNeed ? 'c-amber' : 'c-ink') + '" data-a="home-jump" data-v="att"><div class="v">' + volNeed + '</div><div class="k">Volunteers Needed</div></button></div>';
   var mr = myRefs(), my = stuffFor(mr, myNames()), myOpen = my.tasks.filter(function (x) { return !x.t.done; }), myLate = myOpen.filter(function (x) { return x.t.due_on && x.t.due_on < TODAY; }).length, remLeft = reminders().filter(function (r) { return !remSent(r.key); }).length;
-  var myBits = [plural(myOpen.length, 'open task'), myLate ? myLate + ' overdue' : '', my.lead.length ? plural(my.lead.length, 'segment') + ' to lead' : '', my.cards.length ? plural(my.cards.length, 'card') + ' to follow up' : '', myBoardFollowUps().length ? plural(myBoardFollowUps().length, 'board follow-up') : '', remLeft ? plural(remLeft, 'reminder') + ' to send' : ''].filter(Boolean);
+  var myBits = [plural(myOpen.length, 'open task'), myLate ? myLate + ' overdue' : '', my.lead.length ? plural(my.lead.length, 'segment') + ' to lead' : '', my.cards.length ? plural(my.cards.length, 'card') + ' to follow up' : '', myTodos().length ? plural(myTodos().length, 'ministry to-do') : '', myBoardFollowUps().length ? plural(myBoardFollowUps().length, 'board follow-up') : '', remLeft ? plural(remLeft, 'reminder') + ' to send' : ''].filter(Boolean);
   h += '<button class="card remcard mycard" data-a="nav" data-v="mine"><span class="docic">' + IC.user + '</span><span class="main"><b>My Stuff</b><span>' + esc(myBits.join(' · ')) + '</span></span><span class="chev">' + IC.chev + '</span></button>';
   var bkAt = +lget('ed.backup.at') || 0;
   if (S.acct.role === 'owner' && DB.mode === 'cloud' && T('ed_events').length && Date.now() - bkAt > 30 * 864e5)
@@ -1321,6 +1357,8 @@ function viewMine() {
     if (st.cards.length) h += secHead('Follow Up With', '', String(st.cards.length)) + '<div class="list">' + st.cards.map(function (x) {
       return row({ act: 'open-event-tab', id: x.e.id, lead: avatar(x.x.name), title: esc(x.x.name), sub: esc([x.e.title, x.x.phone || x.x.email, (x.x.responses || [])[0]].filter(Boolean).join(' · ')), right: pill(cardStatusLabel(x.x.status), CARD_TONE[x.x.status]) }).replace('data-a="open-event-tab"', 'data-a="open-event-tab" data-v="followup"');
     }).join('') + '</div>';
+    var mtd = myTodos();
+    if (mtd.length) h += secHead('Ministry To-Dos', '', String(mtd.length)) + '<div class="list">' + mtd.map(todoRow).join('') + '</div>';
     var bfu = myBoardFollowUps();
     if (bfu.length) h += secHead('Board Follow-Ups', '', String(bfu.length)) + '<div class="list">' + bfu.map(function (x) { var late = x.i.due_on && x.i.due_on < TODAY;
       return row({ act: 'fu-done', id: x.i.id, lead: '<span class="avatar ic ' + (late ? 'tone-red' : 'tone-amber') + '">' + IC.check + '</span>', title: esc(x.i.follow_up), sub: esc([x.i.due_on ? (late ? 'Was due ' : 'Due ') + fmtDay(x.i.due_on, { month: 'short', day: 'numeric' }) : '', x.m.title].filter(Boolean).join(' · ')) }); }).join('') + '</div>';
@@ -1413,14 +1451,14 @@ function kv(pairs) {
 function settingsBody(sec) {
   var a = S.acct, o = a.org, owner = a.role === 'owner', me = myMember(), p = prefs();
   var h = '';
-  if (sec === 'ministry') h += secHead('Ministry Profile', owner ? '<button class="link" data-a="edit-org">Edit</button>' : '') +
-    '<div class="card profile"><div class="sheethead">' + logoMark('big') + '<div><h3>' + esc(o.name) + '</h3><p class="lead">' + esc(o.about || (owner ? 'Add a short description of your ministry.' : '')) + '</p></div></div>' +
-    (owner ? '<div class="logo-row"><label class="btn sm plain filebtn">' + (o.logo ? 'Change Logo' : 'Upload Logo') + '<input type="file" accept="image/*" data-change="logo-file" hidden></label>' + (o.logo ? '<button class="btn sm plain" data-a="logo-remove">Remove</button>' : '') + '<span class="small muted">Shown on your share pages, printed sheets and QR posters.</span></div>' : '') +
+  if (sec === 'ministry') h += secHead('Ministry Profile', (owner || a.role === 'admin') ? '<button class="link" data-a="edit-org">Edit</button>' : '') +
+    '<div class="card profile"><div class="sheethead">' + logoMark('big') + '<div><h3>' + esc(o.name) + '</h3><p class="lead">' + esc(o.about || ((owner || a.role === 'admin') ? 'Add a short description of your ministry.' : '')) + '</p></div></div>' +
+    ((owner || a.role === 'admin') ? '<div class="logo-row"><label class="btn sm plain filebtn">' + (o.logo ? 'Change Logo' : 'Upload Logo') + '<input type="file" accept="image/*" data-change="logo-file" hidden></label>' + (o.logo ? '<button class="btn sm plain" data-a="logo-remove">Remove</button>' : '') + '<span class="small muted">Shown on your share pages, printed sheets and QR posters.</span></div>' : '') +
     kv([['Phone', o.phone], ['Email', o.email], ['Website', o.website], ['Address', o.address], ['Online Giving', o.giving_link], ['Time Zone', (TIMEZONES.find(function (z) { return z[0] === (o.timezone || 'America/Chicago'); }) || [, o.timezone])[1]]]) +
     actions({ phone: o.phone, email: o.email, website: o.website, address: o.address }) + '</div>' +
-    (owner ? '' : '<p class="small muted">Only the account owner can change the ministry profile.</p>');
+    ((owner || a.role === 'admin') ? '' : '<p class="small muted">Only the owner or an admin can change the ministry profile.</p>');
   if (sec === 'me') h += secHead('My Profile', '<button class="link" data-a="edit-me">Edit</button>') +
-    '<div class="card"><div class="sheethead">' + avatar(me.name || S.user.email) + '<div><h3>' + esc(me.name || 'Add Your Name') + '</h3><p class="lead">' + (owner ? 'Account Owner' : 'Member') + '</p></div></div>' +
+    '<div class="card"><div class="sheethead">' + avatar(me.name || S.user.email) + '<div><h3>' + esc(me.name || 'Add Your Name') + '</h3><p class="lead">' + (owner ? 'Owner' : a.role === 'admin' ? 'Admin' : 'Team') + '</p></div></div>' +
     kv(S.user.phone && !S.user.email ? [['Phone', me.phone || prettyPhone(S.user.phone)], ['Signs In With', 'A text code to ' + prettyPhone(S.user.phone)]] : [['Phone', me.phone], ['Login Email', S.user.email || me.email]]) +
     (S.user.phone && !S.user.email ? '<p class="small muted">To change your sign-in number, sign out and sign in with the new number, then ask the account owner to invite it.</p>' : '<div class="btnrow"><button class="btn sm ghost" data-a="change-email">Change Login Email</button><button class="btn sm ghost" data-a="change-pw">Change Password</button></div>') + '</div>';
   var live = notifyLive(), chs = notifyChannels(), chLbl = chs.filter(function (c) { return c !== 'push'; }).map(function (c) { return c === 'text' ? 'texts' : 'emails'; }).join(' and ');
@@ -1449,7 +1487,7 @@ var SETSECS = [
   ['Help', [['help', 'Help Center', 'book'], ['version', 'App Version', 'check']]]];
 function setSub(k) {
   var a = S.acct, o = a.org, me = myMember(), p = prefs(), lastBk = +lget('ed.backup.at') || 0;
-  if (k === 'me') return esc([me.name || 'Add your name', a.role === 'owner' ? 'Account Owner' : 'Member'].join(' · '));
+  if (k === 'me') return esc([me.name || 'Add your name', a.role === 'owner' ? 'Owner' : a.role === 'admin' ? 'Admin' : 'Team'].join(' · '));
   if (k === 'notify') return (pushOnHere() ? 'On for this phone · ' : '') + (notifyLive() ? (pushOnHere() ? '' : 'On · ') + 'by ' + ({ email: 'email', text: 'text', both: 'email and text' }[p.channel] || 'email') : (pushOnHere() ? 'emails not set up yet' : 'Not turned on yet'));
   if (k === 'look') return { light: 'Light', dark: 'Dark', auto: 'Matches your phone' }[themePref()];
   if (k === 'calendar') return calRow() ? 'Your calendar link is on' : 'Put your events in your phone’s calendar';
@@ -1515,17 +1553,26 @@ function editProfile(fields, base, title, fn) {
   });
 }
 // Everyone and everything that can see this ministry's information, in one place.
+/* Access is four plain levels. Owner, Admin and Team are the login's level; Board is added by a seat on the board.
+   Contact types (Worship, Prayer, Speaker and so on) are labels only. */
+var LEVELS = [['Owner', 'One per ministry. Everything, plus setting access levels, removing admins and unlocking approved minutes.', 'home', 'red'],
+  ['Admin', 'Everything a team login can do, plus inviting and removing people, renaming the ministry and choosing board members.', 'gear', 'red'],
+  ['Board', 'A board member with a login also sees the Board tab: meetings, votes, recordings and minutes. Set by linking a login to a board seat.', 'board', 'plum'],
+  ['Team', 'Every login is on the Team: events, people, to-dos, budget and equipment. No board minutes.', 'users', 'green']];
 function accessSection(a, owner) {
   var openEv = events().filter(function (e) { return e.is_open && (e.ends_on || e.starts_on || '9') >= TODAY; }), cal = calRow();
-  var h = secHead('Who Can See Your Workspace', owner && a.members.length < 10 ? addBtn('Invite', 'invite') : '', a.members.length + ' of 10') +
-    '<p class="small muted secnote">Only these logins can open your events, contacts, money and prayer requests.</p>' +
+  var admin = owner || a.role === 'admin', bd = function (m) { return T('ed_board').some(function (b) { return b.user_id === m.user_id && b.active !== false; }); };
+  var h = secHead('Who Can See Your Workspace', admin && a.members.length < 10 ? addBtn('Invite', 'invite') : '', a.members.length + ' of 10') +
+    '<p class="small muted secnote">Only these logins can open your events, contacts, money and prayer requests.' + (owner ? ' Tap a name to change its access level.' : '') + '</p>' +
     '<div class="list">' + a.members.map(function (m) {
       var self = m.user_id === S.user.id, since = m.joined_at ? 'Joined ' + new Date(m.joined_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      return row({ lead: avatar(m.name || m.email), title: esc(m.name || m.email) + (self ? ' <span class="muted small">(You)</span>' : ''), sub: esc([m.email, m.phone, since].filter(Boolean).join(' · ')), right: pill(m.role === 'owner' ? 'Owner' : 'Full Access', m.role === 'owner' ? 'red' : '') + (owner && !self ? '<button class="iconbtn sm" data-a="remove-member" data-id="' + esc(m.user_id) + '" aria-label="Remove ' + esc(m.name || m.email) + '">' + IC.close + '</button>' : '') });
+      return row({ act: owner && !self ? 'member-role' : '', id: m.user_id, lead: avatar(m.name || m.email), title: esc(m.name || m.email) + (self ? ' <span class="muted small">(You)</span>' : ''), sub: esc([m.email, m.phone, since].filter(Boolean).join(' · ')), right: (bd(m) ? pill('Board', '') : '') + pill(m.role === 'owner' ? 'Owner' : m.role === 'admin' ? 'Admin' : 'Team', m.role === 'member' ? '' : 'red') + (!self && !owner && admin && m.role === 'member' ? '<button class="iconbtn sm" data-a="remove-member" data-id="' + esc(m.user_id) + '" aria-label="Remove ' + esc(m.name || m.email) + '">' + IC.close + '</button>' : '') });
     }).join('') + '</div>' +
     (a.invites.length ? '<div class="grouplbl">Invite Links Not Used Yet · ' + a.invites.length + '</div><p class="small muted">Anyone with one of these links can join. Cancel any you didn’t mean to share.</p><div class="list">' + a.invites.map(function (i) {
-      return '<div class="row"><div class="main"><div class="t">Invite Link</div><div class="urlbox">' + esc(inviteUrl(i.code)) + '</div></div><button class="link" data-a="copy" data-v="' + esc(inviteUrl(i.code)) + '">Copy</button>' + (owner ? '<button class="link" data-a="cancel-invite" data-id="' + esc(i.code) + '">Cancel</button>' : '') + '</div>';
+      return '<div class="row"><div class="main"><div class="t">Invite Link</div><div class="urlbox">' + esc(inviteUrl(i.code)) + '</div></div><button class="link" data-a="copy" data-v="' + esc(inviteUrl(i.code)) + '">Copy</button>' + (admin ? '<button class="link" data-a="cancel-invite" data-id="' + esc(i.code) + '">Cancel</button>' : '') + '</div>';
     }).join('') + '</div>' : '') +
+    '<div class="grouplbl">Access Levels</div><div class="list levels">' + LEVELS.map(function (l) { return row({ lead: '<span class="avatar ic tone-' + l[3] + '">' + IC[l[2]] + '</span>', title: l[0], sub: l[1] }); }).join('') + '</div>' +
+    '<p class="small muted">Worship, Prayer, Speaker, Volunteer, Guest, Vendor and Other are labels on a contact. They sort your People list and give no access. A contact only gets in with a login listed above.</p>' +
     '<div class="grouplbl">Public Links</div><div class="list">' +
     row({ lead: '<span class="avatar ic tone-blue">' + IC.share + '</span>', title: openEv.length ? plural(openEv.length, 'event') + ' taking sign-ups' : 'No events taking sign-ups', sub: 'Anyone with a share link or QR code sees the event’s name, date, place and description, and the first names of volunteers. Never your contacts, money or prayer requests.' + (openEv.length ? ' ' + esc(openEv.slice(0, 3).map(function (e) { return e.title; }).join(', ')) + (openEv.length > 3 ? ' and more.' : '.') : '') }) +
     (cal ? row({ act: 'cal-open', id: 'x', lead: '<span class="avatar ic tone-green">' + IC.cal + '</span>', title: 'Your calendar link', sub: 'Anyone with this link sees your event dates and your tasks. Reset it from Calendar if it was shared by mistake.' }) : '') +
@@ -1594,6 +1641,8 @@ function viewWorkspace() {
     if (!subs.some(function (x) { return x[0] === cur; })) cur = S.sub[key] = subs[0][0];
     body = (subs.length > 1 ? tabs(subs, cur, 'sub-tab" data-k="' + key, 'subtabs') : '') + areaView(S.evTab, cur, e);
   }
+  // the white plus in the header stands in for the page's own add buttons, which are hidden inside an event
+  if (body.indexOf('btn sm addb') >= 0) h = h.replace('<button class="iconbtn" data-a="search"', plusBtn('Add', 'ev-plus') + '<button class="iconbtn" data-a="search"');
   return '<div class="ws">' + h + '<main>' + body + '</main></div>' + mainNav('events', 'deskonly');
 }
 function areaView(area, sub, e) {
@@ -1682,7 +1731,7 @@ function dirPeople(e) {
   DIR_TEAMS.filter(function (t) { return (f === 'all' || f === t[0]) && on(TEAM_SEC[t[0]]); }).forEach(function (t) {
     var list = assigned(t[0]);
     if (t[0] === 'speaker') list.sort(function (a, b) { return String((a.a.details || {}).date || '9').localeCompare(String((b.a.details || {}).date || '9')); });
-    h += secHead(t[1], addBtn('Add', 'pick-people', t[0]), list.length ? String(list.length) : '') + listBox(list.map(function (x) {
+    h += secHead(t[1], addBtn('Add', 'pick-people', t[0], '', 'Add To ' + t[1]), list.length ? String(list.length) : '') + listBox(list.map(function (x) {
       if (t[0] !== 'speaker') return personRow(x);
       var d = x.a.details || {};
       return personRow(x, esc([d.date ? fmtDay(d.date) : '', d.time, d.topic ? '“' + d.topic + '”' : ''].filter(Boolean).join(' · ')) + (num(x.a.amount) ? '<br>Honorarium ' + money(x.a.amount) + ' · ' + esc(x.a.pay_status) : ''), '',
@@ -2482,9 +2531,9 @@ function setBadge() {
 
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
-var APP_VER = 'Version 77';
+var APP_VER = 'Version 78';
 var CHANGES = [
-  ['2026-12-27', ['Two contacts can no longer share a phone number or an email. Saving one that matches tells you who already has it', 'People flags contacts that already share a phone or email, with Duplicates in the type list', 'Giving a contact the Board type puts them on the Board page right away, and taking it off removes them', 'Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
+  ['2026-12-27', ['Ministry has a To-Do list for work that isn’t part of an event. Assign a to-do and it shows in that person’s My Stuff', 'Inside an event, the white plus at the top adds to whatever page you are on', 'Each board agenda item shows its notes as bullet points, with a box to add one. General Notes has its own section', 'Board recordings keep the audio and your notes. The typed-out words are turned off', 'The Prayer Team contact type is now Prayer', 'Two contacts can no longer share a phone number or an email. Saving one that matches tells you who already has it', 'People flags contacts that already share a phone or email, with Duplicates in the type list', 'Giving a contact the Board type puts them on the Board page right away, and taking it off removes them', 'Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
   ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Tent & Table logo with Updating and three dots, and so does Update App']],
@@ -3088,6 +3137,10 @@ var A = {
   'reset-demo': function () { ask('Put the demo back to its starting data?', 'Reset Demo', function () { DB.reset(); S.ev = null; S.tab = 'home'; return loadAll().then(function () { render(); toast('Demo reset'); }); }); },
   signout: function () { try { localStorage.removeItem(snapKey()); localStorage.removeItem('ed.snap.last'); } catch (e) {} DB.signOut().catch(function () {}).then(function () { if (DB.mode === 'demo') { lset('ed.mode', null); location.href = location.pathname; return; } S.user = null; S.acct = null; S.db = {}; S.ev = null; render(); }); },
   // directory
+  'todo-new': function () { closeSheet(); editTodo(null); },
+  'todo-edit': function (t, id) { var r = byId('ed_todos', id); if (r) editTodo(r); },
+  'todo-all': function () { S.todoAll = true; render(); },
+  'toggle-todo': function (t, id) { var r = byId('ed_todos', id); if (!r) return; var v = Object.assign({}, r, { done: !r.done, done_at: r.done ? null : new Date().toISOString() }); put('ed_todos', v); render(); buzz(); DB.save('ed_todos', v).then(function (x) { put('ed_todos', x); }, function (e) { put('ed_todos', r); render(); toast(errMsg(e)); }); },
   'min-tab': function (t) { S.mtg = null; goMinistry(t.getAttribute('data-v')); render(); window.scrollTo(0, 0); },
   'dir-dups': function () { S.dirType = 'dup'; S.dirQ = ''; render(); },
   'dir-tab': function (t) { S.dirTab = t.getAttribute('data-v'); S.dirQ = ''; S.dirCat = ''; render(); },
@@ -3097,7 +3150,7 @@ var A = {
   'dir-open': function (t, id) { openDirRecord(t.getAttribute('data-t'), id); },
   'dir-add': function (t, id) { closeSheet(); editDir(id, null); },
   'quick-add': function () { openSheet(function () {
-    var opts = [['new-event', '', 'Event', 'A revival, outreach, service or meeting to plan', IC.cal], ['contact-new', '', 'Contact', 'A team member, speaker, volunteer, guest or vendor', IC.user], ['dir-add', 'ed_equipment', 'Equipment', 'Something the ministry owns', IC.box], ['dir-add', 'ed_budget', 'Budget Line', 'Money you plan to spend this year', IC.list]].concat(window.isBoard && isBoard() ? [['mtg-new', '', 'Board Meeting', 'Schedule a meeting with a standard agenda', IC.board || IC.book]] : []);
+    var opts = [['new-event', '', 'Event', 'A revival, outreach, service or meeting to plan', IC.cal], ['contact-new', '', 'Contact', 'A team member, speaker, volunteer, guest or vendor', IC.user], ['todo-new', '', 'To-Do', 'Something to get done that isn’t part of an event', IC.check], ['dir-add', 'ed_equipment', 'Equipment', 'Something the ministry owns', IC.box], ['dir-add', 'ed_budget', 'Budget Line', 'Money you plan to spend this year', IC.list]].concat(window.isBoard && isBoard() ? [['mtg-new', '', 'Board Meeting', 'Schedule a meeting with a standard agenda', IC.board || IC.book]] : []);
     return '<h3>Add</h3><p class="lead">What would you like to add?</p><div class="list">' + opts.map(function (o) { return row({ act: o[0], id: o[1] || 'x', lead: '<span class="avatar ic tone-red">' + o[4] + '</span>', title: o[2], sub: o[3] }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
   'dir-edit': function (t, id) { var tb = t.getAttribute('data-t'); editDir(tb, byId(tb, id)); },
   // events
@@ -3117,6 +3170,11 @@ var A = {
   'sub-tab': function (t) { S.sub[t.getAttribute('data-k')] = t.getAttribute('data-v'); render(); },
   'cal-day': function (t) { S.calDay = t.getAttribute('data-v'); render(); },
   'event-menu': eventMenu,
+  'ev-plus': function () {
+    var bs = $$('.ws main .addb'); if (!bs.length) return; if (bs.length === 1) { bs[0].click(); return; }
+    openSheet(function () { return '<h3>Add</h3><p class="lead">What would you like to add?</p><div class="list">' + bs.map(function (b, i) { return row({ act: 'ev-plus-go', id: String(i), lead: '<span class="avatar ic tone-red">' + IC.plus + '</span>', title: b.getAttribute('data-pl') || b.textContent.trim() }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; });
+  },
+  'ev-plus-go': function (t, id) { closeSheet(); var b = $$('.ws main .addb')[+id]; if (b) b.click(); },
   'edit-event': function () { closeSheet(); editEvent(S.ev); },
   'renew-event': function () { closeSheet(); renewEvent(); },
   'copy-event': function () { closeSheet(); copyEvent(); },
@@ -3245,7 +3303,15 @@ var A = {
   // account
   invite: function () { busy(DB.rpc('ed_create_invite', { oid: org().id })).then(function (code) { S.acct.invites.push({ code: code, org_id: org().id }); render(); copyText(inviteUrl(code)); }).catch(function () {}); },
   'cancel-invite': function (t, id) { DB.cancelInvite(id).then(function () { S.acct.invites = S.acct.invites.filter(function (i) { return i.code !== id; }); render(); }); },
-  'remove-member': function (t, id) { var m = S.acct.members.find(function (x) { return x.user_id === id; }); ask('Remove ' + (m.name || m.email) + ' from the ministry?', 'Remove', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: id }), 'Removed').then(function () { S.acct.members = S.acct.members.filter(function (x) { return x.user_id !== id; }); render(); }); }); },
+  'member-role': function (t, id) {
+    var m = S.acct.members.find(function (x) { return x.user_id === id; }); if (!m || m.role === 'owner') return;
+    openSheet(function () { return '<h3>' + esc(m.name || m.email) + '</h3><p class="lead">Pick an access level.</p><div class="list">' + [['admin', 'Admin', LEVELS[1][1]], ['member', 'Team', LEVELS[3][1]]].map(function (o) { return row({ act: 'member-set', id: id + '|' + o[0], lead: '<span class="avatar ic tone-' + (m.role === o[0] ? 'red' : 'slate') + '">' + (m.role === o[0] ? IC.check : IC.user) + '</span>', title: o[1] + (m.role === o[0] ? ' <span class="muted small">(Now)</span>' : ''), sub: o[2] }); }).join('') + '' + row({ act: 'remove-member', id: id, lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Remove From The Ministry</span>', sub: 'This login can no longer open your workspace.' }) + '</div><p class="small muted">To put this person on the board, link their login to a board seat under Ministry, Board.</p><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; });
+  },
+  'member-set': function (t, id) {
+    var p = id.split('|'), m = S.acct.members.find(function (x) { return x.user_id === p[0]; }); closeSheet(); if (!m || m.role === p[1]) return;
+    busy(DB.rpc('ed_set_role', { oid: org().id, uid: p[0], p_role: p[1] }), p[1] === 'admin' ? 'Now an admin' : 'Now a team login').then(function () { m.role = p[1]; render(); }, function (e) { toast(/ed_set_role|schema cache|not find/i.test(String(e && e.message)) ? 'Run schema.sql again first. Admin is new in this version.' : errMsg(e)); });
+  },
+  'remove-member': function (t, id) { closeSheet(); var m = S.acct.members.find(function (x) { return x.user_id === id; }); ask('Remove ' + (m.name || m.email) + ' from the ministry?', 'Remove', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: id }), 'Removed').then(function () { S.acct.members = S.acct.members.filter(function (x) { return x.user_id !== id; }); render(); }); }); },
   'leave-org': function () { ask('Leave ' + org().name + '?', 'Leave', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: S.user.id })).then(function () { S.acct = null; S.db = {}; render(); }); }, 'You’ll lose access to its events and people.'); },
   'open-settings': function (t) { if (S.tab !== 'settings') S.prevTab = S.tab; S.tab = 'settings'; S.setSec = (t && t.getAttribute && t.getAttribute('data-v')) || null; closeSheet(); render(); window.scrollTo(0, 0); },
   'set-sec': function (t, id) { S.setSec = id; render(); if (!isDesk()) window.scrollTo(0, 0); },
