@@ -1220,6 +1220,12 @@ main.setsplit{padding-top:20px;display:grid;grid-template-columns:minmax(280px,3
 .transcript .muted{color:#666;padding:8px;margin:0}
 .bguide li > p{color:var(--muted)}
 .list.menu{margin-top:12px}
+.pickbox{padding:0 10px;max-height:46vh;overflow-y:auto}
+.pickbox .pickrow{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 2px;margin:0;align-items:center}
+.pickbox .pickrow:has(input:checked){border-color:var(--line)}
+.pickbox .pickrow:last-child{border-bottom:0}
+.pickrow span{min-width:0;overflow-wrap:anywhere}
+.pickrow small{display:block;font-size:12.5px;font-weight:400;color:var(--muted)}
 /* Home Screen card */
 .card.instcard{padding:0;cursor:default;gap:0}
 .instcard .instmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:14px 4px 14px 16px;text-align:left}

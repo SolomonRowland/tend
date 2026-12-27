@@ -71,30 +71,72 @@ function viewBoard() {
   if (!isBoard()) return '<div class="empty card">The Board tab is for board members. The account owner can add you.</div>';
   var ms = T('ed_meetings').slice().sort(function (a, b) { return String(b.on_date || '9999').localeCompare(String(a.on_date || '9999')); });
   var up = ms.filter(function (m) { return m.status === 'scheduled' || m.status === 'open'; }).reverse(), past = ms.filter(function (m) { return m.status === 'adjourned' || m.status === 'approved'; });
+  boardSyncSoon();
   var ss = seats(), draft = past.filter(function (m) { return m.status === 'adjourned'; }).length;
   var mrow = function (m) { return row({ act: 'mtg-open', id: m.id, lead: m.on_date ? '<span class="datebox sm"><small>' + dt(m.on_date).toLocaleDateString('en-US', { month: 'short' }) + '</small><b>' + dt(m.on_date).getDate() + '</b></span>' : '<span class="avatar ic tone-red">' + IC.board + '</span>', title: esc(m.title), sub: esc([fmtTime(m.start_time), m.location].filter(Boolean).join(' · ') || 'Board meeting'), right: mtgTag(m) }); };
   var h = '<div class="stats three">' + stat('Directors', ss.length) + stat('Quorum', ss.length ? majority(ss.length) : '–') + stat('To Approve', draft, draft > 0) + '</div>';
-  if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isOwner() ? 'Add your board members below before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
+  if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isOwner() ? 'Tap Choose under Board Members before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
   h += secHead('Upcoming', addBtn('Schedule Meeting', 'mtg-new')) + listBox(up.map(mrow), 'No meeting scheduled. Tap Schedule Meeting to start one from the template.');
   h += secHead('Past Meetings', '', past.length ? String(past.length) : '') + listBox(past.map(mrow), 'Minutes of past meetings will be kept here.');
   var fu = openFollowUps();
   if (fu.length) h += secHead('Follow-Ups', '', String(fu.length)) + listBox(fu.map(function (x) { var late = x.i.due_on && x.i.due_on < TODAY; return row({ act: 'fu-done', id: x.i.id, lead: '<span class="avatar ic ' + (late ? 'tone-red' : 'tone-amber') + '">' + IC.check + '</span>', title: esc(x.i.follow_up), sub: esc([x.i.owner, x.i.due_on ? (late ? 'Was due ' : 'Due ') + fmtDay(x.i.due_on, { month: 'short', day: 'numeric' }) : '', x.m.title].filter(Boolean).join(' · ')) }); }), '');
-  h += secHead('Board Members', isOwner() ? addBtn('Add', 'seat-new', '', 'ghost') : '', ss.length ? String(ss.length) : '') + listBox(seats(true).map(function (b) {
+  h += secHead('Board Members', isOwner() ? addBtn('Choose', 'seat-pick', '', 'ghost') : '', ss.length ? String(ss.length) : '') + listBox(seats(true).map(function (b) {
     var login = b.user_id && (S.acct.members || []).find(function (x) { return x.user_id === b.user_id; });
-    return row({ act: isOwner() ? 'seat-edit' : '', id: b.id, lead: '<span class="avatar tone-red">' + esc(initials(b.name)) + '</span>', title: esc(b.name), sub: esc([b.title, b.active === false ? 'No longer serving' : login ? 'Has a login' : 'No login']).replace(/,/g, ' · ') });
-  }), isOwner() ? 'Add each director. Link the ones who have a login so they can open this tab.' : 'No board members listed yet.');
+    return row({ act: isOwner() ? 'seat-edit' : '', id: b.id, lead: '<span class="avatar tone-red">' + esc(initials(b.name)) + '</span>', title: esc(b.name), sub: esc([b.title, b.active === false ? 'No longer serving' : login ? 'Has a login' : 'No login'].join(' · ')) });
+  }), isOwner() ? 'Tap Choose and tick your directors from the Directory. They stay here for every meeting.' : 'No board members listed yet.');
   h += '<div class="helpgrp"><div class="list">' + row({ act: 'board-guide', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: 'Illinois Board Meeting Basics', sub: 'What the law asks of a not-for-profit board, in plain words' }) + '</div></div>';
   return h;
 }
 function initials(n) { return String(n || '?').split(/\s+/).map(function (x) { return x[0] || ''; }).join('').slice(0, 2).toUpperCase(); }
 function seatFields(b) {
   var cur = (b && b.user_id) || '', taken = T('ed_board').map(function (b) { return b.user_id; });
-  return [{ k: 'name', label: 'Name', auto: true }, { k: 'title', label: 'Office', type: 'list', opts: BOARD_TITLES, def: 'Director', half: true },
+  var linked = !!(b && b.contact);
+  return (linked ? [{ html: function () { return '<p class="lead" style="flex:1 1 100%;grid-column:1/-1;margin:0">The name comes from the Directory. To take this person off the board, tap Choose on the Board tab and untick them.</p>'; } }] : [{ k: 'name', label: 'Name', auto: true }]).concat([{ k: 'title', label: 'Office', type: 'list', opts: BOARD_TITLES, def: 'Director', half: true },
     { k: 'user_id', label: 'Login', type: 'select', half: true, opts: function () { return [['', 'No login']].concat((S.acct.members || []).filter(function (x) { return x.user_id === cur || taken.indexOf(x.user_id) < 0; }).map(function (x) { return [x.user_id, x.name || x.email]; })); }, hint: 'A linked login can open the Board tab. Others are listed for attendance and votes only.' },
-    { k: 'active', label: 'Currently Serving', type: 'check', def: true, hint: 'Turn this off when someone leaves the board, so old minutes keep their name.' }];
+    ], linked ? [] : [{ k: 'active', label: 'Currently Serving', type: 'check', def: true, hint: 'Turn this off when someone leaves the board, so old minutes keep their name.' }]);
+}
+/* The roster follows the Directory: every current contact whose type includes Board has a seat. Only the owner
+   can change the roster, so the owner's app keeps the two in step whenever the Board tab is drawn. */
+var BSYNC = { busy: false, off: false };
+function boardPeople() { return T('ed_people').filter(function (p) { return (p.groups || []).indexOf('Board') >= 0 && p.status !== 'previous'; }); }
+function seatUsed(id) { return T('ed_meetings').some(function (m) { return attOf(m)[id]; }) || T('ed_meeting_items').some(function (i) { return (i.votes || {})[id] || i.moved_by === id || i.seconded_by === id; }); }
+function boardDiff() {
+  var all = T('ed_board'), want = boardPeople(), jobs = [], used = {}, n = all.length;
+  var norm = function (x) { return String(x || '').trim().toLowerCase(); };
+  want.forEach(function (p) {
+    var ref = 'ed_people:' + p.id, b = all.find(function (x) { return x.contact === ref; }) || all.find(function (x) { return !x.contact && !used[x.id] && norm(x.name) === norm(p.name); });
+    if (!b) jobs.push(['save', { org_id: org().id, name: p.name, title: BOARD_TITLES.indexOf(p.title) >= 0 ? p.title : 'Director', user_id: null, active: true, sort: n++, contact: ref }]);
+    else { used[b.id] = 1; if (b.contact !== ref || b.name !== p.name || b.active === false) jobs.push(['save', Object.assign({}, b, { contact: ref, name: p.name, active: true })]); }
+  });
+  all.forEach(function (b) { if (!b.contact || used[b.id] || want.some(function (p) { return 'ed_people:' + p.id === b.contact; })) return; if (seatUsed(b.id)) { if (b.active !== false) jobs.push(['save', Object.assign({}, b, { active: false })]); } else jobs.push(['del', b]); });
+  return jobs;
+}
+function boardSync() {
+  if (!isOwner() || BSYNC.busy || BSYNC.off) return Promise.resolve();
+  var jobs = boardDiff(); if (!jobs.length) return Promise.resolve();
+  BSYNC.busy = true;
+  return jobs.reduce(function (p, j) { return p.then(function () { return j[0] === 'del' ? DB.remove('ed_board', j[1].id).then(function () { drop('ed_board', j[1].id); }) : DB.save('ed_board', j[1]).then(function (r) { put('ed_board', r); }); }); }, Promise.resolve())
+    .then(function () { BSYNC.busy = false; render(); }, function (e) { BSYNC.busy = false; BSYNC.off = true; toast(/contact/i.test(errMsg(e)) ? 'Run schema.sql again so board members can come from the Directory.' : errMsg(e)); });
+}
+function boardSyncSoon() { if (isOwner() && !BSYNC.busy && !BSYNC.off && boardDiff().length) setTimeout(boardSync, 0); }
+function seatPick() {
+  var on = {}; boardPeople().forEach(function (p) { on[p.id] = true; });
+  openSheet(function () {
+    var ppl = T('ed_people').filter(function (p) { return p.status !== 'previous' || S.sheet.on[p.id]; }).sort(function (a, b) { return String(a.name).localeCompare(b.name); }), n = ppl.filter(function (p) { return S.sheet.on[p.id]; }).length;
+    return '<h3>Board Members</h3><p class="lead">Tick everyone who sits on the board. They come from your Directory, and they stay on the Board tab for every meeting.</p>' +
+      (ppl.length ? '<div class="stbox pickbox">' + ppl.map(function (p) { return '<label class="cbx pickrow"><input type="checkbox" data-pick="' + p.id + '"' + (S.sheet.on[p.id] ? ' checked' : '') + '><span><b>' + esc(p.name) + '</b>' + (p.title ? '<small>' + esc(p.title) + '</small>' : '') + '</span></label>'; }).join('') + '</div>' : '<div class="empty">Your Directory has no people yet.</div>') +
+      '<p class="small muted" id="pickn">' + plural(n, 'board member') + ' ticked. Illinois needs at least three.</p>' +
+      '<div class="acts"><button class="btn ghost" data-a="seat-newp">New Person</button><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button><button class="btn" data-save data-a="sheet-save">Save</button></div>';
+  }, function () {
+    var on = S.sheet.on, ch = T('ed_people').filter(function (p) { var has = (p.groups || []).indexOf('Board') >= 0 && p.status !== 'previous'; return !!on[p.id] !== has; });
+    closeSheet();
+    return busy(ch.reduce(function (pr, p) { return pr.then(function () {
+      var g = (p.groups || []).filter(function (x) { return x !== 'Board'; }); if (on[p.id]) g.push('Board');
+      return DB.save('ed_people', Object.assign({}, p, { groups: g, status: on[p.id] ? 'current' : p.status })).then(function (r) { put('ed_people', r); }); }); }, Promise.resolve()), ch.length ? 'Board updated' : '').then(function () { return boardSync(); }).then(render);
+  }, { on: on, after: function (sh) { sh.querySelectorAll('[data-pick]').forEach(function (c) { c.onchange = function () { S.sheet.on[c.getAttribute('data-pick')] = c.checked; S.sheet.dirty = true; var n = sh.querySelectorAll('[data-pick]:checked').length, el = sh.querySelector('#pickn'); if (el) el.textContent = plural(n, 'board member') + ' ticked. Illinois needs at least three.'; }; }); } });
 }
 function editSeat(b) {
-  editRow('ed_board', b, seatFields, { title: b ? 'Board Member' : 'Add Board Member', base: { org_id: org().id, active: true, title: 'Director', sort: T('ed_board').length },
+  editRow('ed_board', b, seatFields, { title: b ? (b.contact ? b.name : 'Board Member') : 'Add Board Member', del: b && b.contact ? false : undefined, base: { org_id: org().id, active: true, title: 'Director', sort: T('ed_board').length },
     prep: function (v) { v.org_id = org().id; if (!v.user_id) v.user_id = null; v.active = v.active !== false; return v; },
     delMsg: b ? 'Remove ' + b.name + ' from the roster?' : '', delSub: 'Old minutes will show “Former Director” in place of the name. If they only left the board, turn off Currently Serving instead.' });
 }
@@ -117,7 +159,7 @@ function mtgPrep(v) {
   delete v.t_start; delete v.t_end; return v;
 }
 function newMeeting() {
-  if (seats().length < 3) { toast(isOwner() ? 'Add at least three board members first.' : 'The account owner needs to add the board members first.'); return; }
+  if (seats().length < 3) { toast(isOwner() ? 'Choose at least three board members first.' : 'The account owner needs to add the board members first.'); return; }
   editRow('ed_meetings', null, mtgFields, { title: 'Schedule A Board Meeting', sub: 'It starts with a standard agenda you can change.', saveLabel: 'Schedule',
     base: { org_id: org().id, kind: 'regular', status: 'scheduled', attendance: {}, transcript: [], marks: [] },
     prep: mtgPrep,
@@ -682,6 +724,8 @@ Object.assign(A, {
   vote: function (t, id) { var v = t.getAttribute('data-v'), o = S.sheet.votes || (S.sheet.votes = {}); if (o[id] === v) delete o[id]; else o[id] = v; voteRedraw(); },
   'vote-all': function () { var m = byId('ed_meetings', S.sheet.voteM), here = hereIds(m); S.sheet.votes = {}; (here.length ? here : seats().map(function (b) { return b.id; })).forEach(function (id) { S.sheet.votes[id] = 'yes'; }); voteRedraw(); },
   'seat-new': function () { editSeat(null); },
+  'seat-pick': function () { seatPick(); },
+  'seat-newp': function () { closeSheet(); S.newGroups = ['Board']; editDir('ed_people', null, function () { boardSync(); }); S.newGroups = null; },
   'seat-edit': function (t, id) { editSeat(byId('ed_board', id)); },
   'board-guide': function () { boardGuide(); },
   'rec-start': function () { recStart(mtg()); },

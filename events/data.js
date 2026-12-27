@@ -263,7 +263,7 @@ function demoSeed() {
   function person(name, title, groups, phone, extra) { P[name] = add('ed_people', Object.assign({ org_id: O, name: name, title: title, groups: groups, status: 'current', phone: phone || '', email: '', address: '', notes: '' }, extra || {})); return P[name]; }
   person('Pastor Solomon', 'Founder & President', ['Team Member', 'Board', 'Speaker'], '(555) 555-0100', { email: 'solomon@example.com' });
   person('Pam Hughes', 'Prayer Director', ['Team Member', 'Board', 'Prayer Team'], '(555) 555-0101', { email: 'pam@example.com' });
-  person('Steve Moss', 'Events Director', ['Team Member', 'Board'], '(555) 555-0142', { email: 'steve@example.com' });
+  person('Steve Moss', 'Events Director', ['Team Member'], '(555) 555-0142', { email: 'steve@example.com' });
   person('Linda Grey', 'Treasurer', ['Board'], '(555) 555-0103');
   person('Jordan Mills', 'Worship Director', ['Team Member', 'Worship'], '(555) 555-0110', { notes: 'Also writes songs for the revival.' });
   person('Kayla Ross', 'Vocalist', ['Worship'], '(555) 555-0111');
@@ -470,8 +470,9 @@ function demoSeed() {
   add('ed_budget', { org_id: O, year: y, name: 'Outreach Supplies', planned: 1500, event_id: null, notes: '' });
   add('ed_budget', { org_id: O, year: y, name: 'Equipment Repairs', planned: 600, event_id: null, notes: 'Generator needs a carburetor.' });
   // ---------- Board
-  var seats = [['Solomon Rowland', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Gary Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]
-    .map(function (x, i) { return add('ed_board', { org_id: O, name: x[0], title: x[1], user_id: x[2], active: true, sort: i }); });
+  ['Gary Hughes', 'Denise Clark', 'Marcus Reed'].forEach(function (n) { if (!P[n]) person(n, '', ['Board'], ''); else if (P[n].groups.indexOf('Board') < 0) P[n].groups.push('Board'); });
+  var seats = [['Pastor Solomon', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Gary Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]
+    .map(function (x, i) { return add('ed_board', { org_id: O, name: x[0], title: x[1], user_id: x[2], active: true, sort: i, contact: P[x[0]] ? 'ed_people:' + P[x[0]].id : null }); });
   var sid = function (i) { return seats[i].id; }, att = {}; seats.forEach(function (b, i) { att[b.id] = i === 5 ? 'absent' : i === 4 ? 'remote' : 'present'; });
   var allYes = {}; seats.forEach(function (b, i) { if (i !== 5) allYes[b.id] = 'yes'; });
   var split = Object.assign({}, allYes); split[sid(3)] = 'no'; split[sid(2)] = 'recused';
