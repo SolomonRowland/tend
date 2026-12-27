@@ -44,7 +44,7 @@ function resultPill(i) { return i.result === 'passed' ? pill('Passed', 'tone-gre
 function agendaTemplate(kind) {
   var pres = seatByTitle(/president|chair/i), sec = seatByTitle(/secretary/i), tre = seatByTitle(/treasurer/i);
   // [kind, title, led by, decision needed, purpose]
-  var a = [['order', 'Call To Order And Opening Prayer', pres, false, 'Open the meeting and note the time'], ['roll', 'Roll Call And Quorum', sec, false, 'Confirm enough directors are here to do business'], ['conflict', 'Conflict Of Interest Check', pres, false, 'Let any director disclose a personal stake in today’s business'],
+  var a = [['order', 'Call To Order And Opening Prayer', pres, false, 'Open the meeting and note the time'], ['roll', 'Roll Call, Quorum And Recording Consent', sec, false, 'Each director answers by name, and each says yes to being recorded'], ['conflict', 'Conflict Of Interest Check', pres, false, 'Let any director disclose a personal stake in today’s business'],
     ['minutes', 'Approve The Last Meeting’s Minutes', sec, true, 'Make the last meeting’s minutes the official record'], ['report', 'Financial Report', tre, false, 'Review income, spending and balances'], ['report', 'Ministry Reports', '', false, 'Hear what has happened since the last meeting']];
   if (kind === 'annual') a.push(['new', 'Elect Officers And Directors', pres, true, 'Fill the offices and board seats for the coming year'], ['new', 'Approve The Budget For The Year', tre, true, 'Set the spending plan for the year'], ['report', 'Annual Filings Check', sec, false, 'Confirm the yearly state and federal filings are done or scheduled']);
   if (kind === 'special') a = a.slice(0, 3).concat([['new', 'The Reason For This Special Meeting', pres, true, '']]);
@@ -182,7 +182,10 @@ function viewMeeting() {
   if (locked) b += '<div class="card mstat lockd"><span class="docic">' + IC.lock + '</span><div class="main"><b>Minutes Approved And Locked</b><span>' + esc('Approved ' + (m.approved_at ? new Date(m.approved_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '') + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + byId('ed_meetings', m.approved_in).title : '') + '.') + '</span></div><button class="btn sm" data-a="mtg-doc">Read Minutes</button></div>';
   else if (m.status === 'scheduled') b += '<div class="card mstat"><div class="main"><b>' + (m.on_date && m.on_date < TODAY ? 'This Date Has Passed' : 'Ready When You Are') + '</b><span>' + (m.on_date && m.on_date < TODAY ? 'If the meeting was already held, enter its times and attendance by hand.' : 'Start stamps the date and time, asks who made it, and can begin the recording.') + esc(creatorOf(m)) + '</span></div><div class="mbtns">' + (m.on_date && m.on_date <= TODAY ? '<button class="btn sm ' + (m.on_date < TODAY ? '' : 'plain') + '" data-a="mtg-past">Enter As Past Meeting</button>' : '') + '<button class="btn sm' + (m.on_date && m.on_date < TODAY ? ' plain' : '') + '" data-a="mtg-start">Start Meeting</button></div></div>';
   else if (m.status === 'open') b += '<div class="card mstat live"><div class="main"><b><i class="livedot"></i> In Session Since ' + esc(clock(m.called_at)) + '</b><span>' + (hasQ ? 'Quorum is met. Votes count.' : 'No quorum yet: ' + here + ' of ' + q + ' needed. The board can talk but not decide.') + '</span></div><button class="btn sm ghost" data-a="mtg-adjourn">Adjourn</button></div>';
-  else b += '<div class="card mstat"><div class="main"><b>Draft Minutes</b><span>' + (m.adjourned_at ? 'Adjourned at ' + esc(clock(m.adjourned_at)) + '. ' : '') + 'You can still tidy the notes. The board approves and locks them at the next meeting.</span></div><button class="btn sm" data-a="mtg-doc">Read Minutes</button></div>';
+  else b += '<div class="card mstat"><div class="main"><b>Draft Minutes</b><span>' + (m.adjourned_at ? 'Adjourned at ' + esc(clock(m.adjourned_at)) + '. ' : '') + (m.rating ? '<b class="ratetag r-' + esc(m.rating) + '">' + esc(rateName(m.rating)) + '.</b> ' : '') + 'You can still tidy the notes. The board approves and locks them at the next meeting.</span></div><div class="mbtns"><button class="btn sm plain" data-a="mtg-wrap">Wrap-Up</button><button class="btn sm" data-a="mtg-doc">Read Minutes</button></div></div>';
+  // last meeting's draft minutes, to review and lock inside this meeting
+  var pd = !locked && m.status !== 'adjourned' ? prevDraft(m) : null, mi = pd && items.find(function (i) { return i.kind === 'minutes'; });
+  if (pd) b += '<div class="card mstat prevm"><span class="docic">' + IC.list + '</span><div class="main"><b>Last Meeting’s Minutes</b><span>' + esc(pd.title + (pd.on_date ? ', ' + fmtDay(pd.on_date, { month: 'long', day: 'numeric' }) : '')) + '. Review them together, then vote. A yes vote locks them and makes the PDF.</span></div><div class="mbtns"><button class="btn sm plain" data-a="mtg-doc" data-id="' + pd.id + '">Review</button>' + (mi ? '<button class="btn sm" data-a="mi-open" data-id="' + mi.id + '">' + (mi.result ? 'See Vote' : 'Vote') + '</button>' : '') + '</div></div>';
   // attendance
   b += secHead('Attendance', '', here + ' of ' + ss.length + ' · quorum ' + q) +
     '<div class="card attcard">' + (ss.length ? ss.map(function (s) {
@@ -196,11 +199,26 @@ function viewMeeting() {
   var n = 0;
   b += secHead('Agenda', locked ? '' : addBtn('Add Item', 'mi-new', '', 'ghost'), String(items.length)) + listBox(items.map(function (i) {
     n++; var t = i.motion ? tally(i.votes, m) : null;
-    return row({ act: 'mi-open', id: i.id, lead: '<span class="agnum">' + n + '</span>', title: esc(i.title), right: resultPill(i) || (needsDecision(i) ? pill('Decision', 'tone-amber') : ''),
-      sub: [i.presenter ? esc(i.presenter) : '', i.motion ? 'Motion: ' + esc(i.motion.length > 70 ? i.motion.slice(0, 68) + '…' : i.motion) + (t && t.any ? ' <b>(' + t.yes + '–' + t.no + ')</b>' : '') : (i.notes ? esc(i.notes.length > 80 ? i.notes.slice(0, 78) + '…' : i.notes) : i.purpose ? esc(i.purpose) : '<span class="muted">No notes yet</span>')].filter(Boolean).join(' · ') });
+    return agRow({ id: i.id, done: i.done_at, locked: locked, title: n + '. ' + esc(i.title), right: resultPill(i) || (needsDecision(i) ? pill('Decision', 'tone-amber') : ''),
+      sub: [i.done_at ? '<b class="agdone">Done ' + esc(clock(i.done_at)) + '</b>' : '', i.presenter ? esc(i.presenter) : '', i.motion ? 'Motion: ' + esc(i.motion.length > 70 ? i.motion.slice(0, 68) + '…' : i.motion) + (t && t.any ? ' <b>(' + t.yes + '–' + t.no + ')</b>' : '') : (i.notes ? esc(i.notes.length > 80 ? i.notes.slice(0, 78) + '…' : i.notes) : i.purpose ? esc(i.purpose) : '<span class="muted">No notes yet</span>')].filter(Boolean).join(' · ') });
   }), 'No agenda items. Tap Add Item.');
   b += '<div class="btnrow mfoot"><button class="btn sm plain" data-a="mtg-doc">' + IC.list + ' Minutes</button><button class="btn sm plain" data-a="mtg-pdf">' + IC.share + ' Share Minutes</button><button class="btn sm plain" data-a="mtg-agenda">' + IC.share + ' Share Agenda</button>' + (locked ? '' : '<button class="btn sm plain" data-a="mtg-notes">Other Notes' + (m.notes ? ' · On' : '') + '</button>') + '</div>';
   return h + '<main class="mtgpage">' + b + demoNote() + '</main>' + mainNav('board', '');
+}
+// An agenda row: a red checkbox on the left that crosses the item out, and the rest of the row opens it.
+function agRow(o) {
+  return '<div class="row agrow' + (o.done ? ' done' : '') + '"><button type="button" class="agchk" data-a="mi-done" data-id="' + esc(o.id) + '" aria-pressed="' + !!o.done + '" aria-label="' + (o.done ? 'Mark not done' : 'Mark done') + '"' + (o.locked ? ' disabled' : '') + '><i>' + IC.check + '</i></button>' +
+    '<button type="button" class="agmain" data-a="mi-open" data-id="' + esc(o.id) + '"><div class="main"><div class="t">' + o.title + '</div>' + (o.sub ? '<div class="s">' + o.sub + '</div>' : '') + '</div>' + (o.right || '') + '<span class="chev">' + IC.chev + '</span></button></div>';
+}
+var RATES = [['good', 'Went Well'], ['ok', 'It Was Okay'], ['poor', 'Not Good']];
+function rateName(v) { return (RATES.find(function (r) { return r[0] === v; }) || [, ''])[1]; }
+function wrapSeg() { var cur = S.sheet && S.sheet.rating; return '<div class="fld"><span class="lbl2">How Did The Meeting Go?</span><div class="seg3 rate3" role="group" aria-label="How did the meeting go">' + RATES.map(function (r) { return '<button type="button" data-a="wrap-rate" data-v="' + r[0] + '" aria-pressed="' + (cur === r[0]) + '">' + r[1] + '</button>'; }).join('') + '</div></div>'; }
+function wrapSheet(m) {
+  var items = mtgItems(m.id), done = items.filter(function (i) { return i.done_at; }).length, dec = items.filter(function (i) { return i.result === 'passed' || i.result === 'failed'; }).length, fu = items.filter(function (i) { return i.follow_up && !i.follow_done; }).length;
+  editRow('ed_meetings', m, [{ html: wrapSeg }, { k: 'summary', label: 'Quick Summary', type: 'textarea', ph: 'A few lines on what the board got done and what comes next', hint: 'This goes at the top of the minutes. The rating above stays on this screen and is not printed.' }],
+    { title: 'Meeting Wrap-Up', sub: [done + ' of ' + plural(items.length, 'agenda item') + ' checked off', plural(dec, 'vote') + ' taken', plural(fu, 'follow-up') + ' open'].join(' · ') + '. The board approves and locks these minutes at its next meeting.', del: false, saveLabel: 'Save', required: 'id',
+      prep: function (v) { v.rating = S.sheet.rating || ''; return v; }, after: function () { render(); } });
+  if (S.sheet) { S.sheet.rating = m.rating || ''; redrawSheet(); }
 }
 function creatorOf(m) { var u = m.created_by && (S.acct.members || []).find(function (x) { return x.user_id === m.created_by; }); return u ? ' Scheduled by ' + (u.name || u.email) + '.' : ''; }
 function mtgSave(m, f, msg) { return save('ed_meetings', Object.assign({}, m, f), msg === undefined ? '' : msg).then(function (r) { render(); return r; }, function () {}); }
@@ -219,8 +237,8 @@ function startSheet(m) {
   var now = new Date();
   openSheet(function () {
     return '<h3>Start The Meeting</h3><p class="lead">' + esc(now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) + ' at ' + now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) + '. The time goes into the minutes.</p>' +
-      '<div class="fld"><span class="lbl2">Who Made It</span><div class="stbox" id="stbox">' + attBlock() + '</div></div>' +
-      (recSupported() && !REC ? '<div class="fld"><label class="cbx"><input type="checkbox" id="strec"' + (S.sheet.rec !== false ? ' checked' : '') + '><span>Record this meeting. Everyone here has agreed to be recorded.</span></label><span class="hint">Illinois law requires everyone’s consent. Untick this if anyone objects.</span></div>' : '') +
+      (recSupported() && !REC ? '<div class="fld"><label class="cbx"><input type="checkbox" id="strec"' + (S.sheet.rec !== false ? ' checked' : '') + '><span>Record this meeting. Everyone here has agreed to be recorded.</span></label><span class="hint">Ask before you tap Start, because Illinois law needs everyone’s yes first. Once it is recording, ask again so each yes is on the recording. Untick this if anyone objects.</span></div>' : '') +
+      '<div class="fld" style="margin-top:14px"><span class="lbl2">Who Made It</span><div class="stbox" id="stbox">' + attBlock() + '</div><span class="hint">Tick names now, or start first and take roll call out loud on the recording. The same list is on the meeting screen.</span></div>' +
       '<div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button><button class="btn" data-a="st-go">Start Meeting</button></div>';
   }, null, { att: attStart(m), mid: m.id });
 }
@@ -284,7 +302,7 @@ function editItem(i) {
       // sort values may be fractions after an insert: renumber so the order is whole numbers
       var all = mtgItems(m.id), dirty = all.filter(function (x, n) { return x.sort !== n; });
       all.forEach(function (x, n) { x.sort = n; }); dirty.forEach(function (x) { DB.save('ed_meeting_items', x).catch(function () {}); });
-      if (r.kind === 'minutes' && r.result === 'passed') { var p = prevDraft(m); if (p) setTimeout(function () { ask('Lock the ' + p.title + ' minutes?', 'Approve And Lock', function () { return save('ed_meetings', Object.assign({}, p, { status: 'approved', approved_at: new Date().toISOString(), approved_in: m.id, approved_note: r.notes || '' }), 'Minutes approved and locked').then(render); }, 'The board voted to approve them. After this they can’t be changed' + (isOwner() ? ' unless you unlock them.' : '.')); }, 250); }
+      if (r.kind === 'minutes' && r.result === 'passed') { var p = prevDraft(m); if (p) setTimeout(function () { ask('Lock the ' + p.title + ' minutes?', 'Approve And Lock', function () { return save('ed_meetings', Object.assign({}, p, { status: 'approved', approved_at: new Date().toISOString(), approved_in: m.id, approved_note: r.notes || '' }), 'Minutes approved and locked').then(function (pp) { render(); setTimeout(function () { ask('Share the approved minutes?', 'Share PDF', function () { sharePdf(byId('ed_meetings', p.id) || pp); }, 'The ' + p.title + ' minutes are locked. This makes the PDF with your logo, ready to text or email. You can also do it later from Past Meetings.'); }, 300); }); }, 'The board voted to approve them. After this they can’t be changed' + (isOwner() ? ' unless you unlock them.' : '.')); }, 250); }
     } });
   if (S.sheet) { S.sheet.votes = Object.assign({}, (i && i.votes) || {}); S.sheet.voteM = m.id; redrawSheet(); }
 }
@@ -301,7 +319,7 @@ function minutesHtml(m) {
     line('Date', m.on_date ? fmtDay(m.on_date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : '') + line('Place', [m.location, m.remote ? 'and by call or video' : ''].filter(Boolean).join(' ')) +
     line('Called to order', [clock(m.called_at) || fmtTime(m.start_time), m.chair ? 'by ' + m.chair : ''].filter(Boolean).join(' ')) + line('Notice', m.notice) +
     line('Directors present', here.join(', ')) + line('Present by call or video', rem.join(', ')) + line('Directors absent', abs.join(', ')) + line('Also attending', m.guests) +
-    '<p><b>Quorum:</b> ' + cnt + ' of ' + ss.filter(function (b) { return b.active !== false; }).length + ' directors were present. ' + (cnt >= q ? 'A quorum (' + q + ') was present.' : 'A quorum (' + q + ') was NOT present, so no action could be taken.') + '</p><hr>';
+    '<p><b>Quorum:</b> ' + cnt + ' of ' + ss.filter(function (b) { return b.active !== false; }).length + ' directors were present. ' + (cnt >= q ? 'A quorum (' + q + ') was present.' : 'A quorum (' + q + ') was NOT present, so no action could be taken.') + '</p><hr>' + (m.summary ? '<section class="mitem"><h3>Summary</h3><p>' + esc(m.summary).replace(/\n/g, '<br>') + '</p></section>' : '');
   mtgItems(m.id).forEach(function (i) {
     n++; var t = tally(i.votes, m), names = function (k) { return Object.keys(i.votes || {}).filter(function (id) { return i.votes[id] === k; }).map(seatName).join(', '); };
     h += '<section class="mitem"><h3>' + n + '. ' + esc(i.title) + (i.presenter ? ' <small>' + esc(i.presenter) + '</small>' : '') + '</h3>' + (i.purpose ? '<p class="mpurp">' + esc(i.purpose) + '</p>' : '') + (i.details ? '<p>' + esc(i.details).replace(/\n/g, '<br>') + '</p>' : '') + (i.notes ? '<p>' + esc(i.notes).replace(/\n/g, '<br>') + '</p>' : '');
@@ -362,6 +380,7 @@ function minutesPdf(m, logo, agenda) {
   pair('Notice', m.notice); pair('Directors present', here.join(', ')); pair('By call or video', rem.join(', ')); pair('Directors absent', abs.join(', ')); pair('Also attending', m.guests); }
   if (!agenda) pair('Quorum', cnt + ' of ' + inOffice + ' directors were present. ' + (cnt >= q ? 'A quorum (' + q + ') was present.' : 'A quorum (' + q + ') was NOT present, so no action could be taken.'));
   y += 6; rule(); y += 12;
+  if (m.summary && !agenda) { para('Summary', { bold: true, size: 11.5, gap: 2 }); para(m.summary, { indent: 16 }); y += 8; }
   var n = 0;
   mtgItems(m.id).forEach(function (i) {
     n++; var t = tally(i.votes, m), names = function (k) { return Object.keys(i.votes || {}).filter(function (id) { return i.votes[id] === k; }).map(seatName).join(', '); };
@@ -713,13 +732,16 @@ Object.assign(A, {
     if (rec) recStart(m, true); // asked for in this same tap, so the microphone prompt shows right away
     mtgSave(m, Object.assign({ status: 'open', called_at: new Date().toISOString(), attendance: att }, rec ? { record_consent: true } : {}), 'Meeting started'); },
   'fu-done': function (t, id) { var i = byId('ed_meeting_items', id); if (!i) return; ask('Mark this follow-up done?', 'Mark Done', function () { return save('ed_meeting_items', Object.assign({}, i, { follow_done: true }), 'Done').then(render); }, i.follow_up); },
-  'mtg-adjourn': function () { var m = mtg(); ask('Adjourn the meeting?', 'Adjourn', function () { if (REC && REC.mid === m.id && REC.state === 'on') recStop(); return mtgSave(m, { status: 'adjourned', adjourned_at: new Date().toISOString() }, 'Adjourned'); }, 'The time is written into the minutes. You can still tidy the notes afterward.'); },
+  'mtg-adjourn': function () { var m = mtg(); ask('Adjourn the meeting?', 'Adjourn', function () { if (REC && REC.mid === m.id && REC.state === 'on') recStop(); return mtgSave(m, { status: 'adjourned', adjourned_at: new Date().toISOString() }, 'Adjourned').then(function (r) { if (r) setTimeout(function () { wrapSheet(r); }, 250); }); }, 'The time is written into the minutes. You can still tidy the notes afterward.'); },
   'mtg-reopen': function () { closeSheet(); mtgSave(mtg(), { status: 'open', adjourned_at: null }, 'Back in session'); },
   'mtg-unlock': function () { var m = mtg(); ask('Unlock these approved minutes?', 'Unlock', function () { return mtgSave(m, { status: 'adjourned', approved_at: null, approved_in: null }, 'Unlocked. They are a draft again.'); }, 'They go back to draft and the board should approve them again at its next meeting.'); },
   'mtg-doc': function (t, id) { var m = (id && byId('ed_meetings', id)) || mtg(); if (m) openMinutes(m); },
   'mtg-print': function (t, id) { var m = byId('ed_meetings', id); if (window.ED_DEMO) { toast('Printing works in the app, not in this demo'); return; } printHtml(minutesHtml(m)); },
   'mtg-pdf': function (t, id) { var m = byId('ed_meetings', id) || mtg(); if (m) sharePdf(m); },
   'mi-new': function () { editItem(null); },
+  'mi-done': function (t, id) { var i = byId('ed_meeting_items', id); if (!i || mtgLocked(mtg())) return; save('ed_meeting_items', Object.assign({}, i, { done_at: i.done_at ? null : new Date().toISOString() }), '').then(render, function () {}); },
+  'mtg-wrap': function () { wrapSheet(mtg()); },
+  'wrap-rate': function (t) { var v = t.getAttribute('data-v'); S.sheet.rating = S.sheet.rating === v ? '' : v; S.sheet.dirty = true; document.querySelectorAll('#layer .rate3 button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-v') === S.sheet.rating)); }); },
   'mi-open': function (t, id) { editItem(byId('ed_meeting_items', id)); },
   vote: function (t, id) { var v = t.getAttribute('data-v'), o = S.sheet.votes || (S.sheet.votes = {}); if (o[id] === v) delete o[id]; else o[id] = v; voteRedraw(); },
   'vote-all': function () { var m = byId('ed_meetings', S.sheet.voteM), here = hereIds(m); S.sheet.votes = {}; (here.length ? here : seats().map(function (b) { return b.id; })).forEach(function (id) { S.sheet.votes[id] = 'yes'; }); voteRedraw(); },

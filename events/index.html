@@ -1229,6 +1229,20 @@ html.iosapp body::before{content:"";position:fixed;top:0;left:0;right:0;height:v
 .transcript .muted{color:#666;padding:8px;margin:0}
 .bguide li > p{color:var(--muted)}
 .list.menu{margin-top:12px}
+.list .row.agrow{padding:0;gap:0;align-items:stretch}
+.agchk{flex:0 0 auto;width:50px;display:grid;place-items:center;border-radius:var(--r) 0 0 var(--r)}
+.agchk i{width:26px;height:26px;border-radius:8px;border:2px solid var(--red);display:grid;place-items:center;color:transparent;background:var(--card)}
+.agchk i svg{width:17px;height:17px;stroke-width:3}
+.agchk[aria-pressed=true] i{background:var(--red-tint);color:var(--red)}
+.agchk:disabled{opacity:.55;cursor:default}
+.agmain{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;padding:12px 14px 12px 2px;text-align:left;color:inherit}
+.agrow.done .t,.agrow.done .s{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px}
+.agrow.done .t{color:var(--muted)}
+.agdone{color:var(--red);font-weight:700}
+.rate3{display:flex;width:100%}
+.rate3 button{flex:1 1 0;min-width:0;padding:0 4px}
+.rate3 button[aria-pressed=true]{background:var(--red);color:#fff}
+.ratetag{font-weight:700;color:var(--ink)}
 .pickbox{padding:0 10px;max-height:46vh;overflow-y:auto}
 .pickbox .pickrow{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:11px 2px;margin:0;align-items:center}
 .pickbox .pickrow:has(input:checked){border-color:var(--line)}
