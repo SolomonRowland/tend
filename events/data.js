@@ -256,7 +256,7 @@ function demoSeed() {
   var t = {}; function T(n) { return t[n] || (t[n] = []); }
   function add(n, row) { row = Object.assign({ id: uuid(), created_at: new Date().toISOString() }, row); T(n).push(row); return row; }
   var today = isoDay(new Date());
-  var org = add('ed_orgs', { name: 'GGG Ministries', about: 'A traveling ministry holding tent revivals, worship nights and prayer gatherings across northern Illinois.', phone: '(555) 555-0100', email: 'office@example.com', website: 'example.org', address: 'PO Box 100, Waterman, IL 60556', giving_link: 'https://example.org/give', timezone: 'America/Chicago' }), O = org.id, me = { id: 'demo-user', email: 'you@example.com' };
+  var org = add('ed_orgs', { policy: { rules: { quorum: 4, per_year: 6, notice_days: 7, notice_how: 'Email' }, docs: [] }, name: 'GGG Ministries', about: 'A traveling ministry holding tent revivals, worship nights and prayer gatherings across northern Illinois.', phone: '(555) 555-0100', email: 'office@example.com', website: 'example.org', address: 'PO Box 100, Waterman, IL 60556', giving_link: 'https://example.org/give', timezone: 'America/Chicago' }), O = org.id, me = { id: 'demo-user', email: 'you@example.com' };
   T('ed_members').push({ org_id: O, user_id: me.id, email: me.email, name: 'Solomon Rowland', role: 'owner', phone: '(555) 555-0100', prefs: {} }, { org_id: O, user_id: 'u2', email: 'pam@example.com', name: 'Pam Hughes', role: 'member' }, { org_id: O, user_id: 'u3', email: 'steve@example.com', name: 'Steve Moss', role: 'member' });
 
   // ---------- Directory

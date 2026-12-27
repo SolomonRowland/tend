@@ -25,7 +25,7 @@ function mtgItems(id) { return T('ed_meeting_items').filter(function (i) { retur
 function mtgLocked(m) { return m.status === 'approved'; }
 function majority(n) { return Math.floor(n / 2) + 1; }
 // 108.15(a): a majority of the directors in office is a quorum unless the bylaws say otherwise, and never less than one third.
-function quorumOf(m) { return (m && m.quorum) || majority(seats().length); }
+function quorumOf(m) { return (m && m.quorum) || +bylawRules().quorum || majority(seats().length); }
 function attOf(m) { return m.attendance || {}; }
 function hereIds(m) { var a = attOf(m); return seats(true).filter(function (b) { return a[b.id] === 'present' || a[b.id] === 'remote'; }).map(function (b) { return b.id; }); }
 function clock(iso) { return iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''; }
@@ -78,8 +78,10 @@ function viewBoard() {
   boardSyncSoon();
   var ss = seats(), draft = past.filter(function (m) { return m.status === 'adjourned'; }).length;
   var mrow = function (m) { return row({ act: 'mtg-open', id: m.id, lead: m.on_date ? '<span class="datebox sm"><small>' + dt(m.on_date).toLocaleDateString('en-US', { month: 'short' }) + '</small><b>' + dt(m.on_date).getDate() + '</b></span>' : '<span class="avatar ic tone-red">' + IC.board + '</span>', title: esc(m.title), sub: esc([fmtTime(m.start_time), String(m.location || '').split(',')[0]].filter(Boolean).join(' · ') || 'Board meeting'), right: mtgTag(m) }); };
-  var h = '<div class="stats three">' + stat('Directors', ss.length) + stat('Quorum', ss.length ? majority(ss.length) : '–') + stat('To Approve', draft, draft > 0) + '</div>';
+  var h = '<div class="stats three">' + stat('Directors', ss.length) + stat('Quorum', ss.length ? (+bylawRules().quorum || majority(ss.length)) : '–') + stat('To Approve', draft, draft > 0) + '</div>';
   h += schemaNote();
+  var rl = rulesLine(), py = +bylawRules().per_year;
+  h += '<div class="list bylawrow">' + row({ act: 'pol-go', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: 'From Your Bylaws', sub: rl ? esc(rl) + (py ? '<br>' + heldThisYear() + ' of ' + py + ' held in ' + TODAY.slice(0, 4) : '') : (isAdmin() ? 'Add your quorum, notice and meetings a year so the app follows them' : 'Not set yet') }) + '</div>';
   if (ss.length < 3) h += '<div class="nstat">' + IC.warn + '<span><b>Illinois needs at least three directors.</b> ' + (isAdmin() ? 'Tap Choose under Board Members before you schedule a meeting.' : 'The account owner adds board members.') + '</span></div>';
   h += secHead('Upcoming') + listBox(up.map(mrow), 'No meeting scheduled. Tap the plus at the top to schedule one from the template.');
   h += secHead('Past Meetings', '', past.length ? String(past.length) : '') + listBox(past.map(mrow), 'Minutes of past meetings will be kept here.');
@@ -209,8 +211,8 @@ function mtgFields(m) {
     { k: 'location', label: 'Address', ph: '123 Main Street, Springfield, IL 62704', def: function () { return (lastMeeting() || {}).location || org().address || ''; }, hint: 'The full street address, city, state and ZIP. It goes into the minutes and opens in Maps.' },
     { k: 'remote', label: 'Call Or Video Link', ph: 'For directors joining remotely', hint: 'Directors on a call where everyone can hear each other count as present.' },
     { k: 'chair', label: 'Chairman', type: 'select', opts: pick(m && m.chair), half: true, hint: 'Leads the meeting.', def: function () { return seatByTitle(/president|chair/i); } }, { k: 'secretary', label: 'Secretary', type: 'select', opts: pick(m && m.secretary), half: true, hint: 'Takes the minutes.', def: function () { return seatByTitle(/secretary/i); } },
-    { k: 'quorum', label: 'Quorum', type: 'int', half: true, def: function () { return n ? majority(n) : ''; } },
-    { k: 'notice', label: 'Notice Given', half: true, ph: 'Email, 7 days' },
+    { k: 'quorum', label: 'Quorum', type: 'int', half: true, def: function () { return +bylawRules().quorum || (n ? majority(n) : ''); } },
+    { k: 'notice', label: 'Notice Given', half: true, ph: bylawRules().notice_days ? (bylawRules().notice_how || 'Email') + ', ' + bylawRules().notice_days + ' days' : 'Email, 7 days' },
     { k: 'invited', label: 'Board Members Expected', type: 'multi', opts: function () { return seats().map(function (b) { return [b.id, b.name]; }); }, def: function () { return seats().map(function (b) { return b.id; }); }, hint: 'Every director should get notice. Untick only someone who has already said they can’t come.' },
     { k: 'guests', label: 'Others Attending', ph: 'Guests, staff, advisors' }].concat(m && (m.status === 'adjourned') ? [{ k: 't_start', label: 'Started At', type: 'time', half: true }, { k: 't_end', label: 'Ended At', type: 'time', half: true }] : []);
 }
@@ -229,6 +231,8 @@ function newMeeting() {
       var rows = agendaTemplate(m.kind).map(function (x, i) { return { id: uuid(), org_id: m.org_id, meeting_id: m.id, sort: i, kind: x[0], title: x[1], presenter: x[2] || '', needs_decision: !!x[3], purpose: x[4] || '', details: '', notes: '', motion: '', moved_by: '', seconded_by: '', votes: {}, result: '', follow_up: '', owner: '', due_on: null, follow_done: false }; });
       Promise.all(rows.map(function (r) { return DB.save('ed_meeting_items', r).then(function (s) { put('ed_meeting_items', s); }); })).then(function () { render(); }, function (e) { toast(errMsg(e)); });
       S.mtg = m.id; window.scrollTo(0, 0);
+      var nd = +bylawRules().notice_days, away = m.on_date ? Math.round((new Date(m.on_date + 'T12:00:00') - new Date(TODAY + 'T12:00:00')) / 864e5) : null;
+      if (nd && away != null && away >= 0 && away < nd) setTimeout(function () { toast('Your bylaws ask for ' + plural(nd, 'day') + ' of notice. This meeting is ' + (away === 0 ? 'today' : 'in ' + plural(away, 'day')) + '.'); }, 900);
       if (m.on_date < TODAY) setTimeout(function () { pastSheet(m); }, 300); // a meeting that already happened: straight to its times and attendance
     } });
 }
@@ -860,3 +864,77 @@ document.addEventListener('change', function (e) { var t = e.target; if (!t) ret
   if (t.getAttribute && t.getAttribute('data-change') === 'rec-import') { var f = t.files && t.files[0], mm = mtg(); t.value = ''; if (f && mm) importAudio(mm, f); return; }
   if (t.id !== 'recok') return; var m = mtg(); if (!m) return; m.record_consent = t.checked; DB.save('ed_meetings', m).then(function (r) { put('ed_meetings', r); }, function () {}); });
 document.addEventListener('submit', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-form') === 'recnote') e.preventDefault(); }, true);
+
+
+/* ---------- Policies And Bylaws (Settings, Ministry)
+   Kept on the ministry record as one small document: org.policy = { rules: {...}, docs: [...] }.
+   rules are the handful of bylaw numbers that govern board meetings, and the Board page and the schedule form read them.
+   docs are the written policies, each started from an outline the ministry fills in. Everyone can read; the owner and admins edit. */
+var POLICY_AREAS = [
+  ['bylaws', 'Bylaws', 'How the ministry is governed: the board, officers, meetings and votes.',
+    'ARTICLE 1. NAME AND PURPOSE\n- Legal name of the ministry\n- Purpose and mission\n\nARTICLE 2. BOARD OF DIRECTORS\n- Number of directors (Illinois needs at least three)\n- How directors are nominated and elected\n- Length of a term and how many terms\n- Filling a vacancy\n- Removing a director\n\nARTICLE 3. MEETINGS\n- How many regular meetings each year\n- Who may call a special meeting\n- Notice: how many days ahead and by what means\n- Quorum: how many directors must be present\n- Votes needed to pass a motion\n- Joining by phone or video\n- Acting without a meeting (written consent of all directors)\n\nARTICLE 4. OFFICERS\n- President or Chair: duties\n- Secretary: duties, keeps the minutes\n- Treasurer: duties, reports on the money\n- How officers are chosen and for how long\n\nARTICLE 5. MONEY\n- Fiscal year\n- Who may sign checks and contracts, and any dollar limit\n- How offerings are counted and deposited\n- Yearly budget and review\n\nARTICLE 6. CONFLICTS OF INTEREST\n- Directors disclose any personal stake and do not vote on it\n\nARTICLE 7. RECORDS\n- Minutes of every meeting, approved at the next one\n- Where records are kept and who may see them\n\nARTICLE 8. AMENDMENTS\n- How these bylaws are changed and the vote required\n\nARTICLE 9. DISSOLUTION\n- Where remaining assets go if the ministry closes'],
+  ['conflict', 'Conflict Of Interest', 'What a director or leader does when they have a personal stake in a decision.',
+    '1. PURPOSE\n- Protect the ministry when a decision could benefit a director, officer or their family\n\n2. WHO THIS COVERS\n- Directors, officers and key staff or volunteers\n\n3. WHAT COUNTS AS A CONFLICT\n- Ownership, employment or family ties to a vendor or other party\n- Gifts or favors from someone doing business with the ministry\n\n4. WHAT TO DO\n- Disclose it to the board before the discussion\n- Leave the room for the discussion and the vote\n- The minutes record the disclosure and who stepped out\n\n5. YEARLY STATEMENT\n- Each director signs a disclosure every year\n\n6. IF THE POLICY IS NOT FOLLOWED\n- How the board responds'],
+  ['money', 'Financial Controls', 'How money is received, counted, spent and reported.',
+    '1. OFFERINGS\n- Two unrelated people count every offering\n- Counts are written down and signed\n- Deposited within how many days, and by whom\n\n2. SPENDING\n- Who may approve a purchase, and up to what amount\n- What needs a board vote\n- Receipts required for every expense\n\n3. BANK ACCOUNTS\n- Who may sign checks\n- Someone other than the signer reviews the statement each month\n\n4. BUDGET AND REPORTS\n- Yearly budget approved by the board\n- Treasurer reports at each meeting\n\n5. DESIGNATED GIFTS\n- How gifts given for a specific purpose are tracked and used\n\n6. HONORARIUMS AND REIMBURSEMENTS\n- How speakers and volunteers are paid back'],
+  ['safety', 'Child And Volunteer Safety', 'Background checks and safe practices for anyone serving.',
+    '1. WHO NEEDS A BACKGROUND CHECK\n- Roles that work with children, youth or money\n- How often checks are renewed\n\n2. WORKING WITH CHILDREN\n- Two adults present at all times\n- Check-in and pick-up steps\n- No one-on-one contact out of sight\n\n3. REPORTING A CONCERN\n- Who to tell and how quickly\n- Illinois mandated reporting duties\n\n4. EVENT SAFETY\n- First aid, weather and emergency plan\n- Who is in charge on site\n\n5. TRAINING\n- What volunteers are taught before they serve'],
+  ['whistle', 'Whistleblower', 'How someone can report a problem without fear of payback.',
+    '1. PURPOSE\n- Anyone can report suspected wrongdoing in good faith\n\n2. HOW TO REPORT\n- Who receives a report, and a second person if the first is involved\n\n3. NO RETALIATION\n- No one is punished for an honest report\n\n4. HOW A REPORT IS HANDLED\n- Who looks into it and how the board is told\n\n5. CONFIDENTIALITY\n- Kept as private as the law allows'],
+  ['records', 'Record Keeping', 'What records are kept, for how long, and where.',
+    '1. PERMANENT RECORDS\n- Articles of incorporation, bylaws, board minutes, IRS determination letter\n\n2. FINANCIAL RECORDS\n- Bank statements, receipts and giving records: how many years\n\n3. PEOPLE RECORDS\n- Volunteer applications and background checks: how long, and who may see them\n\n4. WHERE RECORDS LIVE\n- Paper and digital locations, and who has access\n\n5. DESTROYING RECORDS\n- How and when, and never while a dispute or review is open'],
+  ['other', 'Other Policy', 'Anything else your ministry wants written down.', '1. PURPOSE\n\n2. WHO THIS COVERS\n\n3. THE POLICY\n\n4. WHO IS RESPONSIBLE']];
+function policyOf() { var p = (org() || {}).policy; p = p && typeof p === 'object' ? p : {}; return { rules: p.rules && typeof p.rules === 'object' ? p.rules : {}, docs: Array.isArray(p.docs) ? p.docs : [] }; }
+function bylawRules() { return policyOf().rules; }
+function policySave(p, msg) {
+  var o = org();
+  return busy(DB.updateOrg(o.id, { policy: p }), msg || 'Saved').then(function () { o.policy = p; }, function (e) {
+    if (/policy/i.test(String(e && e.message)) && /column|schema cache/i.test(String(e && e.message))) toast('Run schema.sql again first. Policies need the newest database.'); throw e; });
+}
+function noticeText(r) { return r.notice_days ? plural(+r.notice_days, 'day') + ' notice' + (r.notice_how ? ' by ' + String(r.notice_how).toLowerCase() : '') : ''; }
+function heldThisYear() { var y = TODAY.slice(0, 4); return T('ed_meetings').filter(function (m) { return (m.status === 'adjourned' || m.status === 'approved') && String(m.on_date || '').slice(0, 4) === y; }).length; }
+function rulesLine() {
+  var r = bylawRules(), out = [];
+  if (r.quorum) out.push('Quorum ' + r.quorum); if (r.notice_days) out.push(noticeText(r)); if (r.per_year) out.push(plural(+r.per_year, 'meeting') + ' a year');
+  return out.join(' · ');
+}
+function policySection() {
+  var p = policyOf(), r = p.rules, can = isAdmin(), has = r.quorum || r.notice_days || r.per_year;
+  var h = secHead('Board Meeting Rules', can ? '<button class="link" data-a="pol-rules">' + (has ? 'Edit' : 'Add') + '</button>' : '') + '<div class="card">' +
+    (has ? kv([['Quorum', r.quorum ? r.quorum + ' directors' : ''], ['Notice', noticeText(r)], ['Regular Meetings', r.per_year ? r.per_year + ' a year' : '']]) : '<p class="muted">' + (can ? 'Add the numbers your bylaws set for board meetings.' : 'Not set yet. The owner or an admin can add them.') + '</p>') +
+    '<p class="small muted">Taken from your bylaws. New board meetings start with this quorum, the app warns you when a meeting is scheduled with too little notice, and the Board page counts meetings held this year.</p></div>';
+  h += secHead('Policies And Bylaws', can ? '<button class="link" data-a="pol-add">Add</button>' : '', p.docs.length ? String(p.docs.length) : '') +
+    listBox(p.docs.map(function (d) { var a = POLICY_AREAS.find(function (x) { return x[0] === d.area; }) || POLICY_AREAS[POLICY_AREAS.length - 1];
+      return row({ act: 'pol-open', id: d.id, lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: esc(d.title || a[1]), sub: esc([a[1], d.at ? 'Updated ' + fmtDay(d.at.slice(0, 10), { month: 'short', day: 'numeric', year: 'numeric' }) : ''].filter(Boolean).join(' · ')) }); }),
+      can ? 'Nothing written yet. Tap Add and start from an outline for bylaws, conflicts of interest, money, safety and more.' : 'No policies have been added yet.') +
+    '<p class="small muted">The outlines are a starting list of headings to fill in with your own wording. They are not legal advice. Have an attorney review bylaws before the board adopts them.</p>';
+  return h;
+}
+function policyEdit(d, isNew) {
+  var fields = [{ k: 'title', label: 'Title', auto: !isNew }, { k: 'area', label: 'Area', type: 'select', opts: POLICY_AREAS.map(function (a) { return [a[0], a[1]]; }), half: true }, { k: 'adopted', label: 'Adopted On', type: 'date', half: true, ph: 'Not adopted yet' }, { k: 'body', label: 'Text', type: 'textarea', hint: 'Keep the headings, then replace each line with your own wording.' }];
+  openSheet(function () { return '<h3>' + (isNew ? 'New Policy' : 'Edit Policy') + '</h3><div class="polform">' + formBody(fields, d) + '</div>' + sheetFoot(!isNew); }, function () {
+    var v = readForm(fields, {}); if (!String(v.title || '').trim()) { sheetErr('Please fill in Title.'); return; }
+    var p = policyOf(), row_ = { id: d.id, title: String(v.title).trim().slice(0, 120), area: v.area || 'other', adopted: v.adopted || '', body: String(v.body || '').slice(0, 30000), at: new Date().toISOString() };
+    p.docs = p.docs.filter(function (x) { return x.id !== d.id; }).concat([row_]).sort(function (a, b) { return String(a.title).localeCompare(b.title); });
+    return policySave(p).then(function () { closeSheet(); render(); }).catch(function () {});
+  }, { del: isNew ? null : function () { ask('Delete “' + d.title + '”?', 'Delete', function () { var p = policyOf(); p.docs = p.docs.filter(function (x) { return x.id !== d.id; }); return policySave(p, 'Deleted').then(function () { closeSheet(); render(); }); }, 'This can’t be undone.'); } });
+}
+Object.assign(A, {
+  'pol-rules': function () {
+    var r = bylawRules(), n = seats().length, fields = [{ k: 'quorum', label: 'Quorum', type: 'int', half: true, ph: n ? String(majority(n)) : '' }, { k: 'per_year', label: 'Regular Meetings A Year', type: 'int', half: true, ph: '4' }, { k: 'notice_days', label: 'Days Of Notice', type: 'int', half: true, ph: '7' }, { k: 'notice_how', label: 'Notice Sent By', type: 'select', half: true, opts: ['Email', 'Text', 'Mail', 'Phone', 'Email Or Text'] }];
+    openSheet(function () { return '<h3>Board Meeting Rules</h3><p class="lead">Copy these from your bylaws. Leave one empty if your bylaws don’t say.</p>' + formBody(fields, Object.assign({ notice_how: 'Email' }, r)) + sheetFoot(false); }, function () {
+      var v = readForm(fields, {}), p = policyOf(), q = Math.max(0, Math.min(99, parseInt(v.quorum, 10) || 0));
+      if (q && n && q < Math.ceil(n / 3)) { sheetErr('Illinois does not allow a quorum under a third of the directors. With ' + n + ' directors that is at least ' + Math.ceil(n / 3) + '.'); return; }
+      p.rules = { quorum: q || null, per_year: Math.max(0, Math.min(52, parseInt(v.per_year, 10) || 0)) || null, notice_days: Math.max(0, Math.min(90, parseInt(v.notice_days, 10) || 0)) || null, notice_how: v.notice_how || 'Email' };
+      return policySave(p).then(function () { closeSheet(); render(); }).catch(function () {});
+    });
+  },
+  'pol-add': function () { openSheet(function () { return '<h3>Add A Policy</h3><p class="lead">Each one starts with an outline of headings to fill in.</p><div class="list">' + POLICY_AREAS.map(function (a) { return row({ act: 'pol-new', id: a[0], lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: a[1], sub: a[2] }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
+  'pol-new': function (t, id) { var a = POLICY_AREAS.find(function (x) { return x[0] === id; }); closeSheet(); policyEdit({ id: uuid(), title: a[0] === 'other' ? '' : a[1] + (a[0] === 'bylaws' ? '' : ' Policy'), area: a[0], adopted: '', body: a[3] }, true); },
+  'pol-open': function (t, id) {
+    var d = policyOf().docs.find(function (x) { return x.id === id; }); if (!d) return;
+    openSheet(function () { return '<h3>' + esc(d.title) + '</h3><p class="lead">' + esc(d.adopted ? 'Adopted ' + fmtDay(d.adopted, { month: 'long', day: 'numeric', year: 'numeric' }) : 'Draft · not adopted yet') + '</p><div class="poltext">' + esc(d.body || 'Nothing written yet.') + '</div><div class="acts"><button class="btn ghost" data-a="copy" data-v="' + esc(d.body || '') + '">Copy Text</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button>' + (isAdmin() ? '<button class="btn" data-a="pol-edit" data-id="' + esc(d.id) + '">Edit</button>' : '') + '</div>'; });
+  },
+  'pol-edit': function (t, id) { var d = policyOf().docs.find(function (x) { return x.id === id; }); if (d) { closeSheet(); policyEdit(d, false); } },
+  'pol-go': function () { S.prevTab = S.tab; S.tab = 'settings'; S.setSec = 'policy'; render(); window.scrollTo(0, 0); }
+});

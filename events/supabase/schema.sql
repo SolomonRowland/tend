@@ -1,4 +1,4 @@
--- Gather & Govern database (version 29).
+-- Gather & Govern database (version 30).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -428,6 +428,7 @@ create index if not exists ed_cards_event_idx on public.ed_cards (event_id);
 -- version 22: phone notifications (tables ed_push, ed_push_keys and ed_cron, at the end)
 -- version 23: six small indexes that keep deletes quick as the data grows (at the end)
 -- version 24: board meeting minutes (tables ed_board, ed_meetings, ed_meeting_items and the ed-board storage folder, at the end)
+-- version 30: policies, bylaws and board meeting rules kept on the ministry (ed_orgs.policy)
 -- version 29: offerings given to the ministry outside any event (table ed_gifts, at the end)
 -- version 28: a ministry to-do list for work that is not part of an event (table ed_todos, at the end);
 --             an Admin access level between the owner and team logins (ed_is_admin, ed_set_role)
@@ -472,6 +473,8 @@ alter table public.ed_items add column if not exists needs_check boolean not nul
 alter table public.ed_orgs add column if not exists auto_remind boolean not null default false;
 alter table public.ed_orgs add column if not exists notify_seen_at timestamptz;
 alter table public.ed_orgs add column if not exists notify_channels text not null default '';
+-- version 30: { rules: {quorum, notice_days, notice_how, per_year}, docs: [{id, title, area, adopted, body, at}] }
+alter table public.ed_orgs add column if not exists policy jsonb not null default '{}'::jsonb check (jsonb_typeof(policy) = 'object' and pg_column_size(policy) < 600000);
 create table if not exists public.ed_notify_log (
   id bigserial primary key,
   org_id uuid not null references public.ed_orgs (id) on delete cascade,
@@ -888,7 +891,7 @@ create policy ed_event_equipment_all on public.ed_event_equipment for all to aut
 -- ---------- grants
 revoke all on public.ed_orgs, public.ed_members, public.ed_invites from authenticated;
 grant select on public.ed_orgs, public.ed_members to authenticated;
-grant update (name, website, email, phone, address, about, giving_link, timezone, logo, auto_remind, tax_id) on public.ed_orgs to authenticated;
+grant update (name, website, email, phone, address, about, giving_link, timezone, logo, auto_remind, tax_id, policy) on public.ed_orgs to authenticated;
 grant update (name, phone, prefs) on public.ed_members to authenticated;
 grant select, delete on public.ed_invites to authenticated;
 grant select, insert, update, delete on public.ed_people, public.ed_vendors, public.ed_contacts, public.ed_equipment,
