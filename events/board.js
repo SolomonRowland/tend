@@ -209,8 +209,8 @@ function mtgFields(m) {
     { k: 'location', label: 'Address', ph: '123 Main Street, Springfield, IL 62704', def: function () { return (lastMeeting() || {}).location || org().address || ''; }, hint: 'The full street address, city, state and ZIP. It goes into the minutes and opens in Maps.' },
     { k: 'remote', label: 'Call Or Video Link', ph: 'For directors joining remotely', hint: 'Directors on a call where everyone can hear each other count as present.' },
     { k: 'chair', label: 'Chairman', type: 'select', opts: pick(m && m.chair), half: true, hint: 'Leads the meeting.', def: function () { return seatByTitle(/president|chair/i); } }, { k: 'secretary', label: 'Secretary', type: 'select', opts: pick(m && m.secretary), half: true, hint: 'Takes the minutes.', def: function () { return seatByTitle(/secretary/i); } },
-    { k: 'quorum', label: 'Quorum', type: 'int', half: true, def: function () { return n ? majority(n) : ''; }, hint: 'Directors needed to do business. The law’s default is more than half of the ' + (n || '') + ' in office; your bylaws may set another number, never under a third.' },
-    { k: 'notice', label: 'Notice Given', half: true, ph: 'Emailed 7 days before', hint: 'How and when directors were told, as your bylaws require.' },
+    { k: 'quorum', label: 'Quorum', type: 'int', half: true, def: function () { return n ? majority(n) : ''; } },
+    { k: 'notice', label: 'Notice Given', half: true, ph: 'Email, 7 days' },
     { k: 'invited', label: 'Board Members Expected', type: 'multi', opts: function () { return seats().map(function (b) { return [b.id, b.name]; }); }, def: function () { return seats().map(function (b) { return b.id; }); }, hint: 'Every director should get notice. Untick only someone who has already said they can’t come.' },
     { k: 'guests', label: 'Others Attending', ph: 'Guests, staff, advisors' }].concat(m && (m.status === 'adjourned') ? [{ k: 't_start', label: 'Started At', type: 'time', half: true }, { k: 't_end', label: 'Ended At', type: 'time', half: true }] : []);
 }

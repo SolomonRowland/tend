@@ -1077,6 +1077,9 @@ body.desk .scrim.searchsheet{align-items:stretch;justify-content:flex-end}
 .setgrp .list,.helpgrp .list{margin-top:0}
 .setgrp .row .avatar.ic svg,.helprow .avatar.ic svg{width:18px;height:18px}
 .setfoot{margin-top:22px}
+/* Tick boxes that sit two to a row are all one height. A long name stays on one line and ends in dots. */
+.multi:not(.one) .cbx{height:48px;min-height:48px;padding:0 10px;gap:8px;font-size:14px}
+.multi:not(.one) .cbx span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* The buttons at the foot of a form stay on screen while it scrolls. They keep clear of the bottom edge and the
    iPhone home bar; the Home Screen app reports no bottom inset, so it gets a fixed allowance. */
 .sheet .acts{padding-bottom:calc(14px + var(--safe-bot))}
