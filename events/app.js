@@ -1,4 +1,4 @@
-/* Gather & Govern: screens.
+/* Moed Ready: screens.
    Ministry level: Events, Directory and Account (bottom tabs).
    Each event opens in its own workspace with tabs for the sections it uses.
    Public pages (no account): #/e/<slug> to sign up, #/c/<slug> connection card. */
@@ -44,8 +44,8 @@ function errMsg(e) {
   if (/password should be|weak password/i.test(m)) return 'Use a password with at least 8 characters.';
   if (/email not confirmed/i.test(m)) return 'Confirm your email first, then sign in.';
   if (/failed to fetch|network|load failed/i.test(m)) return 'Can’t connect right now. Check your connection and try again.';
-  if (/column/i.test(m) && /schema cache/i.test(m)) return 'That didn’t save because the app and its database are out of step. Send a screenshot of this to whoever set up Gather & Govern. (' + m + ')';
-  if (/does not exist|schema cache/i.test(m)) return 'The database needs an update before this will work. Whoever set up Gather & Govern can fix it by running the latest schema.sql in Supabase.';
+  if (/column/i.test(m) && /schema cache/i.test(m)) return 'That didn’t save because the app and its database are out of step. Send a screenshot of this to whoever set up Moed Ready. (' + m + ')';
+  if (/does not exist|schema cache/i.test(m)) return 'The database needs an update before this will work. Whoever set up Moed Ready can fix it by running the latest schema.sql in Supabase.';
   if (/duplicate key|unique/i.test(m)) return 'That’s already been added.';
   return m || 'Something went wrong. Try again.';
 }
@@ -56,7 +56,7 @@ var IC = {
   check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   more: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
-  // the Gather & Govern mark: a table with eight seats around it
+  // the Moed Ready mark: a table with eight seats around it
   logo: '<svg width="20" height="20" viewBox="0 0 120 120" fill="currentColor" aria-hidden="true"><circle cx="60" cy="60" r="22"/><circle cx="60.0" cy="18.0" r="7"/><circle cx="89.7" cy="30.3" r="7"/><circle cx="102.0" cy="60.0" r="7"/><circle cx="89.7" cy="89.7" r="7"/><circle cx="60.0" cy="102.0" r="7"/><circle cx="30.3" cy="89.7" r="7"/><circle cx="18.0" cy="60.0" r="7"/><circle cx="30.3" cy="30.3" r="7"/></svg>',
   tent: '<svg width="20" height="20" viewBox="100 80 312 316" fill="currentColor" aria-hidden="true"><path d="M252 84C262 128 300 164 398 180L388 190C390 250 396 316 404 390H390C378 318 364 254 354 214Q256 232 158 214C148 254 134 318 122 390H108C116 316 122 250 124 190L114 180C206 164 242 128 252 84Z"/><path d="M178 290H334L340 304H172Z"/><rect x="184" y="302" width="11" height="70" rx="5"/><rect x="317" y="302" width="11" height="70" rx="5"/><rect x="214" y="302" width="9" height="50" rx="4" opacity=".75"/><rect x="289" y="302" width="9" height="50" rx="4" opacity=".75"/></svg>',
   cal: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
@@ -871,7 +871,7 @@ function savePassword(email, pw) {
 }
 function viewAuth() {
   var up = S.authMode === 'up', reset = S.authMode === 'reset';
-  var intro = '<div class="auth"><div class="logo">' + IC.logo + '</div><h1>Gather &amp; Govern</h1>' +
+  var intro = '<div class="auth"><div class="logo">' + IC.logo + '</div><h1>Moed Ready</h1>' +
     '<p class="lead">Plan every event your ministry runs, from the annual tent revival to a monthly board meeting: people, speakers, worship, vendors, equipment, food, money and follow-up.</p>';
   var demo = '<div class="card" style="margin-top:24px"><b>Just Looking?</b><p class="small muted" style="margin:4px 0 10px">Open a demo ministry with sample events. Nothing you change there is saved to an account.</p><button class="btn ghost sm" data-a="try-demo">Try The Demo</button></div></div>';
   // Default: sign in (or create an account) with a code texted to your phone. No password to remember.
@@ -907,7 +907,7 @@ function otpErr(e) {
   return errMsg(e);
 }
 function viewSetup() {
-  return head('Gather & Govern', '', '', '<button class="link" data-a="signout">Sign Out</button>') + '<main>' +
+  return head('Moed Ready', '', '', '<button class="link" data-a="signout">Sign Out</button>') + '<main>' +
     '<h1>Set Up Your Ministry</h1><p class="lead">This login will belong to one ministry. Start a new ministry account, or join one with an invite link.</p>' +
     '<div class="card"><h2>Start A Ministry</h2><form data-form="create-org" class="fgrid">' +
     '<div class="fld"><label for="o_name">Ministry Name</label><input class="inp" id="o_name" name="name" placeholder="GGG Ministries" required></div>' +
@@ -1559,7 +1559,7 @@ function settingsMenu(cur) {
     (DB.mode === 'demo' ? row({ act: 'reset-demo', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.box + '</span>', title: 'Reset The Demo', sub: 'Put the sample ministry back the way it started' }) : '') +
     row({ act: 'signout', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.back + '</span>', title: 'Sign Out', sub: esc(S.user.email || '') }) +
     row({ act: 'leave-org', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and people' }) + '</div></div>' +
-  '<p class="small muted center setfoot">Gather &amp; Govern · ' + esc(APP_VER) + '</p>';
+  '<p class="small muted center setfoot">Moed Ready · ' + esc(APP_VER) + '</p>';
 }
 function viewSettings() {
   var o = S.acct.org, desk = isDesk(), sec = S.setSec || (desk ? 'me' : '');
@@ -1864,7 +1864,7 @@ function icsDay(d) { return String(d).replace(/-/g, ''); }
 function icsTime(d, t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return icsDay(d) + 'T' + (m ? ('0' + m[1]).slice(-2) + m[2] : '0000') + '00'; }
 // The same rules as the ed-cal function: sessions if the event has them, otherwise each day at the event's times, otherwise all-day.
 function icsBuild(calName, evs, extra) {
-  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gather & Govern//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + icsEsc(calName), 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Moed Ready//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + icsEsc(calName), 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   var add = function (uid, title, d, st, et, loc, desc) {
     if (!d) return;
@@ -2424,7 +2424,7 @@ function docBuild(k) {
   }
   var headHtml = '<header class="phead">' + (o.logo ? '<img src="' + esc(o.logo) + '" alt="">' : '') + '<div><div class="pmin">' + esc(o.name || '') + '</div><h1>' + esc(e.title) + '</h1><div class="pmeta">' + esc(title + ' · ' + [fmtRange(e.starts_on, e.ends_on), e.place].filter(Boolean).join(' · ')) + '</div></div></header>';
   var text = [e.title + ' · ' + title, [fmtRange(e.starts_on, e.ends_on), e.time_label, e.place].filter(Boolean).join(' · ')].concat(T2).join('\n');
-  return { title: title, html: '<div class="printdoc">' + headHtml + H.join('') + '<footer>Printed ' + esc(fmtLong(TODAY)) + ' · Gather &amp; Govern</footer></div>', text: text };
+  return { title: title, html: '<div class="printdoc">' + headHtml + H.join('') + '<footer>Printed ' + esc(fmtLong(TODAY)) + ' · Moed Ready</footer></div>', text: text };
 }
 function openDoc(k) {
   var d = docBuild(k);
@@ -2537,10 +2537,10 @@ function pushCard() {
   var on = pushOnHere(), denied = pushReady() && Notification.permission === 'denied', iosFirst = isIOS() && !isStandalone();
   var body;
   if (DB.mode === 'demo') body = '<p class="small muted">Phone notifications work once you sign in to your own ministry. The demo can’t send them.</p>';
-  else if (iosFirst) body = '<p class="small muted">On iPhone, notifications only work from the Home Screen app.</p><ol class="steps small"><li>In Safari, tap the Share button (the square with the arrow).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open Gather &amp; Govern from your Home Screen and come back here.</li></ol>';
+  else if (iosFirst) body = '<p class="small muted">On iPhone, notifications only work from the Home Screen app.</p><ol class="steps small"><li>In Safari, tap the Share button (the square with the arrow).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open Moed Ready from your Home Screen and come back here.</li></ol>';
   else if (!pushReady()) body = '<p class="small muted">This browser can’t show notifications. Try Chrome, Edge or Safari, or the Home Screen app.</p>';
   else if (on) body = '<div class="nstat on">' + IC.check + '<span><b>On for this ' + (isPhoneish() ? 'phone' : 'device') + '.</b> You’ll get a pop-up for the same notices you chose below.</span></div><div class="btnrow"><button class="btn sm ghost" data-a="notify-test">Send Me A Test</button><button class="btn sm plain" data-a="push-off">Turn Off</button></div>';
-  else if (denied) body = '<p class="small muted">Notifications are blocked for Gather &amp; Govern. Turn them on in your ' + (isIOS() ? 'iPhone’s Settings, under Notifications' : 'browser’s site settings') + ', then come back and tap Turn On.</p><div class="btnrow"><button class="btn sm" data-a="push-on">Turn On</button></div>';
+  else if (denied) body = '<p class="small muted">Notifications are blocked for Moed Ready. Turn them on in your ' + (isIOS() ? 'iPhone’s Settings, under Notifications' : 'browser’s site settings') + ', then come back and tap Turn On.</p><div class="btnrow"><button class="btn sm" data-a="push-on">Turn On</button></div>';
   else body = '<p class="small muted">Get a pop-up on this ' + (isPhoneish() ? 'phone' : 'device') + ' for new sign-ups and connection cards, tasks due and events coming up, the same notices you choose below.</p><div class="btnrow"><button class="btn sm" data-a="push-on">Turn On</button></div>';
   return secHead('Notifications') + '<div class="card pushcard"><h3>' + IC.bell + ' Phone Notifications</h3>' + body + (PUSH.state ? '<p class="small ' + (PUSH.bad ? 'danger' : 'muted') + '">' + esc(PUSH.state) + '</p>' : '') + '</div>';
 }
@@ -2582,22 +2582,22 @@ function setBadge() {
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
 // The build number counts up by one each release and matches the cache name in sw.js. People see it as 7.9, 8.0, 8.1.
-var APP_BUILD = 85, APP_VER = 'Version ' + verNum(APP_BUILD);
+var APP_BUILD = 86, APP_VER = 'Version ' + verNum(APP_BUILD);
 function verNum(n) { return (n / 10).toFixed(1); }
 document.addEventListener('input', function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute('data-dt')) { if (t.value) t.removeAttribute('data-empty'); else t.setAttribute('data-empty', '1'); } }, true);
 var CHANGES = [
-  ['2026-12-28', ['The table in the middle of the app icon is bigger, so it reads as a table with seats around it']],
+  ['2026-12-28', ['The app is now called Moed Ready. Moed is the Hebrew word for an appointed gathering. Your data and sign-in are the same', 'The table in the middle of the app icon is bigger, so it reads as a table with seats around it']],
   ['2026-12-27', ['Settings has Policies And Bylaws: start bylaws or a policy from an outline and keep them in one place', 'Board Meeting Rules from your bylaws (quorum, notice, meetings a year) now fill in new board meetings and show on the Board page', 'Tick boxes in forms are all one size, with a long name shortened to fit on one line', 'Scheduling a board meeting: Chairman and Secretary are dropdowns of your board members, filled in from their titles', 'Schedule A Board Meeting: Date and Time sit side by side, Kind is now Meeting Type, and the buttons at the bottom have room on iPhone', 'Empty date and time boxes say Choose a date or Choose a time', 'A new board meeting is named for its month and year, like January 2027 Board Meeting', 'On iPhone, pop-up pages start a little lower so the title is clear of the blur at the top', 'Ministry has a Giving page: your online giving link with a QR code, and every offering in one list', 'Record an offering for an event or for the ministry itself, from the plus on the Giving page', 'Team And Access and Back Up Your Data are now for the owner and admins only. Board members see everything else', 'Tent & Table is now Gather & Govern, with a new icon: a table with seats around it. Your data and sign-in are the same', 'Settings is laid out in clear groups: Ministry, Profile, Help, App and Account, with Update App right on the first page', 'Version numbers now read like 7.9, and Version History shows which versions each set of changes came in', 'Ministry has a To-Do list for work that isn’t part of an event. Assign a to-do and it shows in that person’s My Stuff', 'Inside an event, the white plus at the top adds to whatever page you are on', 'Each board agenda item shows its notes as bullet points, with a box to add one. General Notes has its own section', 'Board recordings keep the audio and your notes. The typed-out words are turned off', 'The Prayer Team contact type is now Prayer', 'Two contacts can no longer share a phone number or an email. Saving one that matches tells you who already has it', 'People flags contacts that already share a phone or email, with Duplicates in the type list', 'Giving a contact the Board type puts them on the Board page right away, and taking it off removes them', 'Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
-  ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Gather & Govern logo with Updating and three dots, and so does Update App']],
+  ['2026-12-15', ['Dark mode: Settings, Appearance. Pick Light, Dark or Automatic', 'Deleting a task, sign-up or other row shows Undo for a few seconds instead of asking first', 'On a phone, slide a row to the left to delete it', 'Home shows how to add the app to your Home Screen, if you haven’t yet', 'Phone notifications: turn them on in Settings, Notifications, and get a pop-up for new sign-ups and cards, tasks due and events coming up', 'The app icon shows how many of your tasks are still open', 'Pull down to update now shows the Moed Ready logo with Updating and three dots, and so does Update App']],
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
   ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
   ['2026-11-25', ['Sign in screen: Create Account and Sign In side by side, Show Password, and your phone can save the login', 'A desktop layout: a sidebar, cards side by side, and forms in a panel on the right', 'Cards and tiles never touch or overlap']]];
-var CHG_VERS = { '2026-12-28': [85, 85], '2026-12-27': [67, 84], '2026-12-26': [64, 66] }; // first and last build that went out on a date, where known. Add a row with each new date.
+var CHG_VERS = { '2026-12-28': [85, 86], '2026-12-27': [67, 84], '2026-12-26': [64, 66] }; // first and last build that went out on a date, where known. Add a row with each new date.
 function versionSection() {
   var v = S.verCheck || {};
-  return secHead('This Version') + '<div class="card vercard"><div class="sheethead"><span class="avatar ic tone-red">' + IC.check + '</span><div><h3>' + esc(APP_VER) + '</h3><p class="lead">Gather &amp; Govern</p></div></div><p class="small muted">' +
+  return secHead('This Version') + '<div class="card vercard"><div class="sheethead"><span class="avatar ic tone-red">' + IC.check + '</span><div><h3>' + esc(APP_VER) + '</h3><p class="lead">Moed Ready</p></div></div><p class="small muted">' +
     (v.busy ? 'Checking for a newer version…' : v.newer ? '<b>A newer version is ready.</b> Tap Update App.' : v.done ? 'You have the newest version.' : 'Tap Update App to get the newest version.') + '</p>' +
     '<div class="btnrow"><button class="btn sm" data-a="update-app">Update App</button><button class="btn sm ghost" data-a="check-ver">Check For Updates</button></div>' +
     '<p class="small muted">In the Home Screen app you can also pull down from the top of any page to refresh.</p></div>' +
@@ -2653,7 +2653,7 @@ function helpSection() {
     '<label class="search block">' + IC.search + '<input type="search" placeholder="Search the guides, like volunteers or RSVP" data-input="help-q" aria-label="Search the guides" autocomplete="off"></label>' +
     H.groups.map(function (g) { return '<div class="helpgrp"><h4 class="setgh">' + esc(g.t) + '</h4><div class="list">' + g.ids.filter(function (k) { return H.guides[k]; }).map(function (k) { return helpRow(k, H.guides[k]); }).join('') + '</div></div>'; }).join('') +
     '<p class="small muted hnone" hidden>No guides match that. Try a shorter word.</p>' +
-    '<div class="helpgrp"><h4 class="setgh">Video</h4><div class="list">' + row({ act: 'tour', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.cal + '</span>', title: 'Watch The Quick Tour', sub: 'Two minutes on what Gather & Govern does' }) + '</div></div>';
+    '<div class="helpgrp"><h4 class="setgh">Video</h4><div class="list">' + row({ act: 'tour', id: 'x', lead: '<span class="avatar ic tone-red">' + IC.cal + '</span>', title: 'Watch The Quick Tour', sub: 'Two minutes on what Moed Ready does' }) + '</div></div>';
 }
 function helpGuide(k) {
   var H = window.ED_HELP, g = H && H.guides[k]; if (!g) return;
@@ -2760,7 +2760,7 @@ function pubGoal(e) {
   var g = num(e.volunteer_goal), n = Math.min(g, num(e.volunteer_count)), pct = Math.round(100 * n / g);
   return '<div class="card pgoal"><div class="g-top"><div><div class="g-k">Volunteers</div><div class="g-v"><b>' + n + '</b> of ' + g + ' signed up</div></div><div class="g-side">' + (g - n > 0 ? 'We need <b>' + (g - n) + '</b> more' : 'Thank you!') + '</div></div><div class="cd-bar"><i style="width:' + pct + '%"></i></div></div>';
 }
-function backLink() { return S.user || window.ED_DEMO ? '<p class="center"><a href="#" data-a="leave-pub" class="small">Back To Gather &amp; Govern</a></p>' : ''; }
+function backLink() { return S.user || window.ED_DEMO ? '<p class="center"><a href="#" data-a="leave-pub" class="small">Back To Moed Ready</a></p>' : ''; }
 function viewPublic() {
   if (S.pubErr) return '<main class="auth"><div class="logo">' + IC.logo + '</div><h1>Not Found</h1><p class="lead">' + esc(S.pubErr) + '</p>' + backLink() + '</main>';
   if (!S.pub) return '<main class="auth"><p class="muted">Loading…</p></main>';
@@ -3043,13 +3043,13 @@ function backupFiles() {
       T('ed_budget').map(function (b) { return [b.year, b.name, b.planned, b.event_id ? (ev[b.event_id] || {}).title || '' : '', b.notes]; }))
   ];
   var o = Object.assign({}, org()); delete o.logo;
-  files.push({ name: 'full-backup.json', data: JSON.stringify({ app: 'Gather & Govern', made: new Date().toISOString(), ministry: o, tables: S.db }, null, 1) });
-  files.push({ name: 'READ ME.txt', data: 'Gather & Govern backup of ' + (org().name || 'your ministry') + ', made ' + new Date().toLocaleString('en-US') + '.\r\n\r\nEach .csv file opens in Excel, Numbers or Google Sheets.\r\nfull-backup.json is a complete copy of every record, for restoring or moving to another system.\r\nKeep this file somewhere safe: it has names, phone numbers and prayer requests.\r\n' });
+  files.push({ name: 'full-backup.json', data: JSON.stringify({ app: 'Moed Ready', made: new Date().toISOString(), ministry: o, tables: S.db }, null, 1) });
+  files.push({ name: 'READ ME.txt', data: 'Moed Ready backup of ' + (org().name || 'your ministry') + ', made ' + new Date().toLocaleString('en-US') + '.\r\n\r\nEach .csv file opens in Excel, Numbers or Google Sheets.\r\nfull-backup.json is a complete copy of every record, for restoring or moving to another system.\r\nKeep this file somewhere safe: it has names, phone numbers and prayer requests.\r\n' });
   return files;
 }
 function downloadBackup() {
   if (window.ED_DEMO) { toast('Downloads work in the installed app'); return; }
-  var name = 'gather-and-govern-backup-' + TODAY + '.zip';
+  var name = 'moed-ready-backup-' + TODAY + '.zip';
   downloadBlob(name, makeZip(backupFiles())); lset('ed.backup.at', String(Date.now())); render(); toast('Backup saved');
 }
 function downloadBlob(name, blob) {
@@ -3171,7 +3171,7 @@ var A = {
   'cal-off': function () { var c = calRow(); ask('Turn off your calendar link?', 'Turn Off', function () { return remove('ed_cal', c.id, 'Calendar link turned off').then(function () { render(); }); }, 'Calendars using it stop updating. You can turn it on again anytime.'); },
   'cal-file': function () {
     var evs = events().filter(function (e) { return (e.ends_on || e.starts_on || '0') >= addDays(TODAY, -30); });
-    var blob = new Blob([icsBuild(org().name + ' · Gather & Govern', evs, calMine())], { type: 'text/calendar' }), a = document.createElement('a');
+    var blob = new Blob([icsBuild(org().name + ' · Moed Ready', evs, calMine())], { type: 'text/calendar' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = (org().name || 'events').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase() + '-calendar.ics'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     toast('Calendar file downloaded. Open it to add the events.');
   },

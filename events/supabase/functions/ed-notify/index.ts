@@ -1,4 +1,4 @@
-// Tent & Table: automatic texts and emails.
+// Moed Ready: automatic texts and emails.
 //
 // Runs every 15 minutes from pg_cron (see ../../notify-schedule.sql). Each run, for every ministry:
 //   right away   new sign-ups and connection cards, to members who turned those on
@@ -42,7 +42,7 @@ async function vapid() {
 // One notice to every phone a login turned notifications on for. A phone that was reset or uninstalled is forgotten.
 async function sendPush(m: any) {
   const body = String(m.text || '').replace(/\n\nhttps?:\/\/\S+\s*$/, '').trim();
-  const payload = JSON.stringify({ title: m.subject || 'Tent & Table', body: body.length > 240 ? body.slice(0, 237) + '…' : body, tag: m.kind, url: './' });
+  const payload = JSON.stringify({ title: m.subject || 'Moed Ready', body: body.length > 240 ? body.slice(0, 237) + '…' : body, tag: m.kind, url: './' });
   let ok = 0; const errs: string[] = [];
   for (const s of m.to.subs || []) {
     try { await webpush.sendNotification(s.sub, payload, { TTL: 60 * 60 * 12 }); ok++; }

@@ -1,6 +1,6 @@
 # Turning on email sending
 
-Tent & Table can send a designed email (an invite, a reminder, a thank-you) to your contacts. You write and preview it in the app under an event's **Share** screen. The actual delivery goes through a service called Resend.
+Moed Ready can send a designed email (an invite, a reminder, a thank-you) to your contacts. You write and preview it in the app under an event's **Share** screen. The actual delivery goes through a service called Resend.
 
 Until this is set up, everything else works: you can write emails, preview them and save drafts.
 

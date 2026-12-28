@@ -1,4 +1,4 @@
-// Tent & Table: the private calendar link a phone's calendar subscribes to.
+// Moed Ready: the private calendar link a phone's calendar subscribes to.
 //
 //   GET /functions/v1/ed-cal?t=<token>   ->  an .ics calendar
 //
@@ -44,8 +44,8 @@ Deno.serve(async (req) => {
   const refs: string[] = cal.refs || [], names = lower(cal.names);
   const named = (s: string) => splitNames(s).some((x) => names.includes(x.toLowerCase()));
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tent & Table//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    'X-WR-CALNAME:' + esc((org?.name || 'Ministry') + ' · Tent & Table'), 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Moed Ready//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:' + esc((org?.name || 'Ministry') + ' · Moed Ready'), 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   const add = (uid: string, title: string, d: string, st?: string | null, et?: string | null, loc?: string, desc?: string, url?: string) => {
     if (!d) return;
     L.push('BEGIN:VEVENT', `UID:${uid}@tent-and-table`, 'DTSTAMP:' + stamp, 'SUMMARY:' + esc(title));

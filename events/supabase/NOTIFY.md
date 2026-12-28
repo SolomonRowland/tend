@@ -1,6 +1,6 @@
 # Turning on notifications, emails and texts
 
-Tent & Table can send these on its own, as phone notifications (free, no sign-up anywhere), emails (Resend) or texts (Twilio):
+Moed Ready can send these on its own, as phone notifications (free, no sign-up anywhere), emails (Resend) or texts (Twilio):
 
 | What | Who gets it | When |
 | --- | --- | --- |

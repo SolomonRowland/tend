@@ -1,4 +1,4 @@
-// Tent & Table: sends an event's designed email (see mail.js in the app) through Resend.
+// Moed Ready: sends an event's designed email (see mail.js in the app) through Resend.
 //
 // The app saves the finished email (ed_mailings.html) and one row per person (ed_mail_rcpt), then calls this:
 //   { action: 'test', mailing_id }  one copy to the signed-in person
@@ -20,7 +20,7 @@ const esc = (s: string) => String(s || '').replace(/&/g, '&amp;').replace(/</g, 
 function fromLine(orgName: string) {
   const f = env.NOTIFY_FROM_EMAIL || 'onboarding@resend.dev';
   const addr = (/<([^>]+)>/.exec(f) || [, f])[1].trim();
-  return `${String(orgName || 'Tent & Table').replace(/[<>"]/g, '')} <${addr}>`;
+  return `${String(orgName || 'Moed Ready').replace(/[<>"]/g, '')} <${addr}>`;
 }
 function personalize(html: string, m: any, r: { id?: string; name: string }) {
   const first = String(r.name || '').trim().split(/\s+/)[0] || 'Friend';

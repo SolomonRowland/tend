@@ -14,7 +14,7 @@ export function channels(env) {
 }
 
 async function sendEmail(env, fetchFn, m, org) {
-  const body = { from: env.NOTIFY_FROM_EMAIL, to: [m.to.email], subject: m.subject || ('A note from ' + (org.name || 'Tent & Table')), text: m.text };
+  const body = { from: env.NOTIFY_FROM_EMAIL, to: [m.to.email], subject: m.subject || ('A note from ' + (org.name || 'Moed Ready')), text: m.text };
   if (org.email) body.reply_to = org.email;
   const r = await fetchFn('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error('Email ' + r.status + ': ' + (await r.text()).slice(0, 200));

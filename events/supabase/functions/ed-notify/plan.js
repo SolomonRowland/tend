@@ -1,4 +1,4 @@
-// Tent & Table automatic notices: decides who gets which text or email, and when.
+// Moed Ready automatic notices: decides who gets which text or email, and when.
 // Pure logic, no network: index.ts loads the rows, calls plan(), sends, and logs.
 // Every message has a key; a key that is already in ed_notify_log is never sent twice.
 
@@ -96,7 +96,7 @@ export function plan(d, now, sent) {
       const late = open.filter((t) => t.due_on && t.due_on < today).length, week = open.filter((t) => t.due_on && t.due_on >= today && t.due_on <= addDays(today, 7)).length;
       const owed = (d.eventVendors || []).filter((r) => live(evById[r.event_id])).reduce((s, r) => s + Math.max(0, (+r.cost || 0) - (+r.paid || 0)), 0);
       const lines = soon.map((e) => '• ' + e.title + ', ' + fmtDay(e.starts_on));
-      toMember(m, 'weekly', 'wk:' + m.user_id + ':' + today, 'This week at ' + (org.name || 'Tent & Table'),
+      toMember(m, 'weekly', 'wk:' + m.user_id + ':' + today, 'This week at ' + (org.name || 'Moed Ready'),
         'Good morning! Here’s the week:\n' + (lines.length ? 'Coming up:\n' + lines.join('\n') + '\n' : 'No events in the next two weeks.\n') +
         plural(week, 'task') + ' due this week' + (late ? ', ' + late + ' overdue' : '') + '.' + (owed ? ' Still owed to vendors: ' + money(owed) + '.' : '') + link);
     }
@@ -132,11 +132,11 @@ export function plan(d, now, sent) {
 
 // The test message the Settings page sends to the person who taps it.
 export function testMessages(member, org) {
-  const text = 'This is a test from ' + (org.name || 'Tent & Table') + '. Automatic texts and emails are working.';
+  const text = 'This is a test from ' + (org.name || 'Moed Ready') + '. Automatic texts and emails are working.';
   const out = [];
-  if (member.email) out.push({ key: 'test:' + Date.now() + ':email', kind: 'test', to: member, channel: 'email', subject: 'Test from Tent & Table', text });
+  if (member.email) out.push({ key: 'test:' + Date.now() + ':email', kind: 'test', to: member, channel: 'email', subject: 'Test from Moed Ready', text });
   if (member.phone) out.push({ key: 'test:' + Date.now() + ':text', kind: 'test', to: member, channel: 'text', subject: '', text });
-  if ((member.push || []).length) out.push({ key: 'test:' + Date.now() + ':push', kind: 'test', to: { name: member.name, user_id: member.user_id, subs: member.push }, channel: 'push', subject: 'Tent & Table', text: 'Phone notifications are working. This is a test.' });
+  if ((member.push || []).length) out.push({ key: 'test:' + Date.now() + ':push', kind: 'test', to: { name: member.name, user_id: member.user_id, subs: member.push }, channel: 'push', subject: 'Moed Ready', text: 'Phone notifications are working. This is a test.' });
   return out;
 }
 export { fmtTime };
