@@ -37,7 +37,7 @@ window.ED_HELP = {
       t: 'Plan Your First Event', s: 'From New Event to a plan the whole team can see', ic: 'cal', keys: 'new event wizard create start next year annual',
       intro: 'New Event walks you through a few short questions, then builds the event with only the parts it needs.',
       steps: [
-        ['Start a new event', 'Go to <b>Events</b> and tap <b>New Event</b>. Give it a name.', 'first-new'],
+        ['Start a new event', 'Go to <b>Events</b> and tap the plus at the top right. Give it a name.', 'first-new'],
         ['Dates, times and place', 'Pick the first and last day. A multi-day event can have different times each day. Add the place and the address, which people use for directions.', 'first-when'],
         ['Pick what it needs', 'Turn on the parts this event will have: volunteers, guests and RSVPs, meals, speakers, worship, vendors, equipment, money and more. You can change these later.', 'first-needs'],
         ['Look it over and create', 'Check the summary and tap <b>Create Event</b>. The event opens on its Overview, with a checklist of what to do next.', 'first-overview']
@@ -155,10 +155,10 @@ window.ED_HELP = {
       t: 'Settings, Team And Backups', s: 'Your profile, who has access and keeping a copy', ic: 'gear', keys: 'settings invite member password email backup notifications calendar version update dark mode theme appearance undo swipe delete',
       intro: 'The gear at the top right opens Settings. It is a short menu; each part opens on its own page.',
       steps: [
-        ['The menu', 'Settings is grouped into You, Ministry and Help. Tap a row to open it.', 'settings-menu'],
+        ['The menu', 'Settings is grouped into Ministry, Profile, Help, App and Account. Tap a row to open it.', 'settings-menu'],
         ['Invite your team', 'Open <b>Team And Access</b> and tap <b>Invite</b>. Send the link; they create a login and join your ministry.', 'settings-team'],
         ['Back up your data', 'Open <b>Back Up Your Data</b> and tap <b>Download A Backup</b>. Do it once a month; Home reminds you when it has been a while.', 'settings-backup'],
-        ['App Version', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version'],
+        ['Version History', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version'],
         ['Dark mode', 'Open <b>Appearance</b> and pick Light, Dark or Automatic (follows your phone). It is saved on each phone separately.', ''],
         ['Closing and deleting', 'Every form has an <b>X</b> at the top right, and Cancel or Done at the bottom. <b>Delete</b> always asks first: Cancel on the left, Delete on the right. On a phone you can also slide a row to the left to delete it, and a message with <b>Undo</b> shows for a few seconds.', '']
       ],
