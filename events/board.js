@@ -166,7 +166,7 @@ function schemaBehind() {
 }
 function schemaNote() {
   if (!schemaBehind()) return '';
-  return '<div class="nstat">' + IC.warn + '<span><b>Your database is a step behind the app.</b> ' + (isAdmin() ? 'Checkboxes, the wrap-up and board members from People won’t save until you run schema.sql again. <a href="https://github.com/SolomonRowland/tent-and-table/blob/main/supabase/schema.sql" target="_blank" rel="noopener">Open schema.sql</a>, copy all of it, paste it into the Supabase SQL editor and tap Run. Then pull down to refresh.' : 'Ask the account owner to run the latest schema.sql. Until then some board features won’t save.') + '</span></div>';
+  return '<div class="nstat">' + IC.warn + '<span><b>Your database is a step behind the app.</b> ' + (isAdmin() ? 'Checkboxes, the wrap-up and board members from People won’t save until you run schema.sql again. <a href="https://github.com/SolomonRowland/moed-ready/blob/main/supabase/schema.sql" target="_blank" rel="noopener">Open schema.sql</a>, copy all of it, paste it into the Supabase SQL editor and tap Run. Then pull down to refresh.' : 'Ask the account owner to run the latest schema.sql. Until then some board features won’t save.') + '</span></div>';
 }
 function seatPick() {
   var on = {}; boardPeople().forEach(function (p) { on[p.id] = true; });
