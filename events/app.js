@@ -871,7 +871,7 @@ function savePassword(email, pw) {
 }
 function viewAuth() {
   var up = S.authMode === 'up', reset = S.authMode === 'reset';
-  var intro = '<div class="auth"><div class="logo">' + IC.logo + '</div><h1>Moed Ready</h1>' +
+  var intro = '<div class="auth signin"><div class="logo">' + IC.logo + '</div><h1>Moed Ready</h1>' +
     '<p class="lead">Plan your ministry\u2019s events in one place: schedule, volunteers, vendors and budget.</p>';
   var demo = '<div class="scrip"><p class="q">\u201CTo make ready a people prepared for the Lord.\u201D</p><p class="r">Luke 1:17</p></div></div>';
   // Default: sign in (or create an account) with a code texted to your phone. No password to remember.
@@ -2582,7 +2582,7 @@ function setBadge() {
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
 // The build number counts up by one each release and matches the cache name in sw.js. People see it as 7.9, 8.0, 8.1.
-var APP_BUILD = 92, APP_VER = 'Version ' + verNum(APP_BUILD);
+var APP_BUILD = 93, APP_VER = 'Version ' + verNum(APP_BUILD);
 function verNum(n) { return (n / 10).toFixed(1); }
 document.addEventListener('input', function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute('data-dt')) { if (t.value) t.removeAttribute('data-empty'); else t.setAttribute('data-empty', '1'); } }, true);
 var CHANGES = [
@@ -2594,7 +2594,7 @@ var CHANGES = [
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
   ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
   ['2026-11-25', ['Sign in screen: Create Account and Sign In side by side, Show Password, and your phone can save the login', 'A desktop layout: a sidebar, cards side by side, and forms in a panel on the right', 'Cards and tiles never touch or overlap']]];
-var CHG_VERS = { '2026-12-28': [85, 92], '2026-12-27': [67, 84], '2026-12-26': [64, 66] }; // first and last build that went out on a date, where known. Add a row with each new date.
+var CHG_VERS = { '2026-12-28': [85, 93], '2026-12-27': [67, 84], '2026-12-26': [64, 66] }; // first and last build that went out on a date, where known. Add a row with each new date.
 function versionSection() {
   var v = S.verCheck || {};
   return secHead('This Version') + '<div class="card vercard"><div class="sheethead"><span class="avatar ic tone-red">' + IC.check + '</span><div><h3>' + esc(APP_VER) + '</h3><p class="lead">Moed Ready</p></div></div><p class="small muted">' +
