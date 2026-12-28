@@ -108,7 +108,7 @@ var BSYNC = { busy: false, off: false, force: {}, last: '' };
 function boardPeople() { return T('ed_people').filter(function (p) { return (p.groups || []).indexOf('Board') >= 0 && p.status !== 'previous'; }); }
 function seatUsed(id) { return T('ed_meetings').some(function (m) { return attOf(m)[id] || (m.invited || []).indexOf(id) >= 0; }) || T('ed_meeting_items').some(function (i) { return (i.votes || {})[id]; }); }
 function nameBits(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(function (w) { return w && !/^(pastor|rev|dr|mr|mrs|ms|bro|sis|brother|sister|elder|deacon|minister|evangelist|apostle|bishop)$/.test(w); }); }
-// "Kelly" and "Kelly Rowland" are the same person when one name's words are all inside the other's
+// "Anna" and "Anna Lee" are the same person when one name's words are all inside the other's
 function sameName(a, b) { var x = nameBits(a), y = nameBits(b); if (!x.length || !y.length) return false; var sub = function (p, q) { return p.every(function (w) { return q.indexOf(w) >= 0; }); }; return sub(x, y) || sub(y, x); }
 function boardDiff() {
   var all = T('ed_board'), want = boardPeople(), jobs = [], used = {}, n = all.length;

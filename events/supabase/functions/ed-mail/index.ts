@@ -7,7 +7,7 @@
 // Anyone who unsubscribed is skipped. A person is marked before the next batch starts, so nobody gets it twice.
 //
 // Secrets: RESEND_API_KEY (required). NOTIFY_FROM_EMAIL (optional) is the "from" address on your verified
-// domain, for example  GGG Ministries <hello@yourministry.org>. Without it, mail comes from Resend's test
+// domain, for example  Grace Fellowship <hello@yourministry.org>. Without it, mail comes from Resend's test
 // address, which only delivers to the email you signed up to Resend with.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 

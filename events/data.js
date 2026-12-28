@@ -256,28 +256,28 @@ function demoSeed() {
   var t = {}; function T(n) { return t[n] || (t[n] = []); }
   function add(n, row) { row = Object.assign({ id: uuid(), created_at: new Date().toISOString() }, row); T(n).push(row); return row; }
   var today = isoDay(new Date());
-  var org = add('ed_orgs', { policy: { rules: { quorum: 4, per_year: 6, notice_days: 7, notice_how: 'Email' }, docs: [] }, name: 'Grace Fellowship', about: 'A traveling ministry holding tent revivals, worship nights and prayer gatherings across northern Illinois.', phone: '(555) 555-0100', email: 'office@example.com', website: 'example.org', address: 'PO Box 100, Waterman, IL 60556', giving_link: 'https://example.org/give', timezone: 'America/Chicago' }), O = org.id, me = { id: 'demo-user', email: 'you@example.com' };
-  T('ed_members').push({ org_id: O, user_id: me.id, email: me.email, name: 'Solomon Rowland', role: 'owner', phone: '(555) 555-0100', prefs: {} }, { org_id: O, user_id: 'u2', email: 'pam@example.com', name: 'Pam Hughes', role: 'member' }, { org_id: O, user_id: 'u3', email: 'steve@example.com', name: 'Steve Moss', role: 'member' });
+  var org = add('ed_orgs', { policy: { rules: { quorum: 4, per_year: 6, notice_days: 7, notice_how: 'Email' }, docs: [] }, name: 'Grace Fellowship', about: 'A traveling ministry holding tent revivals, worship nights and prayer gatherings across the region.', phone: '(555) 555-0100', email: 'office@example.com', website: 'example.org', address: 'PO Box 100, Fairview, OH 43001', giving_link: 'https://example.org/give', timezone: 'America/Chicago' }), O = org.id, me = { id: 'demo-user', email: 'you@example.com' };
+  T('ed_members').push({ org_id: O, user_id: me.id, email: me.email, name: 'James Carter', role: 'owner', phone: '(555) 555-0100', prefs: {} }, { org_id: O, user_id: 'u2', email: 'pam@example.com', name: 'Pam Hughes', role: 'member' }, { org_id: O, user_id: 'u3', email: 'steve@example.com', name: 'Steve Moss', role: 'member' });
 
   // ---------- Directory
   var P = {};
   function person(name, title, groups, phone, extra) { P[name] = add('ed_people', Object.assign({ org_id: O, name: name, title: title, groups: groups, status: 'current', phone: phone || '', email: '', address: '', notes: '' }, extra || {})); return P[name]; }
-  person('Pastor Solomon', 'Founder & President', ['Team Member', 'Board', 'Speaker'], '(555) 555-0100', { email: 'solomon@example.com' });
+  person('Pastor James', 'Founder & President', ['Team Member', 'Board', 'Speaker'], '(555) 555-0100', { email: 'solomon@example.com' });
   person('Pam Hughes', 'Prayer Director', ['Team Member', 'Board', 'Prayer Team'], '(555) 555-0101', { email: 'pam@example.com' });
   person('Steve Moss', 'Events Director', ['Team Member'], '(555) 555-0142', { email: 'steve@example.com' });
   person('Linda Grey', 'Treasurer', ['Board'], '(555) 555-0103');
   person('Jordan Mills', 'Worship Director', ['Team Member', 'Worship'], '(555) 555-0110', { notes: 'Also writes songs for the revival.' });
   person('Kayla Ross', 'Vocalist', ['Worship'], '(555) 555-0111');
   person('Andre Lewis', 'Keys', ['Worship'], '(555) 555-0112');
-  person('Chris Nolan', 'Bass', ['Worship'], '(555) 555-0113');
+  person('Craig Nolan', 'Bass', ['Worship'], '(555) 555-0113');
   person('Tyler Sims', 'Drums', ['Worship'], '(555) 555-0114');
   person('Isaac Bell', 'Sound Engineer', ['Worship', 'Volunteer'], '(555) 555-0115');
   person('Megan Ward', 'Songwriter', ['Worship'], '(555) 555-0116', { status: 'previous', notes: 'Moved to Peoria in 2025.' });
   person('Evangelist David Moore', 'Guest Speaker', ['Speaker'], '(555) 610-1100', { email: 'dmoore@example.com', address: '412 Elm St, Champaign, IL' });
   person('Pastor Angela Brooks', 'Guest Speaker', ['Speaker'], '(555) 610-2200');
   person('Rev. Thomas Hale', 'Guest Speaker', ['Speaker'], '(555) 610-3300');
-  person('Gary Hughes', 'Altar Counselor', ['Prayer Team', 'Volunteer'], '(555) 555-0120');
-  person('Maria Lopez', '', ['Guest'], '(555) 555-0140', { email: 'maria.lopez@example.com' });
+  person('Greg Hughes', 'Altar Counselor', ['Prayer Team', 'Volunteer'], '(555) 555-0120');
+  person('Elena Lopez', '', ['Guest'], '(555) 555-0140', { email: 'maria.lopez@example.com' });
   person('The Carter Family', '', ['Guest'], '(555) 555-0141');
   person('Denise Clark', 'Altar Counselor', ['Prayer Team', 'Volunteer'], '(555) 555-0121');
   person('Robert Lane', 'Prayer Team', ['Prayer Team'], '(555) 555-0122');
@@ -297,16 +297,16 @@ function demoSeed() {
   vendor('SoundWorks Audio', 'Sound And Lights', 'Dana Price', '(555) 820-2000', { website: 'example.com/soundworks' });
   vendor('Clean Flush Portables', 'Restrooms', '', '(555) 820-3000');
   vendor('Smokin’ Joe’s BBQ', 'Food', 'Joe Martin', '(555) 820-4000', { notes: 'Food truck. Gives 10% back to the ministry.' });
-  vendor('Hometown Printing', 'Printing', '', '(555) 820-6000', { address: '210 Main St, Waterman, IL' });
+  vendor('Hometown Printing', 'Printing', '', '(555) 820-6000', { address: '210 Main St, Fairview, OH' });
   vendor('Party Time Rentals', 'Rentals', 'Gina', '(555) 820-5000', { notes: 'Extra chairs at $1.50 each.' });
 
   var C = {};
   function contact(name, organization, role, phone, extra) { C[name] = add('ed_contacts', Object.assign({ org_id: O, name: name, organization: organization, role: role, phone: phone, email: '', website: '', address: '', notes: '' }, extra || {})); }
-  contact('Harold Miller', 'Miller Field', 'Landowner', '(555) 300-1200', { address: '1200 Waterman Rd, Waterman, IL', notes: 'Lets us use the field every November. Send a thank-you gift.' });
-  contact('County Building Dept.', 'DeKalb County', 'Tent Permits', '(555) 300-4400', { website: 'example.gov/permits', notes: 'Permit needed for tents over 400 sq ft. Apply 30 days ahead.' });
+  contact('Harold Miller', 'Miller Field', 'Landowner', '(555) 300-1200', { address: '1200 Mill Rd, Fairview, OH', notes: 'Lets us use the field every November. Send a thank-you gift.' });
+  contact('County Building Dept.', 'Madison County', 'Tent Permits', '(555) 300-4400', { website: 'example.gov/permits', notes: 'Permit needed for tents over 400 sq ft. Apply 30 days ahead.' });
   contact('Sheriff Non-Emergency', 'Sheriff’s Office', 'Traffic Help', '(555) 300-9111');
   contact('Pastor Mark Ellis', 'First Baptist Church', 'Partner Church', '(555) 300-7788', { email: 'mellis@example.com' });
-  contact('Waterman Fire Dept.', 'Village Of Waterman', 'Fire Inspection', '(555) 300-3300');
+  contact('Fairview Fire Dept.', 'Village Of Fairview', 'Fire Inspection', '(555) 300-3300');
 
   var E = {};
   function gear(name, qty, cat, loc, cond) { E[name] = add('ed_equipment', { org_id: O, name: name, quantity: qty, category: cat, location: loc, condition: cond || 'Good', notes: '' }); }
@@ -319,7 +319,7 @@ function demoSeed() {
   // ---------- Events (dates relative to today so the demo always looks current)
   function ev(title, start, len, extra) { return add('ed_events', Object.assign({ org_id: O, slug: slugFor(title), title: title, starts_on: start, ends_on: addDays(start, len), time_label: '', place: '', address: '', about: '', contact_line: '', giving_link: '', budget: 0, notes: '', sections: [], is_open: true }, extra)); }
   var revStart = addDays(today, 18);
-  var rev = ev('Annual Tent Revival', revStart, 3, { time_label: 'Nightly at 7 PM', place: 'Miller Field', address: '1200 Waterman Rd, Waterman, IL', about: 'Four nights of worship, preaching and prayer under the big tent. Everyone is welcome. Bring a lawn chair if you like; seating is provided.', contact_line: 'Questions? Text Steve at (555) 555-0142.', giving_link: 'https://example.com/give', budget: 9000,
+  var rev = ev('Annual Tent Revival', revStart, 3, { time_label: 'Nightly at 7 PM', place: 'Miller Field', address: '1200 Mill Rd, Fairview, OH', about: 'Four nights of worship, preaching and prayer under the big tent. Everyone is welcome. Bring a lawn chair if you like; seating is provided.', contact_line: 'Questions? Text Steve at (555) 555-0142.', giving_link: 'https://example.com/give', budget: 9000,
     sections: ['calendar', 'people', 'agenda', 'speakers', 'worship', 'volunteers', 'guests', 'vendors', 'equipment', 'food', 'tasks', 'money', 'followup', 'prayer', 'v2'], volunteer_goal: 80,
     theme: 'Let His Presence Fall', purpose: 'The purpose of this revival is to give God glory. We want to see the lost saved, the sick healed, and our town know that Jesus is alive.' });
   var R = rev.id, nights = [0, 1, 2, 3].map(function (i) { return addDays(revStart, i); });
@@ -335,18 +335,18 @@ function demoSeed() {
   add('ed_schedule', { event_id: R, on_date: addDays(revStart, 4), start_time: '08:00', end_time: '13:00', title: 'Teardown', location: 'Miller Field', owner: 'Marcus Reed', notes: 'Lunch provided' });
   // agenda: one for each night (nights 3 and 4 are left empty so the "copy a day" option shows)
   [['Evangelist David Moore', 'Salvation And The Altar'], ['Pastor Angela Brooks', 'Healing Night']].forEach(function (sp, n) {
-    [['Opening Prayer', 'Pastor Solomon', 5, '19:00'], ['Worship', 'Jordan Mills', 30, '19:05'], ['Welcome And Offering', 'Steve Moss', 10, '19:35'], ['The Message: ' + sp[1], sp[0], 45, '19:45'], ['Altar Call And Prayer', 'Pam Hughes', 25, '20:30'], ['Closing And Announcements', 'Pastor Solomon', 5, '20:55']]
+    [['Opening Prayer', 'Pastor James', 5, '19:00'], ['Worship', 'Jordan Mills', 30, '19:05'], ['Welcome And Offering', 'Steve Moss', 10, '19:35'], ['The Message: ' + sp[1], sp[0], 45, '19:45'], ['Altar Call And Prayer', 'Pam Hughes', 25, '20:30'], ['Closing And Announcements', 'Pastor James', 5, '20:55']]
       .forEach(function (a, i) { add('ed_agenda', { event_id: R, on_date: nights[n], title: a[0], leader: a[1], leader_ref: P[a[1]] ? 'ed_people:' + P[a[1]].id : '', start_time: a[3], minutes: a[2], done: false, notes: '', sort: i }); });
   });
   // people
   function assign(name, team, role, extra) { return add('ed_event_people', Object.assign({ event_id: R, person_id: P[name].id, team: team, role: role, days: '', details: {}, amount: 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }, extra || {})); }
-  assign('Steve Moss', 'leader', 'Event Director'); assign('Pastor Solomon', 'leader', 'Host'); assign('Marcus Reed', 'leader', 'Setup Lead'); assign('Dale Price', 'leader', 'Equipment');
-  assign('Pam Hughes', 'team', 'Altar Counselor Lead'); assign('Gary Hughes', 'team', 'Altar Counselor'); assign('Denise Clark', 'team', 'Altar Counselor'); assign('Robert Lane', 'team', 'Prayer Team'); assign('Victor Hayes', 'team', 'Security');
+  assign('Steve Moss', 'leader', 'Event Director'); assign('Pastor James', 'leader', 'Host'); assign('Marcus Reed', 'leader', 'Setup Lead'); assign('Dale Price', 'leader', 'Equipment');
+  assign('Pam Hughes', 'team', 'Altar Counselor Lead'); assign('Greg Hughes', 'team', 'Altar Counselor'); assign('Denise Clark', 'team', 'Altar Counselor'); assign('Robert Lane', 'team', 'Prayer Team'); assign('Victor Hayes', 'team', 'Security');
   assign('Evangelist David Moore', 'speaker', 'Guest Speaker', { details: { date: nights[0], time: '7:30 PM', topic: 'Come As You Are', travel: 'Flying in the day before, needs airport pickup', lodging: 'Hampton Inn, 2 nights' }, amount: 750, payer: 'Linda Grey', due_on: nights[0] });
   assign('Pastor Angela Brooks', 'speaker', 'Guest Speaker', { details: { date: nights[1], time: '7:30 PM', topic: 'Healing Waters', travel: 'Driving', lodging: 'Staying with the Hendersons' }, amount: 500, payer: 'Linda Grey', due_on: nights[1], notes: 'Prefers water and a stool on stage.' });
   assign('Rev. Thomas Hale', 'speaker', 'Guest Speaker', { details: { date: nights[2], time: '7:30 PM', topic: '', travel: '', lodging: '' }, amount: 500, payer: 'Linda Grey', due_on: nights[2], notes: 'Waiting to confirm. Follow up this week.' });
-  assign('Pastor Solomon', 'speaker', 'In-House Speaker', { details: { date: nights[3], time: '7:00 PM', topic: 'Go And Tell', travel: '', lodging: '' } });
-  ['Jordan Mills', 'Kayla Ross', 'Andre Lewis', 'Chris Nolan', 'Tyler Sims', 'Isaac Bell'].forEach(function (n) { assign(n, 'worship', P[n].title, { days: 'All Nights' }); });
+  assign('Pastor James', 'speaker', 'In-House Speaker', { details: { date: nights[3], time: '7:00 PM', topic: 'Go And Tell', travel: '', lodging: '' } });
+  ['Jordan Mills', 'Kayla Ross', 'Andre Lewis', 'Craig Nolan', 'Tyler Sims', 'Isaac Bell'].forEach(function (n) { assign(n, 'worship', P[n].title, { days: 'All Nights' }); });
   ['Ray Dunn', 'Grace Kim', 'Aaron Webb', 'Hannah Lowe', 'Tony Alvarez'].forEach(function (n) { assign(n, 'volunteer', P[n].title); });
   add('ed_setlists', { event_id: R, on_date: nights[0], title: 'Night 1', rehearsal: '5:30 PM Sound Check', songs: 'Way Maker\nGoodness Of God\nGreat Are You Lord\nRevival (Altar Call)' });
   add('ed_setlists', { event_id: R, on_date: nights[1], title: 'Night 2', rehearsal: '5:30 PM Sound Check', songs: 'This Is Amazing Grace\nBuild My Life\nHoly Spirit' });
@@ -383,7 +383,7 @@ function demoSeed() {
   book('Clean Flush Portables', { service: '4 Units + 1 ADA', status: 'Quoted', cost: 600, due_on: addDays(today, -2) });
   book('Smokin’ Joe’s BBQ', { service: 'Food Truck, Nights 2 And 3', cost: 0, payer: '' , pay_status: 'Paid In Full' });
   book('Hometown Printing', { service: 'Banners, Flyers, Connection Cards', cost: 420, paid: 420, pay_status: 'Paid In Full' });
-  [['Harold Miller', 'Landowner'], ['County Building Dept.', 'Tent Permit'], ['Sheriff Non-Emergency', 'Traffic Help'], ['Waterman Fire Dept.', 'Fire Inspection']].forEach(function (c) { add('ed_event_contacts', { event_id: R, contact_id: C[c[0]].id, role: c[1], notes: '' }); });
+  [['Harold Miller', 'Landowner'], ['County Building Dept.', 'Tent Permit'], ['Sheriff Non-Emergency', 'Traffic Help'], ['Fairview Fire Dept.', 'Fire Inspection']].forEach(function (c) { add('ed_event_contacts', { event_id: R, contact_id: C[c[0]].id, role: c[1], notes: '' }); });
   // equipment
   [['Folding Tables (6 ft)', 12, true], ['Folding Chairs', 100, true], ['Wireless Mics', 6, true], ['Mixer (16 Channel)', 1, false], ['Speakers (Pair)', 2, false], ['Extension Cords (100 ft)', 10, false], ['Generator 7500W', 1, false], ['Offering Buckets', 8, false], ['Safety Vests', 12, false], ['Traffic Cones', 24, false], ['Altar Rail Sections', 6, false], ['Baptism Tank', 1, false], ['Flashlights', 10, false], ['Coffee Urns', 2, false]]
     .forEach(function (e) { add('ed_event_equipment', { event_id: R, equipment_id: E[e[0]].id, quantity: e[1], loaded: e[2], returned: false, notes: '' }); });
@@ -393,16 +393,16 @@ function demoSeed() {
     'Shop For Opening Night Fellowship Meal': 'Food', 'Fill Water Coolers And Ice Chests': 'Hospitality', 'Print Name Tags And Greeter Lanyards': 'Hospitality',
     'Set Out Offering Buckets And Cards': 'Hospitality', 'Serve Coffee And Water At The Welcome Tent': 'Food', 'Lock Up Sound Gear And Trailer': 'AV And Sound',
     'Stack And Count Chairs': 'Setup Crew', 'Return Equipment And Check Inventory': 'AV And Sound', 'Walk The Field For Trash': 'Setup Crew', 'Send Thank-You Texts To Volunteers': 'Admin', 'Call Every Connection Card': 'Prayer' };
-  [['planning', 'Apply For Tent Permit', -25, 'Steve Moss', true], ['planning', 'Confirm Guest Speakers', -12, 'Pastor Solomon', false], ['planning', 'Order Banners And Connection Cards', -20, 'Steve Moss', true], ['planning', 'Book Portable Restrooms', -16, 'Steve Moss', false], ['planning', 'Volunteer Sign-Up Push On Sunday', -10, 'Pam Hughes', false],
+  [['planning', 'Apply For Tent Permit', -25, 'Steve Moss', true], ['planning', 'Confirm Guest Speakers', -12, 'Pastor James', false], ['planning', 'Order Banners And Connection Cards', -20, 'Steve Moss', true], ['planning', 'Book Portable Restrooms', -16, 'Steve Moss', false], ['planning', 'Volunteer Sign-Up Push On Sunday', -10, 'Pam Hughes', false],
    ['setup', 'Mark Tent Stakes And Utility Lines', -2, 'Marcus Reed', false], ['setup', 'Lay Ground Cover And Set Chairs', -1, 'Setup Crew', false], ['setup', 'Stage, Platform Skirt And Altar Rail', -1, 'Tony Alvarez', false], ['setup', 'Signs, Banners And Parking Cones', -1, 'Ray Dunn', false],
    ['prep', 'Shop For Opening Night Fellowship Meal', -1, 'Grace Kim', false], ['prep', 'Fill Water Coolers And Ice Chests', 0, 'Hospitality Team', false], ['prep', 'Print Name Tags And Greeter Lanyards', -2, 'Pam Hughes', false],
    ['during', 'Set Out Offering Buckets And Cards', 0, 'Aaron Webb', false], ['during', 'Serve Coffee And Water At The Welcome Tent', 0, 'Grace Kim', false], ['during', 'Lock Up Sound Gear And Trailer', 0, 'Isaac Bell', false],
    ['teardown', 'Stack And Count Chairs', 4, 'Teardown Crew', false], ['teardown', 'Return Equipment And Check Inventory', 4, 'Dale Price', false], ['teardown', 'Walk The Field For Trash', 4, 'Everyone', false],
-   ['followup', 'Send Thank-You Texts To Volunteers', 6, 'Pam Hughes', false], ['followup', 'Call Every Connection Card', 7, 'Pastor Solomon', false]
+   ['followup', 'Send Thank-You Texts To Volunteers', 6, 'Pam Hughes', false], ['followup', 'Call Every Connection Card', 7, 'Pastor James', false]
   ].forEach(function (x, i) {
     var need = { 'Lay Ground Cover And Set Chairs': 6, 'Stack And Count Chairs': 8, 'Serve Coffee And Water At The Welcome Tent': 2, 'Walk The Field For Trash': 4, 'Mark Tent Stakes And Utility Lines': 2 }[x[1]] || 1;
     var who = (P[x[3]] ? [x[3]] : []).concat({ 'Serve Coffee And Water At The Welcome Tent': ['Hannah Lowe'], 'Mark Tent Stakes And Utility Lines': ['Ray Dunn'] }[x[1]] || []);
-    add('ed_tasks', { event_id: R, phase: x[0], area: TASK_AREA_SEED[x[1]] || '', title: x[1], due_on: addDays(revStart, x[2]), due_time: '', task_owner: x[0] === 'planning' || x[0] === 'followup' ? 'Pastor Solomon' : 'Steve Moss', owner: who.length ? who.join(', ') : x[3], assignee_refs: who.map(function (w) { return 'ed_people:' + P[w].id; }), needed: need, done: x[4], notes: '', sort: i });
+    add('ed_tasks', { event_id: R, phase: x[0], area: TASK_AREA_SEED[x[1]] || '', title: x[1], due_on: addDays(revStart, x[2]), due_time: '', task_owner: x[0] === 'planning' || x[0] === 'followup' ? 'Pastor James' : 'Steve Moss', owner: who.length ? who.join(', ') : x[3], assignee_refs: who.map(function (w) { return 'ed_people:' + P[w].id; }), needed: need, done: x[4], notes: '', sort: i });
   });
   add('ed_expenses', { event_id: R, description: 'Water And Ice', category: 'Hospitality', amount: 180, pay_status: 'Paid In Full', payer: 'Steve Moss', due_on: null, notes: '' });
   add('ed_expenses', { event_id: R, description: 'Tent Permit Fee', category: 'Permits', amount: 75, pay_status: 'Not Paid', payer: 'Linda Grey', due_on: addDays(today, 3), notes: '' });
@@ -418,26 +418,26 @@ function demoSeed() {
   add('ed_tasks', { event_id: night.id, phase: 'setup', area: 'Hospitality', title: 'Set Up Coffee Bar', due_on: night.starts_on, due_time: '6 PM', owner: 'Grace Kim', done: false, notes: '', sort: 0 });
 
   var board = ev('Monthly Board Meeting', addDays(today, 2), 0, { time_label: '7 PM', place: 'Fellowship Room', sections: ['calendar', 'people', 'agenda', 'tasks', 'food', 'v2'] });
-  [['Opening Prayer', 'Pastor Solomon', 5], ['Tent Revival Plan And Budget', 'Steve Moss', 20], ['Treasurer’s Report', 'Linda Grey', 10], ['Follow-Up On New Believers', 'Pam Hughes', 15], ['Spring Outreach Ideas', 'Pastor Solomon', 15], ['Closing Prayer', '', 5]]
+  [['Opening Prayer', 'Pastor James', 5], ['Tent Revival Plan And Budget', 'Steve Moss', 20], ['Treasurer’s Report', 'Linda Grey', 10], ['Follow-Up On New Believers', 'Pam Hughes', 15], ['Spring Outreach Ideas', 'Pastor James', 15], ['Closing Prayer', '', 5]]
     .forEach(function (a, i) { add('ed_agenda', { event_id: board.id, title: a[0], leader: a[1], minutes: a[2], done: false, notes: '', sort: i }); });
-  ['Pastor Solomon', 'Pam Hughes', 'Steve Moss', 'Linda Grey'].forEach(function (n) { add('ed_event_people', { event_id: board.id, person_id: P[n].id, team: 'leader', role: 'Board', days: '', details: {}, amount: 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }); });
-  add('ed_tasks', { event_id: board.id, phase: 'planning', area: 'Admin', title: 'Print Agenda And Treasurer’s Report', due_on: addDays(today, 1), due_time: '', task_owner: 'Pastor Solomon', owner: 'Linda Grey', assignee_refs: ['ed_people:' + P['Linda Grey'].id], needed: 1, done: false, notes: '', sort: 0 });
+  ['Pastor James', 'Pam Hughes', 'Steve Moss', 'Linda Grey'].forEach(function (n) { add('ed_event_people', { event_id: board.id, person_id: P[n].id, team: 'leader', role: 'Board', days: '', details: {}, amount: 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }); });
+  add('ed_tasks', { event_id: board.id, phase: 'planning', area: 'Admin', title: 'Print Agenda And Treasurer’s Report', due_on: addDays(today, 1), due_time: '', task_owner: 'Pastor James', owner: 'Linda Grey', assignee_refs: ['ed_people:' + P['Linda Grey'].id], needed: 1, done: false, notes: '', sort: 0 });
   add('ed_items', { event_id: board.id, kind: 'meal', title: 'Snacks And Coffee', on_date: board.starts_on, time_label: '6:45 PM', needed: 1, notes: '', sort: 0 });
 
   // tomorrow: a small serve day, so reminders have something to send
-  var pantry = ev('Community Food Pantry', addDays(today, 1), 0, { time_label: '9 AM–12 PM', place: 'Fellowship Hall', address: '410 Main St, Waterman, IL', about: 'Groceries for any family who needs them.', sections: ['volunteers', 'tasks', 'v2'], volunteer_goal: 8 });
+  var pantry = ev('Community Food Pantry', addDays(today, 1), 0, { time_label: '9 AM–12 PM', place: 'Fellowship Hall', address: '410 Main St, Fairview, OH', about: 'Groceries for any family who needs them.', sections: ['volunteers', 'tasks', 'v2'], volunteer_goal: 8 });
   [['Sorting And Packing', '8:30–10 AM', '08:30', '10:00', 4, [['Ray Dunn', '(555) 301-1001'], ['Grace Kim', '(555) 301-2001'], ['Aaron Webb', '(555) 301-3001']]], ['Carry-Out Helpers', '10 AM–12 PM', '10:00', '12:00', 3, [['Eli Brooks', '(555) 301-1002'], ['Hannah Lowe', '(555) 301-4001']]]].forEach(function (s, k) {
     var it = add('ed_items', { event_id: pantry.id, kind: 'serve', title: s[0], on_date: pantry.starts_on, time_label: s[1], start_time: s[2], end_time: s[3], needed: s[4], notes: '', sort: k });
     s[5].forEach(function (x) { add('ed_signups', { event_id: pantry.id, item_id: it.id, name: x[0], phone: x[1], email: '', note: '', token: token(), checked_in_at: null, party: 1 }); });
   });
-  add('ed_tasks', { event_id: pantry.id, phase: 'planning', area: 'Hospitality', title: 'Pick Up Bread Donation From Miller’s Bakery', due_on: addDays(today, 1), due_time: '7:30 AM', task_owner: 'Pastor Solomon', owner: 'Steve Moss', assignee_refs: ['ed_people:' + P['Steve Moss'].id], needed: 1, done: false, notes: '', sort: 0 });
+  add('ed_tasks', { event_id: pantry.id, phase: 'planning', area: 'Hospitality', title: 'Pick Up Bread Donation From Miller’s Bakery', due_on: addDays(today, 1), due_time: '7:30 AM', task_owner: 'Pastor James', owner: 'Steve Moss', assignee_refs: ['ed_people:' + P['Steve Moss'].id], needed: 1, done: false, notes: '', sort: 0 });
 
   var prayer = ev('Prayer Night', today, 0, { time_label: '6:30 PM', place: 'Prayer Room', sections: ['people', 'agenda', 'followup', 'calendar', 'tasks', 'volunteers', 'guests', 'prayer', 'v2'], theme: 'Ask, Seek, Knock' });
   [['18:00', 'Prayer Team Huddle', 'Pastor’s Office'], ['18:30', 'Worship And Open Prayer', 'Prayer Room'], ['19:15', 'Prayer Stations', 'Prayer Room'], ['20:00', 'Closing And Coffee', 'Fellowship Hall']].forEach(function (s, i) { add('ed_schedule', { event_id: prayer.id, on_date: today, start_time: s[0], end_time: '', title: s[1], location: s[2], owner: '', notes: '' }); });
   var pr = add('ed_items', { event_id: prayer.id, kind: 'attend', title: 'Prayer Night', on_date: today, time_label: '6:30 PM', needed: 40, notes: '', sort: 0 });
-  [['Maria Lopez', '(555) 555-0140', 1], ['The Carter Family', '(555) 555-0141', 4], ['Ruth Ellis', '(555) 555-0150', 2]].forEach(function (x, k) { add('ed_signups', { event_id: prayer.id, item_id: pr.id, name: x[0], phone: x[1], email: '', note: '', token: token(), checked_in_at: k === 0 ? new Date().toISOString() : null, party: x[2] }); });
-  ['Pam Hughes', 'Robert Lane', 'Gary Hughes'].forEach(function (n) { add('ed_event_people', { event_id: prayer.id, person_id: P[n].id, team: 'team', role: 'Prayer Team', days: '', details: {}, amount: 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }); });
-  [['Opening Prayer', 'Pastor Solomon', 5, '18:30'], ['Worship', 'Kayla Ross', 25, '18:35'], ['Housekeeping And Prayer Stations', 'Maria Lopez', 5, '19:00'], ['Pray For The Revival And Its Speakers', 'Pam Hughes', 20, '19:15'], ['Our Town, Schools And Leaders', 'Robert Lane', 20, '19:35'], ['Closing Prayer', 'Pastor Solomon', 5, '19:55']].forEach(function (a, i) { add('ed_agenda', { event_id: prayer.id, title: a[0], leader: a[1], leader_ref: P[a[1]] ? 'ed_people:' + P[a[1]].id : '', start_time: a[3], minutes: a[2], done: false, notes: '', sort: i }); });
+  [['Elena Lopez', '(555) 555-0140', 1], ['The Carter Family', '(555) 555-0141', 4], ['Ruth Ellis', '(555) 555-0150', 2]].forEach(function (x, k) { add('ed_signups', { event_id: prayer.id, item_id: pr.id, name: x[0], phone: x[1], email: '', note: '', token: token(), checked_in_at: k === 0 ? new Date().toISOString() : null, party: x[2] }); });
+  ['Pam Hughes', 'Robert Lane', 'Greg Hughes'].forEach(function (n) { add('ed_event_people', { event_id: prayer.id, person_id: P[n].id, team: 'team', role: 'Prayer Team', days: '', details: {}, amount: 0, pay_status: 'Not Paid', payer: '', due_on: null, notes: '' }); });
+  [['Opening Prayer', 'Pastor James', 5, '18:30'], ['Worship', 'Kayla Ross', 25, '18:35'], ['Housekeeping And Prayer Stations', 'Elena Lopez', 5, '19:00'], ['Pray For The Revival And Its Speakers', 'Pam Hughes', 20, '19:15'], ['Our Town, Schools And Leaders', 'Robert Lane', 20, '19:35'], ['Closing Prayer', 'Pastor James', 5, '19:55']].forEach(function (a, i) { add('ed_agenda', { event_id: prayer.id, title: a[0], leader: a[1], leader_ref: P[a[1]] ? 'ed_people:' + P[a[1]].id : '', start_time: a[3], minutes: a[2], done: false, notes: '', sort: i }); });
 
   // prayer: scripture, declarations and what the prayer team is interceding for (none of it gets checked off)
   function pray(evId, kind, title, extra) { return add('ed_prayer', Object.assign({ event_id: evId, kind: kind, title: title, body: '', person_id: null, follow_up_on: null, answer: '', private: false, sort: 0 }, extra || {})); }
@@ -445,7 +445,7 @@ function demoSeed() {
    ['Psalm 22:3', 'Yet you are holy, enthroned on the praises of Israel.'],
    ['Habakkuk 3:2', 'Lord, I have heard of your fame; I stand in awe of your deeds, Lord. Repeat them in our day, in our time make them known.']].forEach(function (v, i) { pray(R, 'verse', v[0], { body: v[1], sort: i }); });
   ['This revival is for the glory of God, not the glory of man.', 'The presence of the Lord will fill this tent every night.', 'The truth will come out, and the Lord will reveal Himself to this town.', 'The lost will be saved, the sick will be healed, and the bound will go free.', 'Every volunteer and every family will be covered and protected.', 'The weather is in His hands. The tent will stand.'].forEach(function (t, i) { pray(R, 'declare', t, { sort: i }); });
-  pray(R, 'intercede', 'Healing for her mom, Rosa', { person_id: P['Maria Lopez'].id, body: 'Rosa has been in the hospital since last week. Maria asked us to keep praying.', follow_up_on: addDays(today, -1), sort: 0 });
+  pray(R, 'intercede', 'Healing for her mom, Rosa', { person_id: P['Elena Lopez'].id, body: 'Rosa has been in the hospital since last week. Elena asked us to keep praying.', follow_up_on: addDays(today, -1), sort: 0 });
   pray(R, 'intercede', 'Salvation for his two sons', { person_id: P['Tony Alvarez'].id, body: 'Tony is inviting them to Night 2.', sort: 1 });
   pray(R, 'intercede', 'Clear weather all four nights', { sort: 2 });
   pray(R, 'intercede', 'Strength and a fresh word for the speakers', { body: 'Evangelist David Moore, Pastor Angela Brooks and Rev. Thomas Hale.', sort: 3 });
@@ -453,7 +453,7 @@ function demoSeed() {
   pray(R, 'intercede', 'The permit for Miller Field to be approved', { answer: 'Approved in one week. The city waived the fee.', sort: 5 });
   pray(prayer.id, 'verse', 'Matthew 7:7', { body: 'Ask and it will be given to you; seek and you will find; knock and the door will be opened to you.' });
   pray(prayer.id, 'declare', 'Our town will be covered in prayer.');
-  pray(prayer.id, 'intercede', 'Healing for Rosa', { person_id: P['Maria Lopez'].id, sort: 0 });
+  pray(prayer.id, 'intercede', 'Healing for Rosa', { person_id: P['Elena Lopez'].id, sort: 0 });
   pray(prayer.id, 'intercede', 'The schools and teachers in our town', { sort: 1 });
 
   var outreach = ev('Summer Park Outreach', addDays(today, -110), 0, { time_label: '10 AM–2 PM', place: 'City Park Pavilion', about: 'Free lunch, kids games and prayer.', budget: 800, sections: [], debrief: 'Ran out of hot dogs by 12:30. Plan for 300, not 200. The bounce house drew families in; book it again. Start setup at 8, not 9. Need a shade tent for the prayer table.' });
@@ -461,8 +461,8 @@ function demoSeed() {
   add('ed_expenses', { event_id: outreach.id, description: 'Hot Dogs And Drinks', category: 'Food', amount: 310, pay_status: 'Paid In Full', payer: 'Steve Moss', due_on: null, notes: '' });
   [['Jessica Turner', '(555) 900-1001', ['I gave my life to Jesus'], 'For my husband to come next time.', 'new', 'Pam Hughes'],
    ['Derrick Shaw', '(555) 900-1002', ['I recommitted my life to Jesus', 'I’m looking for a church home'], '', 'contacted', 'Steve Moss'],
-   ['Maria Lopez', '', ['I’d like someone to pray with me'], 'Healing for my mom, Rosa.', 'new', ''],
-   ['Kevin Grant', '(555) 900-1004', ['I gave my life to Jesus', 'I’d like to be baptized'], '', 'connected', 'Pastor Solomon']
+   ['Elena Lopez', '', ['I’d like someone to pray with me'], 'Healing for my mom, Rosa.', 'new', ''],
+   ['Kevin Grant', '(555) 900-1004', ['I gave my life to Jesus', 'I’d like to be baptized'], '', 'connected', 'Pastor James']
   ].forEach(function (c, k) { add('ed_cards', { event_id: outreach.id, name: c[0], phone: c[1], email: '', responses: c[2], prayer: c[3], status: c[4], follow_up_by: c[5], follow_up_ref: P[c[5]] ? 'ed_people:' + P[c[5]].id : '', follow_up_on: c[4] === 'connected' ? null : addDays(today, k ? 3 : -2), notes: '' }); });
 
   var y = new Date().getFullYear();
@@ -472,31 +472,31 @@ function demoSeed() {
   add('ed_budget', { org_id: O, year: y, name: 'Equipment Repairs', planned: 600, event_id: null, notes: 'Generator needs a carburetor.' });
   // ---------- Offerings given to the ministry outside an event
   [['Sunday Offering', -7, 640, 1250, 380, true], ['Year-End Gift', -3, 0, 2500, 0, true], ['Sunday Offering', 0, 515, 900, 420, false]]
-    .forEach(function (x) { add('ed_gifts', { org_id: O, service: x[0], on_date: addDays(today, x[1]), cash: x[2], checks: x[3], online: x[4], other: 0, counter1: 'Linda Grey', counter2: 'Gary Hughes', deposited: x[5], notes: '' }); });
+    .forEach(function (x) { add('ed_gifts', { org_id: O, service: x[0], on_date: addDays(today, x[1]), cash: x[2], checks: x[3], online: x[4], other: 0, counter1: 'Linda Grey', counter2: 'Greg Hughes', deposited: x[5], notes: '' }); });
   // ---------- Ministry to-do list
   [['Renew the liability insurance', 12, 'Linda Grey', false], ['File the annual report with the state', 30, 'Pam Hughes', false], ['Get the trailer tires checked', -3, 'Marcus Reed', false], ['Order new name badges', -10, 'Steve Moss', true]]
     .forEach(function (x) { var p = P[x[2]]; add('ed_todos', { org_id: O, title: x[0], due_on: addDays(today, x[1]), owner: x[2], assignee_refs: p ? ['ed_people:' + p.id] : [], done: x[3], done_at: x[3] ? new Date().toISOString() : null, notes: '' }); });
   // ---------- Board
-  ['Gary Hughes', 'Denise Clark', 'Marcus Reed'].forEach(function (n) { if (!P[n]) person(n, '', ['Board'], ''); else if (P[n].groups.indexOf('Board') < 0) P[n].groups.push('Board'); });
-  var seats = [['Pastor Solomon', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Gary Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]
+  ['Greg Hughes', 'Denise Clark', 'Marcus Reed'].forEach(function (n) { if (!P[n]) person(n, '', ['Board'], ''); else if (P[n].groups.indexOf('Board') < 0) P[n].groups.push('Board'); });
+  var seats = [['Pastor James', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Greg Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]
     .map(function (x, i) { return add('ed_board', { org_id: O, name: x[0], title: x[1], user_id: x[2], active: true, sort: i, contact: P[x[0]] ? 'ed_people:' + P[x[0]].id : null }); });
   var sid = function (i) { return seats[i].id; }, att = {}; seats.forEach(function (b, i) { att[b.id] = i === 5 ? 'absent' : i === 4 ? 'remote' : 'present'; });
   var allYes = {}; seats.forEach(function (b, i) { if (i !== 5) allYes[b.id] = 'yes'; });
   var split = Object.assign({}, allYes); split[sid(3)] = 'no'; split[sid(2)] = 'recused';
-  var past = addDays(today, -28), m1 = add('ed_meetings', { org_id: O, title: 'November Board Meeting', kind: 'regular', on_date: past, start_time: '18:30', location: '410 Miller Road, Waterman, IL 60556', status: 'adjourned', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4,
+  var past = addDays(today, -28), m1 = add('ed_meetings', { org_id: O, title: 'November Board Meeting', kind: 'regular', on_date: past, start_time: '18:30', location: '410 Miller Road, Fairview, OH 43001', status: 'adjourned', chair: 'James Carter', secretary: 'Pam Hughes', quorum: 4,
     called_at: past + 'T18:32:00', adjourned_at: past + 'T19:41:00', attendance: att, guests: '', notice: 'Emailed to all directors 7 days before.', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
-  [['order', 'Call To Order And Opening Prayer', 'Solomon Rowland', 'Called to order at 6:32 PM. Pam opened in prayer.'],
+  [['order', 'Call To Order And Opening Prayer', 'James Carter', 'Called to order at 6:32 PM. Pam opened in prayer.'],
    ['roll', 'Roll Call And Quorum', 'Pam Hughes', 'Five of six directors present, one by video. Quorum met.'],
-   ['conflict', 'Conflict Of Interest Check', 'Solomon Rowland', 'Gary noted his brother owns Big Top Tent Rentals and will step out of that vote.'],
+   ['conflict', 'Conflict Of Interest Check', 'James Carter', 'Greg noted his brother owns Big Top Tent Rentals and will step out of that vote.'],
    ['minutes', 'Approve The Last Meeting’s Minutes', 'Pam Hughes', 'October minutes reviewed. No corrections.', 'Approve the October minutes as written.', 'Denise Clark', 'Marcus Reed', allYes, 'passed'],
-   ['report', 'Financial Report', 'Gary Hughes', 'Checking $14,220. Revival fund $6,300 of $9,000 raised. No unusual expenses.'],
-   ['new', 'Tent Rental Contract For The Revival', 'Solomon Rowland', 'Two quotes reviewed. Big Top is $400 less and includes setup. Denise would rather wait for a third quote.', 'Approve the Big Top Tent Rentals contract for $2,800.', 'Marcus Reed', 'Pam Hughes', split, 'passed', 'Solomon signs the contract by Friday.'],
+   ['report', 'Financial Report', 'Greg Hughes', 'Checking $14,220. Revival fund $6,300 of $9,000 raised. No unusual expenses.'],
+   ['new', 'Tent Rental Contract For The Revival', 'James Carter', 'Two quotes reviewed. Big Top is $400 less and includes setup. Denise would rather wait for a third quote.', 'Approve the Big Top Tent Rentals contract for $2,800.', 'Marcus Reed', 'Pam Hughes', split, 'passed', 'James signs the contract by Friday.'],
    ['new', 'Buy A Second Generator', 'Marcus Reed', 'Not urgent this year. Revisit after the revival budget closes.', 'Buy a second 7500W generator for $1,100.', 'Marcus Reed', '', {}, 'tabled'],
    ['next', 'Next Meeting Date', '', 'Next regular meeting in four weeks, same time and place.'],
-   ['adjourn', 'Closing Prayer And Adjournment', 'Solomon Rowland', 'Adjourned at 7:41 PM.']
+   ['adjourn', 'Closing Prayer And Adjournment', 'James Carter', 'Adjourned at 7:41 PM.']
   ].forEach(function (x, i) { add('ed_meeting_items', { org_id: O, meeting_id: m1.id, sort: i, kind: x[0], title: x[1], presenter: x[2], notes: x[3], motion: x[4] || '', moved_by: x[5] || '', seconded_by: x[6] || '', votes: x[7] || {}, result: x[8] || '', follow_up: x[9] || '' }); });
-  var m2 = add('ed_meetings', { org_id: O, title: 'December Board Meeting', kind: 'regular', on_date: addDays(today, 2), start_time: '18:30', location: '410 Miller Road, Waterman, IL 60556', status: 'scheduled', chair: 'Solomon Rowland', secretary: 'Pam Hughes', quorum: 4, attendance: {}, guests: '', notice: '', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
-  [['order', 'Call To Order And Opening Prayer', 'Solomon Rowland'], ['roll', 'Roll Call And Quorum', 'Pam Hughes'], ['conflict', 'Conflict Of Interest Check', 'Solomon Rowland'], ['minutes', 'Approve The Last Meeting’s Minutes', 'Pam Hughes'], ['report', 'Financial Report', 'Gary Hughes'], ['report', 'Ministry Reports', ''], ['old', 'Old Business', ''], ['new', 'New Business', ''], ['next', 'Next Meeting Date', ''], ['adjourn', 'Closing Prayer And Adjournment', 'Solomon Rowland']]
+  var m2 = add('ed_meetings', { org_id: O, title: 'December Board Meeting', kind: 'regular', on_date: addDays(today, 2), start_time: '18:30', location: '410 Miller Road, Fairview, OH 43001', status: 'scheduled', chair: 'James Carter', secretary: 'Pam Hughes', quorum: 4, attendance: {}, guests: '', notice: '', notes: '', record_consent: false, audio_path: '', audio_secs: 0, transcript: [], marks: [] });
+  [['order', 'Call To Order And Opening Prayer', 'James Carter'], ['roll', 'Roll Call And Quorum', 'Pam Hughes'], ['conflict', 'Conflict Of Interest Check', 'James Carter'], ['minutes', 'Approve The Last Meeting’s Minutes', 'Pam Hughes'], ['report', 'Financial Report', 'Greg Hughes'], ['report', 'Ministry Reports', ''], ['old', 'Old Business', ''], ['new', 'New Business', ''], ['next', 'Next Meeting Date', ''], ['adjourn', 'Closing Prayer And Adjournment', 'James Carter']]
     .forEach(function (x, i) { add('ed_meeting_items', { org_id: O, meeting_id: m2.id, sort: i, kind: x[0], title: x[1], presenter: x[2], notes: '', motion: '', moved_by: '', seconded_by: '', votes: {}, result: '', follow_up: '' }); });
 
   return { me: me, t: t };
