@@ -68,4 +68,4 @@ On a phone, open the live app and add it to your home screen (iPhone: Safari > S
 - `supabase/functions/ed-notify/` sends the phone notifications, emails and texts; `supabase/notify-schedule.sql` runs it every 15 minutes. See `supabase/NOTIFY.md`.
 - `supabase/schema.sql` sets up the database. Paste it into Supabase's SQL Editor and run it; it is safe to run again. Every table starts with `ed_`. Row-level security keeps each ministry's rows to its own members, and the public pages go through a few `security definer` functions.
 - `supabase.js` is the Supabase client, and `qrcode.js` (MIT, Kazuhiko Arase) draws QR codes.
-- Add `?demo` to the URL, or tap **Try The Demo** on the sign-in screen, to explore with sample data kept in the browser.
+- Add `?demo` to the URL to explore with sample data kept in the browser.
