@@ -1341,3 +1341,6 @@ revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_l
 grant usage on schema public to anon, authenticated, service_role;
 grant all on all tables in schema public to service_role;
 grant execute on all functions in schema public to service_role;
+
+-- Tell the API to pick up new tables and columns right away, so the app never sees a stale copy.
+notify pgrst, 'reload schema';
