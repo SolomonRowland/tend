@@ -434,7 +434,10 @@ function render() {
   else if (S.ev) h = viewWorkspace();
   else if (S.mtg && S.tab === 'board' && isBoard()) h = viewMeeting();
   else h = viewShell();
+  var sideWas = $('#app .bottomnav'), sideTop = sideWas ? sideWas.scrollTop : 0, sideKind = sideWas && sideWas.querySelector('.navev') ? 1 : 0;
   $('#app').innerHTML = offlineBar() + h;
+  // the sidebar keeps its place when a page is picked far down its list
+  var sideNow = $('#app .bottomnav'); if (sideNow && sideTop && (sideNow.querySelector('.navev') ? 1 : 0) === sideKind) sideNow.scrollTop = sideTop;
   if (S.formKeep) {
     var kf = $('#app form[data-form="' + S.formKeep.k + '"]'), kv = S.formKeep.v;
     if (!kf) S.formKeep = null;
@@ -930,9 +933,10 @@ function viewShell() {
   if (window.boardSyncSoon) boardSyncSoon(); // keep the board roster in step with the Board contact type, wherever the owner is
   var nk = navKey(S.tab), mk = minKey();
   var body = S.tab === 'directory' ? viewDirectory() : S.tab === 'events' ? viewEvents() : S.tab === 'mine' ? viewMine() : S.tab === 'board' ? viewBoard() : S.tab === 'todo' ? viewTodos() : S.tab === 'giving' ? viewGiving() : viewHome();
-  var bar = nk === 'home' ? tabs([['home', 'Overview'], ['mine', 'My Stuff']], S.tab === 'mine' ? 'mine' : 'home', 'nav', 'areabar') : nk === 'ministry' ? tabs(minTabs(), mk, 'min-tab', 'areabar') : '';
+  var bar = isDesk() ? '' : nk === 'home' ? tabs([['home', 'Overview'], ['mine', 'My Stuff']], S.tab === 'mine' ? 'mine' : 'home', 'nav', 'areabar') : nk === 'ministry' ? tabs(minTabs(), mk, 'min-tab', 'areabar') : '';
   var me = myMember(), hr = new Date().getHours();
   var title = S.tab === 'home' ? (hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening') : { events: 'Events', directory: nk === 'ministry' ? 'Ministry' : 'People', mine: 'My Stuff', board: 'Ministry', todo: 'Ministry', giving: 'Ministry' }[S.tab];
+  if (isDesk() && nk === 'ministry') title = (minTabs().filter(function (t) { return t[0] === mk; })[0] || [0, title])[1];
   var sub = S.tab === 'home' ? [me.name ? me.name.split(' ')[0] : '', new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })].filter(Boolean).join(' · ') : S.tab === 'mine' ? 'Everything on your plate, across every event' : S.tab === 'board' ? 'Board meetings · board members only' : S.tab === 'todo' ? 'Work that isn’t part of an event' : S.tab === 'giving' ? 'Offerings from events and to the ministry' : nk === 'ministry' ? 'What your ministry owns and plans to spend' : S.tab === 'directory' ? 'Everyone your ministry works with' : '';
   return shellHead(bar, title, sub, logoMark(),
       plusFor() + srchBtn() + '<button class="iconbtn" data-a="open-settings" aria-label="Settings">' + IC.gear + '</button>', org().name) +
@@ -962,8 +966,28 @@ function goMinistry(k) {
 // The four main places. On a phone it is the bottom bar (hidden inside an event, which has its own back button);
 // on a wide screen it is a sidebar that stays put inside events too.
 function mainNav(cur, cls) {
+  var desk = isDesk(), nk = navKey(cur), inEv = desk && !!S.ev && cls === 'deskonly';
+  function kid(c, act, attrs, label, on) { return '<button class="' + c + '" data-a="' + act + '" ' + attrs + (on ? ' aria-current="page"' : '') + '><span>' + esc(label) + '</span></button>'; }
+  // On a wide screen every tab and sub-tab is listed here, so the page itself has no tab bars.
+  function kids(k) {
+    if (!desk) return '';
+    if (k === 'events' && inEv) {
+      var e = S.ev;
+      return '<div class="navev">' + esc(e.title) + '</div>' + AREAS.filter(function (a) { return areaOn(a[0]); }).map(function (a) {
+        var subs = a[0] === 'overview' || a[0] === 'money' ? [] : areaSubs(a[0]), here = S.evTab === a[0];
+        if (!subs.length) return kid('sub', 'ev-tab', 'data-v="' + a[0] + '"', a[1], here);
+        var curSub = S.sub['area_' + a[0]]; if (!subs.some(function (x) { return x[0] === curSub; })) curSub = subs[0][0];
+        return kid('grp', 'ev-tab', 'data-v="' + a[0] + '"', a[1], false) + subs.map(function (x) { return kid('sub', 'sub-tab', 'data-k="area_' + a[0] + '" data-v="' + x[0] + '"', x[1], here && curSub === x[0]); }).join('');
+      }).join('') + kid('sub last', 'ev-tab', 'data-id="sharepage"', 'Share And Print', S.evTab === 'share');
+    }
+    if (inEv) return '';
+    if (k === 'home') return kid('sub', 'nav', 'data-v="home"', 'Overview', S.tab === 'home') + kid('sub', 'nav', 'data-v="mine"', 'My Stuff', S.tab === 'mine');
+    if (k === 'ministry') return minTabs().map(function (t) { return kid('sub', 'min-tab', 'data-v="' + t[0] + '"', t[1], nk === 'ministry' && minKey() === t[0]); }).join('');
+    return '';
+  }
   return '<nav class="bottomnav' + (cls ? ' ' + cls : '') + '" aria-label="Main"><div class="navbrand">' + logoMark() + '<b>' + esc(org().name) + '</b></div>' + [['home', 'Home', IC.home], ['events', 'Events', IC.cal], ['directory', 'People', IC.user], ['ministry', 'Ministry', IC.book]].map(function (t) {
-    return '<button data-a="nav" data-v="' + t[0] + '"' + (navKey(cur) === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>';
+    var k = kids(t[0]), on = nk === t[0];
+    return '<button data-a="nav" data-v="' + t[0] + '"' + (on && k ? ' class="open"' : on ? ' aria-current="page"' : '') + '>' + t[2] + '<span>' + t[1] + '</span></button>' + k;
   }).join('') + '</nav>';
 }
 function demoNote() { return DB.mode === 'demo' ? '<p class="small muted demo-note">This is a demo ministry kept in your browser. <a href="#" data-a="reset-demo">Reset The Demo</a>' + (window.supabase && !window.ED_DEMO ? ' · <a href="#" data-a="leave-demo">Leave The Demo</a>' : '') + '</p>' : ''; }
@@ -1681,7 +1705,8 @@ function viewWorkspace() {
   if (S.evTab !== 'share' && !areas.some(function (x) { return x[0] === S.evTab; })) S.evTab = 'overview';
   var menu = srchBtn() + '<button class="iconbtn' + (S.evTab === 'share' ? ' on' : '') + '" data-a="ev-tab" data-id="sharepage" aria-label="Share And Print">' + IC.share + '</button><button class="iconbtn" data-a="event-menu" aria-label="Event Menu">' + IC.more + '</button>';
   var h = head(e.title, [fmtRange(e.starts_on, e.ends_on), e.time_label, e.place].filter(Boolean).join(' · '), '<button class="iconbtn" data-a="close-event" aria-label="Back To Events">' + IC.back + '</button>', menu, org().name);
-  h = h.replace(/<\/header>$/, tabs(areas, S.evTab, 'ev-tab', 'areabar') + '</header>');
+  var desk = isDesk();
+  if (!desk) h = h.replace(/<\/header>$/, tabs(areas, S.evTab, 'ev-tab', 'areabar') + '</header>');
   var body;
   if (S.evTab === 'share') body = sharePage(e);
   else if (S.evTab === 'overview') body = wsOverview(e);
@@ -1689,7 +1714,7 @@ function viewWorkspace() {
   else {
     var subs = areaSubs(S.evTab), key = 'area_' + S.evTab, cur = S.sub[key];
     if (!subs.some(function (x) { return x[0] === cur; })) cur = S.sub[key] = subs[0][0];
-    body = (subs.length > 1 ? tabs(subs, cur, 'sub-tab" data-k="' + key, 'subtabs') : '') + areaView(S.evTab, cur, e);
+    body = (subs.length > 1 && !desk ? tabs(subs, cur, 'sub-tab" data-k="' + key, 'subtabs') : '') + areaView(S.evTab, cur, e);
   }
   // the white plus in the header stands in for the page's own add buttons, which are hidden inside an event
   if (body.indexOf('btn sm addb') >= 0) h = h.replace('<button class="iconbtn" data-a="search"', plusBtn('Add', 'ev-plus') + '<button class="iconbtn" data-a="search"');
@@ -2582,11 +2607,11 @@ function setBadge() {
 /* ================================================================ help center, app version, pull down to refresh */
 // The version number matches the cache name in sw.js; raise both together with each release.
 // The build number counts up by one each release and matches the cache name in sw.js. People see it as 7.9, 8.0, 8.1.
-var APP_BUILD = 97, APP_VER = 'Version ' + verNum(APP_BUILD);
+var APP_BUILD = 98, APP_VER = 'Version ' + verNum(APP_BUILD);
 function verNum(n) { return (n / 10).toFixed(1); }
 document.addEventListener('input', function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute('data-dt')) { if (t.value) t.removeAttribute('data-empty'); else t.setAttribute('data-empty', '1'); } }, true);
 var CHANGES = [
-  ['2026-12-28', ['The Quick Tour video now lives on the Moed Ready website instead of the Help Center', 'The sample ministry in the demo and the Help Center pictures uses made-up names and places only', 'Every picture in the Help Center is new and shows the app as it looks today', 'The sign-in page is simpler: the name, one line on what it is for, and the Scripture behind the name', 'The app has a new address that matches its name. The old link no longer works, so add it to your Home Screen again from the new one', 'The app is now called Moed Ready. Moed is the Hebrew word for an appointed gathering. Your data and sign-in are the same', 'The table in the middle of the app icon is bigger, so it reads as a table with seats around it']],
+  ['2026-12-28', ['On a computer, every tab and sub-tab is now listed in the left sidebar: Home, Ministry, and each part of an event', 'The Quick Tour video now lives on the Moed Ready website instead of the Help Center', 'The sample ministry in the demo and the Help Center pictures uses made-up names and places only', 'Every picture in the Help Center is new and shows the app as it looks today', 'The sign-in page is simpler: the name, one line on what it is for, and the Scripture behind the name', 'The app has a new address that matches its name. The old link no longer works, so add it to your Home Screen again from the new one', 'The app is now called Moed Ready. Moed is the Hebrew word for an appointed gathering. Your data and sign-in are the same', 'The table in the middle of the app icon is bigger, so it reads as a table with seats around it']],
   ['2026-12-27', ['Settings has Policies And Bylaws: start bylaws or a policy from an outline and keep them in one place', 'Board Meeting Rules from your bylaws (quorum, notice, meetings a year) now fill in new board meetings and show on the Board page', 'Tick boxes in forms are all one size, with a long name shortened to fit on one line', 'Scheduling a board meeting: Chairman and Secretary are dropdowns of your board members, filled in from their titles', 'Schedule A Board Meeting: Date and Time sit side by side, Kind is now Meeting Type, and the buttons at the bottom have room on iPhone', 'Empty date and time boxes say Choose a date or Choose a time', 'A new board meeting is named for its month and year, like January 2027 Board Meeting', 'On iPhone, pop-up pages start a little lower so the title is clear of the blur at the top', 'Ministry has a Giving page: your online giving link with a QR code, and every offering in one list', 'Record an offering for an event or for the ministry itself, from the plus on the Giving page', 'Team And Access and Back Up Your Data are now for the owner and admins only. Board members see everything else', 'Tent & Table is now Gather & Govern, with a new icon: a table with seats around it. Your data and sign-in are the same', 'Settings is laid out in clear groups: Ministry, Profile, Help, App and Account, with Update App right on the first page', 'Version numbers now read like 7.9, and Version History shows which versions each set of changes came in', 'Ministry has a To-Do list for work that isn’t part of an event. Assign a to-do and it shows in that person’s My Stuff', 'Inside an event, the white plus at the top adds to whatever page you are on', 'Each board agenda item shows its notes as bullet points, with a box to add one. General Notes has its own section', 'Board recordings keep the audio and your notes. The typed-out words are turned off', 'The Prayer Team contact type is now Prayer', 'Two contacts can no longer share a phone number or an email. Saving one that matches tells you who already has it', 'People flags contacts that already share a phone or email, with Duplicates in the type list', 'Giving a contact the Board type puts them on the Board page right away, and taking it off removes them', 'Contact types are one simple list: Board, Team, Worship, Prayer Team, Speaker, Guest, Volunteer, Vendor and Other', 'Board, Team, Worship and Prayer Team contacts have a Title and a Roles field, like Worship Director with keys and vocals', 'The contact type Team Member is now just Team', 'Board follow-ups with your name on them show in My Stuff, and board meetings in the next 7 days show on Home under This Week', 'The white plus at the top right is on every tab. It adds what belongs to the page you are on: an event, a contact, a budget line, equipment, a board meeting or an agenda item', 'The plus, search and settings buttons are a little bigger', 'Duplicate board members are folded into one when a hand-typed name matches a contact. A hand-typed entry also has Same Person As to link it yourself', 'A board meeting takes a full address, shown on the meeting with Open In Maps', 'The meeting screen lists follow-ups still open from earlier meetings', 'Recording a vote checks the agenda item off, and Adjourn tells you what is still unchecked', 'The Board page warns you when the database needs schema.sql run again', 'Four tabs now: Home, Events, People and Ministry', 'My Stuff is inside Home. Tap My Stuff at the top of Home', 'People is your contacts. Budget, Equipment and Board moved under Ministry', 'Board agenda items have a red checkbox. Ticking one crosses it out and stamps the time; unticking clears it', 'Adjourning a meeting opens a short wrap-up: how it went and a quick summary for the top of the minutes', 'A new meeting shows last meeting’s minutes to review. A yes vote locks them and offers the PDF', 'Start Meeting asks for recording consent first, and roll call can be taken out loud once it is recording', 'On iPhone, the strip behind the clock and battery is red, so the banner runs to the top of the screen', 'On iPhone, the top of every screen now sits lower so the title and buttons are clear of the blurred band', 'Board members now come from your Directory. On the Board tab, tap Choose and tick your directors, or set a contact’s type to Board', 'A contact marked Board shows on the Board tab on its own, with the name kept in step', 'Scheduling a meeting lists every board member, already ticked, so you only untick who can’t come']],
   ['2026-12-26', ['Import Audio on a board meeting brings in a recording made elsewhere, even an hour long, and types out its words', 'Enter a past board meeting: pick a past date, then set its start and end times and who was there by hand', 'Start Meeting stamps the date and time, asks who made it, and starts the recording in one step', 'Each agenda item has a purpose, a description and a switch for whether a decision is needed. The motion and votes show only when it is', 'Share Agenda makes a PDF to send before the meeting. Follow-ups with a person and a date show on the Board tab until they’re done', 'Board recordings now type out the words with a free speech tool that runs on your own phone or computer, the same one Round Reel uses. Nothing is sent anywhere and nothing is paid for', 'A recording with no words has a Type Out The Words button', 'Share PDF on board minutes makes a file with your logo at the top left', 'Board: a new tab for board members only, with meetings, attendance, motions, votes and minutes. The account owner lists the board members there', 'Schedule a board meeting and it starts with a standard agenda. Mark who is here and the app checks for a quorum', 'Record each director’s vote as Yes, No, Abstain or Recused, or tap Everyone Voted Yes', 'Record the meeting, type notes while it records, then listen back and read the words', 'Approving the last meeting’s minutes at the next meeting locks them', 'Illinois Board Meeting Basics: a plain summary of what the law asks of a not-for-profit board']],
   ['2026-12-20', ['On iPhone, the top of each screen starts a little lower so the title and buttons are no longer blurred', 'Every form and pop-up has an X at the top right, and closes with Done, Cancel or Save at the bottom', 'Every Delete asks first, with Cancel on the left and Delete on the right. Sliding a row left on a phone still deletes with Undo', 'A stray tap outside a half-filled form no longer throws away what you typed', 'Messages like Saved show at the top while a form is open, so they never cover its buttons']],
@@ -2594,7 +2619,7 @@ var CHANGES = [
   ['2026-12-12', ['Search at the top right of every screen finds events, contacts, vendors, equipment, tasks, agenda, schedule, sign-ups, connection cards, prayer and set lists. On a computer, press Ctrl+K or / to open it', 'Settings is a short menu now, with each part on its own page. On a computer the menu stays on the left', 'Help Center: step-by-step guides with pictures for every part of the app, with its own search', 'App Version page with Update App and this list of changes', 'Pull down from the top of the Home Screen app to refresh', 'A reminder on Home when the ministry hasn’t been backed up in a month']],
   ['2026-11-26', ['Each day of a multi-day event has its own agenda, with Copy Day 1’s Agenda for the next night', 'Adding Speakers lists only speakers, Worship Team only the worship team, and Ministry Team every team member']],
   ['2026-11-25', ['Sign in screen: Create Account and Sign In side by side, Show Password, and your phone can save the login', 'A desktop layout: a sidebar, cards side by side, and forms in a panel on the right', 'Cards and tiles never touch or overlap']]];
-var CHG_VERS = { '2026-12-28': [85, 97], '2026-12-27': [67, 84], '2026-12-26': [64, 66] }; // first and last build that went out on a date, where known. Add a row with each new date.
+var CHG_VERS = { '2026-12-28': [85, 98], '2026-12-27': [67, 84], '2026-12-26': [64, 66] }; // first and last build that went out on a date, where known. Add a row with each new date.
 function versionSection() {
   var v = S.verCheck || {};
   return secHead('This Version') + '<div class="card vercard"><div class="sheethead"><span class="avatar ic tone-red">' + IC.check + '</span><div><h3>' + esc(APP_VER) + '</h3><p class="lead">Moed Ready</p></div></div><p class="small muted">' +
@@ -3227,7 +3252,7 @@ var A = {
   'close-event': function () { closeEvent(); },
   'home-jump': function (t) { var el = document.getElementById('home-' + t.getAttribute('data-v')); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   'ev-tab': function (t, id) { goArea(id || t.getAttribute('data-v')); render(); window.scrollTo(0, 0); if (S.evTab === 'people') refreshEvent(); },
-  'sub-tab': function (t) { S.sub[t.getAttribute('data-k')] = t.getAttribute('data-v'); render(); },
+  'sub-tab': function (t) { var k = t.getAttribute('data-k'), side = !!t.closest('.bottomnav'); S.sub[k] = t.getAttribute('data-v'); if (side && S.ev && k.indexOf('area_') === 0) S.evTab = k.slice(5); render(); if (side) { window.scrollTo(0, 0); if (S.evTab === 'people') refreshEvent(); } },
   'cal-day': function (t) { S.calDay = t.getAttribute('data-v'); render(); },
   'event-menu': eventMenu,
   'ev-plus': function () {

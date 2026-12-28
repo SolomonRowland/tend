@@ -1036,6 +1036,16 @@ button.act{border:0;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
   body.desk .top{border-radius:0 0 18px 18px;padding:22px 32px 22px}
   body.desk .top h1{font-size:28px}
   body.desk .top .areabar{max-width:760px}
+  /* the sidebar lists every tab and sub-tab */
+  body.desk .bottomnav{overflow-y:auto;gap:2px;padding-bottom:28px}
+  body.desk .bottomnav button{height:42px}
+  body.desk .bottomnav button.open{color:var(--red)}
+  body.desk .bottomnav button.sub,body.desk .bottomnav button.grp{height:32px;padding-left:42px;font-size:14px;font-weight:500;border-radius:10px}
+  body.desk .bottomnav button.sub[aria-current]{font-weight:700}
+  body.desk .bottomnav button.grp{margin-top:8px;font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  body.desk .bottomnav button.sub.last{margin-top:8px}
+  body.desk .bottomnav button.sub + button:not(.sub):not(.grp),body.desk .bottomnav .sub.last + button{margin-top:6px}
+  body.desk .navev{margin:2px 0 4px 42px;padding:0 10px 8px 0;font-family:var(--serif,inherit);font-size:15px;font-weight:700;line-height:1.25;color:var(--ink);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
   body.desk .top:has(+ main > .stats:first-child),body.desk .top:has(+ main > .countdown:first-child){padding-bottom:52px}
   body.desk main{padding:8px 32px 48px}
   body.desk main.dgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:28px;align-items:start}
