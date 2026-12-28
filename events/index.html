@@ -1043,7 +1043,8 @@ button.act{border:0;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
   body.desk .bottomnav button.sub,body.desk .bottomnav button.grp{height:32px;padding-left:42px;font-size:14px;font-weight:500;border-radius:10px}
   body.desk .bottomnav button.sub[aria-current]{font-weight:700}
   body.desk .bottomnav button.grp{margin-top:8px;font-size:11.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-  body.desk .bottomnav button.sub.last{margin-top:8px}
+  body.desk .bottomnav button.sub.last,body.desk .bottomnav button.sub + button.sub.solo{margin-top:8px}
+  body.desk .bottomnav button.sub.solo,body.desk .bottomnav button.sub.last{font-weight:600}
   body.desk .bottomnav button.sub + button:not(.sub):not(.grp),body.desk .bottomnav .sub.last + button{margin-top:6px}
   body.desk .navev{margin:2px 0 4px 42px;padding:0 10px 8px 0;font-family:var(--serif,inherit);font-size:15px;font-weight:700;line-height:1.25;color:var(--ink);border-bottom:1px solid var(--line);overflow-wrap:anywhere}
   body.desk .top:has(+ main > .stats:first-child),body.desk .top:has(+ main > .countdown:first-child){padding-bottom:52px}

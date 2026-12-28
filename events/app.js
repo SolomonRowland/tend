@@ -975,7 +975,7 @@ function mainNav(cur, cls) {
       var e = S.ev;
       return '<div class="navev">' + esc(e.title) + '</div>' + AREAS.filter(function (a) { return areaOn(a[0]); }).map(function (a) {
         var subs = a[0] === 'overview' || a[0] === 'money' ? [] : areaSubs(a[0]), here = S.evTab === a[0];
-        if (!subs.length) return kid('sub', 'ev-tab', 'data-v="' + a[0] + '"', a[1], here);
+        if (!subs.length) return kid('sub solo', 'ev-tab', 'data-v="' + a[0] + '"', a[1], here);
         var curSub = S.sub['area_' + a[0]]; if (!subs.some(function (x) { return x[0] === curSub; })) curSub = subs[0][0];
         return kid('grp', 'ev-tab', 'data-v="' + a[0] + '"', a[1], false) + subs.map(function (x) { return kid('sub', 'sub-tab', 'data-k="area_' + a[0] + '" data-v="' + x[0] + '"', x[1], here && curSub === x[0]); }).join('');
       }).join('') + kid('sub last', 'ev-tab', 'data-id="sharepage"', 'Share And Print', S.evTab === 'share');
