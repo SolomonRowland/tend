@@ -690,16 +690,38 @@ function settingsBody(sec) {
     '<div class="btnrow"><button class="btn sm" data-a="backup">Download A Backup</button><span class="small muted">' + (lastBk ? 'Last backup from this device: ' + esc(new Date(lastBk).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'No backup from this device yet.') + '</span></div></div>' +
       (S.acct.role === 'owner' ? '<div class="card"><b>Restore From A Backup</b><p class="small muted notenote">Pick a backup .zip this app made. Every record in it is put back the way it was that day, including ones deleted since. Records added after the backup stay as they are.</p>' +
         '<div class="btnrow"><label class="btn sm plain filebtn">Choose Backup File<input type="file" accept=".zip,.json,application/zip,application/json" data-change="restore-file" hidden></label></div></div>' : '');
+  if (sec === 'plan') h += planSection();
   if (sec === 'help') h += helpSection();
   if (sec === 'version') h += versionSection();
   return h;
 }
 // Settings is a short menu; each part opens on its own page (side by side with the menu on a computer).
 var SETSECS = [
-  ['Ministry', [['ministry', 'Ministry Profile', 'logo'], ['policy', 'Policies And Bylaws', 'book'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box']]],
+  ['Ministry', [['ministry', 'Ministry Profile', 'logo'], ['policy', 'Policies And Bylaws', 'book'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box'], ['plan', 'Subscription', 'heart']]],
   ['Profile', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'bell'], ['calendar', 'Calendar', 'cal'], ['look', 'Appearance', 'moon']]],
   ['Help', [['help', 'Help Center', 'book']]],
   ['App', [['version', 'Version History', 'list']]]];
+/* Settings > Subscription. Shows the two plans side by side. Nothing is sold or limited yet: during testing every
+   ministry has everything, and this screen says so. PLANS is the one place the plan names, prices and lists live. */
+var PLANS = [
+  { key: 'free', name: 'Free', price: '$0', per: 'always', lead: 'For one event at a time.',
+    has: ['One active event at a time', '3 logins', 'Every event tab: Plan, Contacts, Prayer and Money', 'Volunteer sign-up, RSVP, connection card and check-in pages', 'Printable sheets and QR codes', 'Help Center'] },
+  { key: 'ministry', name: 'Ministry', price: '$12', per: 'a month', alt: 'or $99 a year', lead: 'For a ministry that runs events all year.', best: true,
+    has: ['Everything in Free', 'Unlimited events', '10 logins with access levels', 'Ministry area: Board, To-Do, Giving, Budget and Equipment', 'Designed emails to your contacts', 'Backups and Restore From A Backup'] }
+];
+function planSection() {
+  return secHead('Subscription') +
+    '<div class="card plannote"><b>You have everything during testing.</b><p class="small muted">Table & Task is free while it is being tested, and every feature below is turned on for ' + esc(org().name || 'your ministry') + '. The plans are not on sale yet, and nothing on this screen charges you.</p></div>' +
+    '<div class="plans">' + PLANS.map(function (p) {
+      return '<div class="plan' + (p.best ? ' best' : '') + '">' + (p.best ? '<span class="plantag">Yours During Testing</span>' : '') +
+        '<div class="planname">' + esc(p.name) + '</div>' +
+        '<div class="planprice"><b>' + esc(p.price) + '</b><span>' + esc(p.per) + '</span></div>' +
+        '<div class="planalt">' + esc(p.alt || '\u00a0') + '</div>' +
+        '<p class="planlead">' + esc(p.lead) + '</p>' +
+        '<ul class="planlist">' + p.has.map(function (x, i) { return '<li' + (p.best && i === 0 ? ' class="all"' : '') + '>' + IC.check + '<span>' + esc(x) + '</span></li>'; }).join('') + '</ul></div>';
+    }).join('') + '</div>' +
+    '<p class="small muted secnote">Prices are planned and may change before plans go on sale. Questions: <a href="mailto:hello@tableandtask.com">hello@tableandtask.com</a></p>';
+}
 function setSub(k) {
   var a = S.acct, o = a.org, me = myMember(), p = prefs(), lastBk = +lget('ed.backup.at') || 0;
   if (k === 'me') return esc([me.name || 'Add your name', a.role === 'owner' ? 'Owner' : a.role === 'admin' ? 'Admin' : 'Team'].join(' · '));
@@ -710,6 +732,7 @@ function setSub(k) {
   if (k === 'policy') { var pd = policyOf().docs.length; return pd ? plural(pd, 'policy', 'policies') + ' · board meeting rules' : 'Bylaws, policies and board meeting rules'; }
   if (k === 'team') return (a.members.length === 1 ? '1 person' : a.members.length + ' people') + ' · invites and roles';
   if (k === 'backup') return lastBk ? 'Last backup ' + esc(new Date(lastBk).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'No backup from this device yet';
+  if (k === 'plan') return 'Free during testing · see the plans';
   if (k === 'help') return 'How-to guides with pictures';
   if (k === 'version') return esc(APP_VER) + ' · see what changed';
   return '';
