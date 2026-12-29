@@ -113,6 +113,11 @@ function DemoDB() {
   if (!D || !D.t) D = demoSeed();
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
   persist();
+  // The demo open in two tabs: when the other tab saves, this one picks up its copy, so neither tab overwrites the other.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== KEY || !e.newValue) return;
+    try { var n = JSON.parse(e.newValue); if (n && n.t) { D = n; if (window.demoChanged) window.demoChanged(); } } catch (x) {}
+  });
   function T(t) { return D.t[t] || (D.t[t] = []); }
   function ok(v) { return new Promise(function (res) { setTimeout(function () { res(JSON.parse(JSON.stringify(v === undefined ? null : v))); }, 40); }); }
   function fail(m) { return Promise.reject(new Error(m)); }

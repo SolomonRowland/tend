@@ -1,4 +1,4 @@
--- Table & Task database (version 30).
+-- Table & Task database (version 31).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -670,7 +670,7 @@ begin
   if coalesce((p_opts ->> 'clear_signups')::boolean, true) then delete from public.ed_signups where event_id = p_event; end if;
   if coalesce((p_opts ->> 'clear_volunteers')::boolean, true) then delete from public.ed_event_people where event_id = p_event and team = 'volunteer'; end if;
   if coalesce((p_opts ->> 'clear_speakers')::boolean, false) then delete from public.ed_event_people where event_id = p_event and team = 'speaker'; end if;
-  if coalesce((p_opts ->> 'clear_money')::boolean, true) then
+  if coalesce((p_opts ->> 'clear_money')::boolean, true) and public.ed_event_admin(p_event) then
     delete from public.ed_offerings where event_id = p_event;
     delete from public.ed_expenses where event_id = p_event;
   end if;
@@ -764,6 +764,9 @@ begin
   if exists (select 1 from public.ed_signups where item_id = it.id and lower(name) = lower(nm)
              and ((ph <> '' and phone = ph) or (em <> '' and email = em))) then
     raise exception 'You are already signed up for this one.';
+  end if;
+  if (select count(*) from public.ed_signups where event_id = ev.id and created_at > now() - interval '1 minute') > 60 then
+    raise exception 'Lots of sign-ups are coming in. Please try again in a minute.';
   end if;
   pty := case when it.kind = 'attend' then least(greatest(coalesce(p_party, 1), 1), 50) else 1 end;
   select coalesce(sum(party), 0) into taken from public.ed_signups where item_id = it.id;
@@ -1331,6 +1334,60 @@ create policy ed_gifts_all on public.ed_gifts for all to authenticated using (pu
 grant select, insert, update, delete on public.ed_gifts to authenticated;
 drop trigger if exists ed_gifts_touch on public.ed_gifts;
 create trigger ed_gifts_touch before update on public.ed_gifts for each row execute function public.ed_touch();
+
+-- version 31: money is for the owner and admins. A team login no longer reads or changes giving, offerings,
+-- event expenses or the budget, and only the owner or an admin can delete a whole event.
+-- (Vendor costs and speaker amounts stay on the assignments, which the team still plans with.)
+create or replace function public.ed_event_admin(eid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.ed_events e join public.ed_members m on m.org_id = e.org_id
+                 where e.id = eid and m.user_id = auth.uid() and m.role in ('owner', 'admin'));
+$$;
+revoke all on function public.ed_event_admin(uuid) from public;
+grant execute on function public.ed_event_admin(uuid) to authenticated;
+
+drop policy if exists ed_gifts_all on public.ed_gifts;
+create policy ed_gifts_all on public.ed_gifts for all to authenticated using (public.ed_is_admin(org_id)) with check (public.ed_is_admin(org_id));
+drop policy if exists ed_budget_all on public.ed_budget;
+create policy ed_budget_all on public.ed_budget for all to authenticated using (public.ed_is_admin(org_id))
+  with check (public.ed_is_admin(org_id) and (event_id is null or exists (select 1 from public.ed_events e where e.id = event_id and e.org_id = ed_budget.org_id)));
+drop policy if exists ed_offerings_all on public.ed_offerings;
+create policy ed_offerings_all on public.ed_offerings for all to authenticated using (public.ed_event_admin(event_id)) with check (public.ed_event_admin(event_id));
+drop policy if exists ed_expenses_all on public.ed_expenses;
+create policy ed_expenses_all on public.ed_expenses for all to authenticated using (public.ed_event_admin(event_id)) with check (public.ed_event_admin(event_id));
+
+drop policy if exists ed_events_all on public.ed_events;
+drop policy if exists ed_events_read on public.ed_events;
+create policy ed_events_read on public.ed_events for select to authenticated using (public.ed_is_member(org_id));
+drop policy if exists ed_events_add on public.ed_events;
+create policy ed_events_add on public.ed_events for insert to authenticated with check (public.ed_is_member(org_id));
+drop policy if exists ed_events_change on public.ed_events;
+create policy ed_events_change on public.ed_events for update to authenticated using (public.ed_is_member(org_id)) with check (public.ed_is_member(org_id));
+drop policy if exists ed_events_delete on public.ed_events;
+create policy ed_events_delete on public.ed_events for delete to authenticated using (public.ed_is_admin(org_id));
+
+-- version 31: Delete My Account. Removes the login itself, not just its place in the ministry.
+-- An owner with other people on the account has to remove them first, the same rule as leaving.
+-- If the login was the last one, the ministry and everything in it is deleted too.
+create or replace function public.ed_delete_account() returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); oid uuid;
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  select org_id into oid from public.ed_members where user_id = me;
+  if oid is not null then
+    if public.ed_is_owner(oid) and (select count(*) from public.ed_members where org_id = oid) > 1 then
+      raise exception 'Remove the other logins first, or they lose the account.';
+    end if;
+    delete from public.ed_members where org_id = oid and user_id = me;
+    if not exists (select 1 from public.ed_members where org_id = oid) then
+      delete from public.ed_orgs where id = oid;
+    end if;
+  end if;
+  delete from auth.users where id = me;
+end $$;
+revoke all on function public.ed_delete_account() from public, anon;
+grant execute on function public.ed_delete_account() to authenticated;
 
 -- Small helpers the functions above use. Nobody needs to call them directly.
 revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_login_phone() from public, anon, authenticated;
