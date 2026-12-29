@@ -23,7 +23,7 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 10139
     p.on('console', m => { if (m.type() === 'error' && !/EventSource|net::ERR|Failed to load resource/.test(m.text())) errs.push('seed ' + seed + ' console after ' + last + ': ' + m.text()); });
     p.on('dialog', d => d.dismiss());
     await p.goto(APP); await p.waitForSelector('#authForm');
-    await p.click('[data-act=auth-mode]'); await p.fill('#authEmail', 'monkey' + seed + '-' + Date.now() + '@x.com'); await p.fill('#authPass', 'password123'); await p.click('#authForm button[type=submit]');
+    await p.click('[data-act=auth-mode]'); await p.fill('#authEmail', 'monkey' + seed + '-' + Date.now() + '@x.com'); await p.fill('#authPass', 'password123'); await p.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await p.click('#authForm button[type=submit]');
     await p.waitForSelector('#houseName'); await p.click('[data-act=house-create]');
     await p.waitForSelector('.welcome [data-act=example]'); await p.click('.welcome [data-act=example]'); await p.waitForSelector('.stats');
     for (let i = 0; i < STEPS; i++) {

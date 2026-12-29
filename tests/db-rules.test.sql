@@ -3,7 +3,9 @@
 insert into auth.users values
   ('11111111-1111-1111-1111-111111111111', 'sol@x.com'),
   ('22222222-2222-2222-2222-222222222222', 'kelly@x.com'),
-  ('33333333-3333-3333-3333-333333333333', 'stranger@x.com');
+  ('33333333-3333-3333-3333-333333333333', 'stranger@x.com'),
+  ('44444444-4444-4444-4444-444444444444', 'own@x.com'),
+  ('55555555-5555-5555-5555-555555555555', 'mem@x.com');
 create or replace function public.t_as(uid text, email text) returns void language sql as $$
   select set_config('request.jwt.claim.sub', uid, false), set_config('request.jwt.claims', json_build_object('sub', uid, 'email', email)::text, false); $$;
 create or replace function public.t_expect(ok boolean, what text) returns void language plpgsql as $$
@@ -17,6 +19,12 @@ do $$
 declare hid uuid; hid2 uuid; code text; n int;
 begin
   perform t_as('11111111-1111-1111-1111-111111111111', 'sol@x.com');
+  perform t_expect(t_fails('select create_household(''Rowland Home'', ''Solomon'')'), 'no household before agreeing to the privacy policy');
+  perform t_expect(my_agreement() is null, 'no agreement on record yet');
+  perform t_expect(t_fails('select agree_to_policy(''0.9'', ''web'', ''1'')'), 'agreeing to an old policy version is refused');
+  perform t_expect(t_fails('insert into policy_agreements (user_id, version) values (auth.uid(), ''1.0'')'), 'agreements are only recorded by the server');
+  perform t_expect(agree_to_policy('1.0', 'sign-up · web', '24') is not null, 'agreement recorded');
+  perform t_expect((my_agreement() ->> 'version') = '1.0', 'agreement shows its version');
   hid := create_household('Rowland Home', 'Solomon');
   perform t_expect(create_household('Again', 'Solomon') = hid, 'one household per person');
   insert into records (household_id, kind, id, data) values (hid, 'task', 't1', '{"name":"Rotate tires"}');
@@ -27,6 +35,8 @@ begin
   select count(*) into n from records; perform t_expect(n = 0, 'outsider sees no records');
   perform t_expect(t_fails(format('insert into records (household_id, kind, id, data) values (%L, ''task'', ''x'', ''{}'')', hid)), 'outsider cannot write');
   perform t_expect(t_fails(format('select create_invite(%L)', hid)), 'outsider cannot invite');
+  perform t_expect(t_fails(format('select accept_invite(%L, ''Kelly'')', code)), 'no joining before agreeing to the privacy policy');
+  perform agree_to_policy('1.0', 'sign-up · web', '24');
   perform t_expect(t_fails('select accept_invite(''wrongcode'', ''Kelly'')'), 'bad code refused');
   perform t_expect(accept_invite(code, 'Kelly') = hid, 'invite joins the household');
   perform t_expect(t_fails(format('select accept_invite(%L, ''Kelly'')', code)), 'invite works only once');
@@ -46,6 +56,7 @@ begin
   select count(*) into n from records; perform t_expect(n = 0, 'stranger sees no records');
   select count(*) into n from members; perform t_expect(n = 0, 'stranger sees no members');
   select count(*) into n from households; perform t_expect(n = 0, 'stranger sees no households');
+  perform agree_to_policy('1.0', 'sign-up · web', '24');
   hid2 := create_household('Other', 'Stranger');
   perform t_expect(t_fails(format('insert into records (household_id, kind, id, data) values (%L, ''task'', ''y'', ''{}'')', hid)), 'cannot write into another household');
 
@@ -82,12 +93,43 @@ begin
   perform remove_member(hid, '22222222-2222-2222-2222-222222222222');
   perform t_as('22222222-2222-2222-2222-222222222222', 'kelly@x.com');
   select count(*) into n from records; perform t_expect(n = 0, 'removed member loses access');
+
+  -- deleting an account
+  perform t_as('44444444-4444-4444-4444-444444444444', 'own@x.com');
+  perform agree_to_policy('1.0', 'sign-up · web', '24');
+  hid := create_household('Delete Test', 'Own');
+  insert into records (household_id, kind, id, data) values (hid, 'task', 'd1', '{"name":"Shared task"}');
+  code := create_invite(hid);
+  perform t_as('55555555-5555-5555-5555-555555555555', 'mem@x.com');
+  perform agree_to_policy('1.0', 'sign-up · web', '24');
+  perform accept_invite(code, 'Mem');
+  perform t_as('44444444-4444-4444-4444-444444444444', 'own@x.com');
+  perform delete_my_account();
+  perform t_as('55555555-5555-5555-5555-555555555555', 'mem@x.com');
+  perform t_expect((select role from members where household_id = hid and user_id = auth.uid()) = 'owner', 'when the owner deletes their account, the next person becomes owner');
+  select count(*) into n from members where household_id = hid; perform t_expect(n = 1, 'the deleted person is gone from the household');
+  select count(*) into n from records where household_id = hid; perform t_expect(n = 1, 'the household keeps its list for the others');
+  perform delete_my_account();
+  select count(*) into n from households; perform t_expect(n = 0, 'the last person deleting their account deletes the household');
+  perform t_as('', '');
+end $$;
+reset role;
+do $$ declare n int; begin
+  select count(*) into n from auth.users where id in ('44444444-4444-4444-4444-444444444444', '55555555-5555-5555-5555-555555555555'); perform t_expect(n = 0, 'deleted accounts are gone from sign-in');
+  select count(*) into n from policy_agreements where user_id in ('44444444-4444-4444-4444-444444444444', '55555555-5555-5555-5555-555555555555'); perform t_expect(n = 0, 'their agreement records go with them');
+  select count(*) into n from records where id = 'd1'; perform t_expect(n = 0, 'an emptied household''s list is deleted');
+  perform t_expect((select count(*) from policy_agreements where user_id = '11111111-1111-1111-1111-111111111111') = 1, 'the others keep their agreement records');
+end $$;
+set role authenticated;
+do $$ begin
+  perform t_as('', '');
+  perform t_expect(t_fails('select delete_my_account()'), 'deleting needs a sign-in');
 end $$;
 reset role;
 set role anon;
 do $$ begin perform t_expect(t_fails('select count(*) from records'), 'signed-out visitors see nothing'); end $$;
 reset role;
 -- clean up so the browser tests start empty
-truncate public.records, public.invites, public.members, public.households cascade;
+truncate public.records, public.invites, public.members, public.households, public.policy_agreements cascade;
 delete from storage.objects;
 delete from auth.users;

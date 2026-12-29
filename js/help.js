@@ -181,7 +181,8 @@ var HELP = {
       steps: [
         ['Open Settings', 'On Home, tap the gear at the top right. On a computer, Settings is at the bottom of the left panel.', 'settings'],
         ['Appearance', 'Choose Light, Dark or Automatic, which follows your phone. Pick a color theme. These only change the phone you’re using.', 'look'],
-        ['Your profile', 'Your name marks the tasks you finish. Your birthday adds a yearly reminder to celebrate.', '']
+        ['Your profile', 'Your name marks the tasks you finish. Your birthday adds a yearly reminder to celebrate.', ''],
+        ['Privacy', 'Open <b>Privacy</b> to read the Privacy Policy, save a copy of your data, or delete your account. Deleting your account removes your sign-in and profile for good. If you’re the only person in your household, its list and photos go too.', '']
       ],
       see: ['remind', 'backup']
     }

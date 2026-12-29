@@ -545,7 +545,11 @@ function scrEditItem() {
     else if (x[2] === 'long') el = '<textarea class="input" name="' + nm + '" rows="2">' + esc(v) + '</textarea>';
     else if (x[2] === 'sel') el = '<select class="input" name="' + nm + '"><option value="">Choose…</option>' + (v && x[3].indexOf(v) < 0 ? opt(v, v) : '') + x[3].map(function (o) { return opt(o, v); }).join('') + '</select>';
     else el = '<input class="input" name="' + nm + '" value="' + esc(v) + '"' + ph + '>';
-    var fld = '<label class="field"><span>' + esc(x[1]) + '</span>' + el + '</label>';
+    var ssn = f.type === 'Document' && x[0] === 'number' && f.f_kind === SSN_KIND;
+    if (ssn) el = '<input class="input" inputmode="numeric" name="' + nm + '" value="' + esc(v) + '" maxlength="4" placeholder="1234">';
+    var fld = '<label class="field"><span>' + (ssn ? 'Last 4 Digits' : esc(x[1])) + '</span>' + el +
+      (ssn ? '<small>For your safety, Tend keeps only the last 4 digits of a Social Security number.</small>' : '') + '</label>';
+    if (f.type === 'Document' && x[0] === 'kind') fld = fld.replace('<select ', '<select data-rerender="1" ');
     var small = x[2] === 'num' || x[2] === 'mi' || x[2] === 'date' || x[2] === 'sel' || x[2] === 'money';
     if (small && x[1].length < 22) { pair.push(fld); if (pair.length === 2) { h += '<div class="two">' + pair.join('') + '</div>'; pair = []; } }
     else { if (pair.length) { h += pair[0]; pair = []; } h += fld; }
@@ -594,6 +598,7 @@ function saveItem() {
     if (x[2] === 'mi') v = miles(v) ? String(miles(v)) : '';
     if (v) fields[x[0]] = v;
   });
+  if (type === 'Document' && fields.kind === SSN_KIND && fields.number) { fields.number = lastFour(fields.number); if (!fields.number) delete fields.number; }
   var auto = autoName(type, fields);
   if (auto && (!f.name || (GENERIC_NAME.test(f.name) && f.name === f.origName))) f.name = auto;
   if (!f.name) { warn(type === 'Pet' ? 'Give your pet a name.' : 'Give it a name, or fill in a few details.'); return; }

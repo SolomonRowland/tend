@@ -29,7 +29,7 @@ const list = p => p.evaluate(() => [...window.__ln.values()].sort((a, b) => a.id
   await ctx.addInitScript(() => { localStorage.setItem('tend.swipeHint', '1'); if (!localStorage.getItem('tend.profile')) localStorage.setItem('tend.profile', JSON.stringify({ first: 'Solomon', last: 'Rowland', phone: '(555) 555-0100', email: 'app@x.com', dob: '1990-03-14', prefsSet: true })); });
   await ctx.addInitScript(FAKE_CAPACITOR);
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message));
-  await p.goto(APP); await p.click('[data-act=auth-mode]'); await p.fill('#authEmail', 'app@x.com'); await p.fill('#authPass', 'password123'); await p.click('#authForm button[type=submit]');
+  await p.goto(APP); await p.click('[data-act=auth-mode]'); await p.fill('#authEmail', 'app@x.com'); await p.fill('#authPass', 'password123'); await p.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await p.click('#authForm button[type=submit]');
   await p.waitForSelector('#houseName'); await p.click('[data-act=house-create]'); await p.waitForSelector('.welcome [data-act=example]'); await p.click('.welcome [data-act=example]'); await p.waitForSelector('.stats');
   check('app build loads the app-only scripts', await p.evaluate(() => typeof buildDigest === 'function' && !document.querySelector('link[rel=manifest]')));
   await p.evaluate(() => go('set', { sec: 'remind' }, true));
@@ -72,7 +72,7 @@ const list = p => p.evaluate(() => [...window.__ln.values()].sort((a, b) => a.id
   await q.addInitScript(() => { window.__perm = 'denied'; });
   await q.goto(APP); await q.fill('#authEmail', 'app@x.com'); await q.fill('#authPass', 'password123');
   if ((await q.textContent('#authForm button[type=submit]')) !== 'Sign In') await q.click('[data-act=auth-mode][data-m=in]');
-  await q.fill('#authEmail', 'app@x.com'); await q.fill('#authPass', 'password123'); await q.click('#authForm button[type=submit]');
+  await q.fill('#authEmail', 'app@x.com'); await q.fill('#authPass', 'password123'); await q.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await q.click('#authForm button[type=submit]');
   await waitFor(q, () => window.db && db.tasks.length > 10);
   await q.evaluate(() => go('set', { sec: 'remind' }, true));
   check('blocked: points to iPhone Settings', await waitFor(q, () => /Settings → Notifications → Tend/.test(document.querySelector('#view').textContent)));

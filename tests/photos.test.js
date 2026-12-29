@@ -18,11 +18,11 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(first + ': ' + e.message)); return p;
   }
   const A = await phone('Solomon');
-  await A.goto(APP); await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.click('#authForm button[type=submit]');
+  await A.goto(APP); await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await A.click('#authForm button[type=submit]');
   await A.waitForSelector('#houseName'); await A.click('[data-act=house-create]'); await A.waitForSelector('.welcome [data-act=example]'); await A.click('.welcome [data-act=example]'); await A.waitForSelector('.stats');
   await A.evaluate(() => go('set', { sec: 'house' }, true)); await A.click('[data-act=invite]'); await A.waitForSelector('.clink'); const link = await A.evaluate(() => C.inviteLink);
   const B = await phone('Kelly');
-  await B.goto(link); await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.click('#authForm button[type=submit]');
+  await B.goto(link); await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await B.click('#authForm button[type=submit]');
   await waitFor(B, () => window.db && db.tasks.length > 10);
   const tid = await A.evaluate(() => db.tasks.find(t => t.name.indexOf('furnace') >= 0 || t.name.indexOf('Furnace') >= 0).id);
   await A.evaluate(id => go('task', { taskId: id }, true), tid);

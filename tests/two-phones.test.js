@@ -21,9 +21,9 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   const A = await phone('Solomon', 'Rowland');
   await A.goto(APP);
   await A.waitForSelector('#authForm'); await A.screenshot({ path: D + '/1-signin.png' });
-  await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'short'); await A.click('#authForm button[type=submit]');
+  await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'short'); await A.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await A.click('#authForm button[type=submit]');
   check('short password rejected', /8 characters/.test(await A.textContent('.cerr')));
-  await A.fill('#authPass', 'password123'); await A.click('#authForm button[type=submit]');
+  await A.fill('#authPass', 'password123'); await A.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await A.click('#authForm button[type=submit]');
   await A.waitForSelector('#houseName'); await A.screenshot({ path: D + '/2-household.png' });
   check('house name default', (await A.inputValue('#houseName')) === 'The Rowland Home');
   await A.click('[data-act=house-create]');
@@ -41,7 +41,7 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   await B.goto(link); await B.waitForSelector('#authForm');
   check('invite note shown', /invited/.test(await B.textContent('.welcome')));
   await B.screenshot({ path: D + '/5-kelly-invited.png' });
-  await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.click('#authForm button[type=submit]');
+  await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await B.click('#authForm button[type=submit]');
   check('kelly joined and sees list', await waitFor(B, n => window.db && db.tasks.length === n + 1, nA), await B.evaluate(() => [C.hid, C.err, window.db && db.tasks.length]));
   await B.screenshot({ path: D + '/6-kelly-home.png' });
   check('url cleaned', !/join=/.test(B.url()));
@@ -100,7 +100,7 @@ async function waitFor(p, fn, arg, ms = 8000) { const t = Date.now(); while (Dat
   await A.evaluate(() => { C.membersAt = 0; go('set', { sec: 'house' }, true); }); await sleep(800);
   await A.screenshot({ path: D + '/9-owner-settings.png', fullPage: false });
   const S = await phone('Stranger', 'X'); await S.goto(APP + '?join=' + link.split('join=')[1]);
-  await S.fill('#authEmail', 'st@x.com'); await S.fill('#authPass', 'password789'); await S.click('#authForm button[type=submit]');
+  await S.fill('#authEmail', 'st@x.com'); await S.fill('#authPass', 'password789'); await S.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await S.click('#authForm button[type=submit]');
   await S.waitForSelector('#houseName');
   check('used invite rejected', /expired or was already used/.test(await S.textContent('.welcome')), await S.textContent('.welcome'));
   await S.screenshot({ path: D + '/10-stranger.png' });

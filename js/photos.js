@@ -84,6 +84,10 @@ function photoViewer() {
     '<div class="vcap">' + esc([x.at ? fmt(parse(x.at), true) : '', x.by ? 'by ' + x.by : ''].filter(Boolean).join(' · ')) + '</div></div>';
 }
 function showViewer() { document.getElementById('modal').innerHTML = ui.viewer ? photoViewer() : modalHtml(); }
+/* every photo the list points at (tasks and belongings), for erasing or deleting the household */
+function allPhotoPaths() {
+  return (db ? db.tasks.concat(db.items || []) : []).reduce(function (a, o) { return a.concat((o.photos || []).map(function (x) { return x.p; })); }, []).filter(Boolean);
+}
 function deletePhotos(list) {
   var paths = (list || []).map(function (x) { return x.p; });
   if (paths.length && C.on && C.sb) C.sb.storage.from('photos').remove(paths).then(function () {}, function () {});

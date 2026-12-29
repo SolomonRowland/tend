@@ -28,7 +28,7 @@ async function scrollTo(p, sel, pad) { await p.evaluate(([sel, pad]) => { const 
   await ctx.addInitScript(pf => { if (!localStorage.getItem('tend.profile')) localStorage.setItem('tend.profile', JSON.stringify(pf)); localStorage.setItem('tend.mode', 'light'); localStorage.setItem('tend.swipeHint', '1'); }, PROFILE);
   const p = await ctx.newPage(); p.on('pageerror', e => console.log('page error', e.message));
   await p.goto(APP); await p.waitForSelector('#authForm');
-  await p.click('[data-act=auth-mode][data-m=up]'); await p.fill('#authEmail', 'help' + Date.now() + '@example.com'); await p.fill('#authPass', 'password123'); await p.click('#authForm button[type=submit]');
+  await p.click('[data-act=auth-mode][data-m=up]'); await p.fill('#authEmail', 'help' + Date.now() + '@example.com'); await p.fill('#authPass', 'password123'); await p.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await p.click('#authForm button[type=submit]');
   await p.waitForSelector('#houseName'); await p.fill('#houseName', 'The Morgan Home'); await p.click('[data-act=house-create]');
   await p.waitForSelector('.welcome [data-act=example]'); await p.click('.welcome [data-act=example]'); await p.waitForSelector('.stats');
   await p.evaluate(() => { hideToast(); });
@@ -98,7 +98,7 @@ async function scrollTo(p, sel, pad) { await p.evaluate(([sel, pad]) => { const 
   await dk.addInitScript(MOCK); await dk.addInitScript(pf => { if (!localStorage.getItem('tend.profile')) localStorage.setItem('tend.profile', JSON.stringify(pf)); localStorage.setItem('tend.mode', 'light'); }, PROFILE);
   const d = await dk.newPage();
   await d.goto(APP); await d.waitForSelector('#authForm');
-  await d.click('[data-act=auth-mode][data-m=up]'); await d.fill('#authEmail', 'helpd' + Date.now() + '@example.com'); await d.fill('#authPass', 'password123'); await d.click('#authForm button[type=submit]');
+  await d.click('[data-act=auth-mode][data-m=up]'); await d.fill('#authEmail', 'helpd' + Date.now() + '@example.com'); await d.fill('#authPass', 'password123'); await d.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await d.click('#authForm button[type=submit]');
   await d.waitForSelector('#houseName'); await d.fill('#houseName', 'The Morgan Home'); await d.click('[data-act=house-create]');
   await d.waitForSelector('.welcome [data-act=example]'); await d.click('.welcome [data-act=example]'); await d.waitForSelector('.stats'); await d.evaluate(() => hideToast());
   await shot(d, 'nav-desk');

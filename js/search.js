@@ -61,7 +61,7 @@ function openFind() {
 }
 
 /* ---------- Settings: a menu, and each section on its own page ---------- */
-var SET_SECS = { house: 'Household and Sharing', remind: 'Reminders and Notifications', look: 'Appearance', data: 'Backup and Data', about: 'About and Updates' };
+var SET_SECS = { house: 'Household and Sharing', remind: 'Reminders and Notifications', look: 'Appearance', data: 'Backup and Data', privacy: 'Privacy', about: 'About and Updates' };
 function setRow(act, icon, title, sub, extra) {
   return '<button class="lrow setrow" data-act="' + act + '"' + (extra || '') + '><span class="seticon">' + ic(icon, 19) + '</span><span class="col"><span class="t">' + title + '</span>' +
     (sub ? '<span class="s">' + sub + '</span>' : '') + '</span>' + ic('next', 18, 2.2) + '</button>';
@@ -80,6 +80,7 @@ function scrSettings() {
     setRow('set-sec', 'save', 'Backup and Data', lb ? 'Last backup ' + esc(fmt(lb, true)) : 'No backup file saved yet', ' data-sec="data"') + '</div>';
   h += '<div class="section"><h2 style="font-size:15px" class="seth">Help</h2></div><div class="listcard">' +
     setRow('help', 'help', 'Help Center', 'Step-by-step guides with pictures') +
+    (C.on && C.user ? setRow('set-sec', 'lock', 'Privacy', 'Privacy Policy, your data, delete your account', ' data-sec="privacy"') : '') +
     setRow('set-sec', 'info', 'About and Updates', 'Version ' + APP_VERSION + ' · Update App', ' data-sec="about"') + '</div>';
   if (C.on && C.hid) h += '<div class="stack" style="margin-top:18px"><button class="btn secondary" data-act="sign-out">Sign Out</button></div>';
   return h + '<div class="pad-b"></div>';
@@ -104,6 +105,19 @@ function scrSetSec() {
     h += '<div class="section"><h2 style="font-size:19px">Color Theme</h2></div><div class="themes" role="group" aria-label="Color Theme">' + THEMES.map(function (x) {
       return '<button class="themebtn" data-act="theme" data-t="' + x[0] + '" aria-pressed="' + (ct === x[0]) + '"><span class="sw"><i style="background:' + x[2] + '"></i><i style="background:' + x[3] + '"></i></span>' + x[1] + '</button>';
     }).join('') + '</div><p class="note" style="text-align:left;padding:8px 20px 0">Automatic follows your device’s light or dark setting. Tend Blue is the standard look. These only change this device.</p>';
+  }
+  if (s === 'privacy') {
+    var ag = C.agreed && C.agreed.at ? new Date(C.agreed.at) : null;
+    h += '<div class="section"><h2 style="font-size:19px">Privacy Policy</h2></div><div class="stack">' +
+      '<div class="tip" style="margin:0">Tend has no ads or tracking and never sells your information. Your list is shared only with the people in your household.' +
+      (ag && !isNaN(ag) ? ' You agreed to version ' + esc(C.agreed.version) + ' on ' + esc(fmt(ag, true)) + '.' : '') + '</div>' +
+      '<a class="btn secondary" href="' + policyUrl() + '" target="_blank" rel="noopener">' + ic('lock', 18) + 'Read the Privacy Policy</a></div>';
+    h += '<div class="section"><h2 style="font-size:19px">Your Data</h2></div><div class="stack">' +
+      '<button class="btn secondary" data-act="backup">' + ic('save', 18) + 'Save a Copy of Your Data</button>' +
+      '<p class="note" style="text-align:left;margin:0">The copy is a backup file with everything in your list. Keep it somewhere private: anyone with the file can read it.</p></div>';
+    if (C.on && C.user) h += '<div class="section"><h2 style="font-size:19px">Delete Your Account</h2></div><div class="stack">' +
+      '<p class="note" style="text-align:left;margin:0">Deletes your sign-in, your profile and your notifications for good.' + (C.hid ? (C.members.length > 1 ? ' ' + esc(C.house) + ' and its list stay with the others in it.' : ' Because you’re the only person in ' + esc(C.house) + ', its whole list and photos are deleted too.') : '') + '</p>' +
+      '<button class="btn danger" data-act="account-del"' + (C.auth.busy ? ' disabled' : '') + '>' + (C.auth.busy ? '<i class="spin"></i>Deleting…' : 'Delete My Account') + '</button></div>';
   }
   if (s === 'data') {
     var lb = db.lastBackup ? new Date(db.lastBackup) : null;

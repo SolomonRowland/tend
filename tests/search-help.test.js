@@ -13,7 +13,7 @@ function check(name, cond, extra) { if (cond) { ok++; console.log('PASS', name);
     await ctx.addInitScript(() => { if (!localStorage.getItem('tend.profile')) localStorage.setItem('tend.profile', JSON.stringify({ first: 'Solomon', last: 'Lee', phone: '(555) 555-0100', email: 'a@b.com', dob: '1990-01-01', remindDays: 7, alertHour: 9, cal: 'apple', prefsSet: true })); });
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(w + ': ' + e.message));
     await p.goto(APP); await p.waitForSelector('#authForm');
-    await p.click('[data-act=auth-mode][data-m=up]'); await p.fill('#authEmail', 'find' + w + '-' + Date.now() + '@x.com'); await p.fill('#authPass', 'password123'); await p.click('#authForm button[type=submit]');
+    await p.click('[data-act=auth-mode][data-m=up]'); await p.fill('#authEmail', 'find' + w + '-' + Date.now() + '@x.com'); await p.fill('#authPass', 'password123'); await p.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await p.click('#authForm button[type=submit]');
     await p.waitForSelector('#houseName'); await p.click('[data-act=house-create]');
     await p.waitForSelector('.welcome [data-act=example]'); await p.click('.welcome [data-act=example]'); await p.waitForSelector('.stats');
     const tag = w < 500 ? 'phone: ' : 'computer: ';

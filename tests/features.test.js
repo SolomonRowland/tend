@@ -41,7 +41,7 @@ async function swipe(p, sel, dx, dy) {
   const A = await phone('Solomon', old);
   await A.goto(ROOT + 'home/');
   check('the old Tend Home address opens Tend', await waitFor(A, () => location.pathname === '/' && !!document.querySelector('#authForm')), A.url());
-  await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.click('#authForm button[type=submit]');
+  await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await A.click('#authForm button[type=submit]');
   await A.waitForSelector('#houseName'); await A.click('[data-act=house-create]');
   await A.waitForSelector('.welcome [data-act=bring-old]');
   check('offers the list from the original Tend', /3 tasks/.test(await A.textContent('.welcome')));
@@ -57,7 +57,7 @@ async function swipe(p, sel, dx, dy) {
   const link = await A.evaluate(() => C.inviteLink);
   const B = await phone('Kelly');
   await B.goto(link.replace(ROOT, ROOT + 'home/')); // an invite sent before the move still works
-  await B.waitForURL(ROOT); await B.waitForSelector('#authForm'); await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.click('#authForm button[type=submit]');
+  await B.waitForURL(ROOT); await B.waitForSelector('#authForm'); await B.fill('#authEmail', 'kelly@x.com'); await B.fill('#authPass', 'password456'); await B.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await B.click('#authForm button[type=submit]');
   check('Kelly joined', await waitFor(B, () => window.db && db.tasks.length > 10 && db.members.indexOf('Solomon') >= 0));
   check('Solomon sees Kelly as a member', await waitFor(A, () => db.members.indexOf('Kelly') >= 0));
   // ---- swipe right to complete ----
@@ -264,11 +264,11 @@ async function swipe(p, sel, dx, dy) {
   check('switching to Create keeps what was typed', await D1.evaluate(() => document.getElementById('authPass').value === 'password123' && document.getElementById('authPass').type === 'text' && document.querySelector('#authForm button[type=submit]').textContent === 'Create Account'));
   await D1.click('[data-act=auth-mode][data-m=in]'); await D1.click('.passeye');
   check('and it hides again', await D1.evaluate(() => document.getElementById('authPass').type === 'password'));
-  await D1.fill('#authEmail', 'sol@x.com'); await D1.fill('#authPass', 'password123'); await D1.click('#authForm button[type=submit]');
+  await D1.fill('#authEmail', 'sol@x.com'); await D1.fill('#authPass', 'password123'); await D1.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await D1.click('#authForm button[type=submit]');
   await waitFor(D1, () => window.db && C.hid && !document.querySelector('#profileForm') && ui.screen === 'home');
   check('signing in on a new computer skips the profile questions', await D1.evaluate(() => !document.querySelector('#profileForm') && getProfile().first === 'Solomon' && getProfile().dob === '1990-03-14' && setupStep() === 0));
   const D2 = await blank(JSON.stringify({ first: 'Solomon', last: 'Lee', phone: '(555) 555-0100', email: 'sol@x.com', dob: '1990-03-14', prefsSet: true, uid: solId }));
-  await D2.fill('#authEmail', 'kelly@x.com'); await D2.fill('#authPass', 'password456'); await D2.click('#authForm button[type=submit]');
+  await D2.fill('#authEmail', 'kelly@x.com'); await D2.fill('#authPass', 'password456'); await D2.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await D2.click('#authForm button[type=submit]');
   await waitFor(D2, () => window.db && C.hid);
   check('someone else signing in there gets their own profile, not the last person’s', await D2.evaluate(() => getProfile().first === 'Kelly'));
   console.log('errors', errs); console.log(ok, 'passed', bad, 'failed');

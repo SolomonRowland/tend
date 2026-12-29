@@ -11,7 +11,7 @@ const box = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); i
 async function signUp(p, email) {
   await p.goto(APP); await p.waitForSelector('#authForm');
   check('sign-in sits in a centered card at ' + (await p.evaluate(() => innerWidth)) + 'px', await p.evaluate(() => { const r = document.getElementById('app').getBoundingClientRect(); return innerWidth < 1024 || (r.width <= 520 && Math.abs(r.x + r.width / 2 - innerWidth / 2) < 2 && r.y > 0); }));
-  await p.click('[data-act=auth-mode]'); await p.fill('#authEmail', email); await p.fill('#authPass', 'password123'); await p.click('#authForm button[type=submit]');
+  await p.click('[data-act=auth-mode]'); await p.fill('#authEmail', email); await p.fill('#authPass', 'password123'); await p.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await p.click('#authForm button[type=submit]');
   await p.waitForSelector('#houseName'); await p.click('[data-act=house-create]');
   await p.waitForSelector('.welcome [data-act=example]'); await p.click('.welcome [data-act=example]'); await p.waitForSelector('.stats');
 }

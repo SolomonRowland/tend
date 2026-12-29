@@ -178,7 +178,8 @@ var CONFIRM = {
   restore: ['Restore from a Backup?', 'The backup file replaces the list for everyone in your household.', 'Choose File', 1],
   'sign-out': ['Sign Out?', 'Your household\u2019s list stays safe online. Sign back in any time.', 'Sign Out', 1],
   'house-leave': ['Leave This Household?', 'You\u2019ll lose its list until someone invites you again.', 'Leave'],
-  'member-rm': ['Remove This Person?', 'They lose the household\u2019s list right away. You can invite them again later.', 'Remove']
+  'member-rm': ['Remove This Person?', 'They lose the household\u2019s list right away. You can invite them again later.', 'Remove'],
+  'account-del': ['Delete Your Account?', '', 'Delete My Account']
 };
 /* what each confirmation is remembered as once it has been agreed to */
 var ARMED_AS = { 'sign-out': 'signout', 'house-leave': 'leave' };
@@ -188,13 +189,16 @@ function needsConfirm(a) {
   if (a === 'example') return !!(db && db.tasks.length);
   if (a === 'restore') return !!(C.on && db && db.tasks.length);
   if (a === 'sign-out') return C.on && (ui.screen === 'settings' || ui.screen === 'set') && !!db;
-  if (a === 'house-leave' || a === 'member-rm') return C.on;
+  if (a === 'house-leave' || a === 'member-rm' || a === 'account-del') return C.on;
   return true;
 }
 function modalHtml() {
   var c = ui.confirm; if (!c) return '';
   if (C.on) CONFIRM.wipe = CONFIRM_CLOUD_WIPE;
   var t = CONFIRM[c.act].slice();
+  if (c.act === 'account-del') t[1] = !C.hid ? 'Your sign-in and profile are deleted for good. This can\u2019t be undone.'
+    : C.members.length > 1 ? 'Your sign-in, profile and notifications are deleted for good. ' + esc(C.house) + ' and its list stay with the others' + (C.role === 'owner' ? ', and the person who joined first becomes its owner' : '') + '. This can\u2019t be undone.'
+    : 'Your sign-in and profile are deleted, along with ' + esc(C.house) + '\u2019s whole list, contacts, belongings and photos. Save a backup first if you might want them. This can\u2019t be undone.';
   if (c.act === 'sign-out') { var pend = pendingCount(); if (pend) t[1] = pend + (pend === 1 ? ' change hasn\u2019t' : ' changes haven\u2019t') + ' reached the household yet and will be lost.'; }
   return '<div class="modal" data-act="confirm-cancel"><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="mdlT" data-act="noop"><h3 id="mdlT">' + t[0] + '</h3><p>' + t[1] + '</p>' +
     '<div class="btns2"><button class="btn secondary" data-act="confirm-cancel">Cancel</button><button class="btn ' + (t[3] ? 'primary' : 'solid-danger') + '" data-act="confirm-ok">' + t[2] + '</button></div></div></div>';
@@ -399,7 +403,7 @@ document.addEventListener('click', function (e) {
       ui.armed = null; loadExample(); break;
     case 'wipe':
       if (ui.armed !== 'wipe') { ui.armed = 'wipe'; render(); break; }
-      if (C.on && C.hid) { db = blank(); syncUser(); save(); ui.armed = null; ui.stack = []; go('home'); toast('Household list erased for everyone.'); break; }
+      if (C.on && C.hid) { deletePhotos(allPhotoPaths().map(function (x) { return { p: x }; })); db = blank(); syncUser(); save(); ui.armed = null; ui.stack = []; go('home'); toast('Household list erased for everyone.'); break; }
       try { localStorage.removeItem(KEY); } catch (x) {}
       db = null; ui.armed = null; ui.stack = []; ui.screen = 'home'; render(); view.scrollTop = 0; break;
   }
@@ -413,6 +417,7 @@ document.addEventListener('submit', function (e) {
 });
 document.addEventListener('change', function (e) {
   var el = e.target;
+  if (el.id === 'authAgree' || el.id === 'agreeBox') { C.auth.agree = el.checked; var ab = document.querySelector('[data-agree-btn]'); if (ab) ab.disabled = !el.checked || C.auth.busy; return; }
   if (el.getAttribute && el.getAttribute('data-st') === 'bday' && ui.st) { keepRender(); return; }
   if (el.name === 'addRel' && el.value && ui.form) {
     var rf = el.form.id, rv = el.value; readForm(rf); var key = rf === 'itemForm' ? 'contacts' : 'items';

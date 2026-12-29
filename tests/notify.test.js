@@ -33,7 +33,7 @@ const FAKE_PUSH = () => {
     const p = await ctx.newPage(); p.on('pageerror', e => errs.push(first + ': ' + e.message)); return p;
   }
   const A = await phone('Solomon', false);
-  await A.goto(APP); await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.click('#authForm button[type=submit]');
+  await A.goto(APP); await A.click('[data-act=auth-mode]'); await A.fill('#authEmail', 'sol@x.com'); await A.fill('#authPass', 'password123'); await A.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await A.click('#authForm button[type=submit]');
   await A.waitForSelector('#houseName'); await A.click('[data-act=house-create]'); await A.waitForSelector('.welcome [data-act=example]'); await A.click('.welcome [data-act=example]'); await A.waitForSelector('.stats');
   await A.evaluate(() => go('set', { sec: 'remind' }, true)); await sleep(500);
   check('Safari shows the add-to-home-screen tip', /Add to Home Screen/.test(await A.textContent('#view')));
@@ -44,7 +44,7 @@ const FAKE_PUSH = () => {
   await H.goto(APP); await H.fill('#authEmail', 'sol@x.com'); await H.fill('#authPass', 'password123');
   await H.click('[data-act=auth-mode]').catch(() => {}); if (await H.$('#authPass')) { await H.fill('#authEmail', 'sol@x.com'); await H.fill('#authPass', 'password123'); }
   if ((await H.textContent('#authForm button[type=submit]')) !== 'Sign In') await H.click('[data-act=auth-mode][data-m=in]');
-  await H.fill('#authEmail', 'sol@x.com'); await H.fill('#authPass', 'password123'); await H.click('#authForm button[type=submit]');
+  await H.fill('#authEmail', 'sol@x.com'); await H.fill('#authPass', 'password123'); await H.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await H.click('#authForm button[type=submit]');
   check('home-screen app loads household', await waitFor(H, () => window.db && db.tasks.length > 10));
   await H.evaluate(() => go('set', { sec: 'remind' }, true));
   check('turn-on button shows', await waitFor(H, () => !!document.querySelector('[data-act=notify-on]:not([disabled])')), await H.evaluate(() => N));
@@ -65,7 +65,7 @@ const FAKE_PUSH = () => {
   // other people can't see this phone
   const K = await phone('Kelly', true);
   await K.goto(APP); if ((await K.textContent('#authForm button[type=submit]')) !== 'Create Account') await K.click('[data-act=auth-mode]');
-  await K.fill('#authEmail', 'kelly@x.com'); await K.fill('#authPass', 'password456'); await K.click('#authForm button[type=submit]');
+  await K.fill('#authEmail', 'kelly@x.com'); await K.fill('#authPass', 'password456'); await K.evaluate(() => { const c = document.getElementById('authAgree'); if (c && !c.checked) c.click(); }); await K.click('#authForm button[type=submit]');
   await K.waitForSelector('#houseName');
   check('others cannot see your phones', (await K.evaluate(() => C.sb.from('push_subs').select('endpoint').then(r => r.data.length))) === 0);
   // the schedule the server reads is there and matches

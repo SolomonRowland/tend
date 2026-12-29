@@ -11,8 +11,14 @@ var C = {
   members: [], invites: [], snap: {}, since: null, firstPull: false,
   pushing: false, pushAgain: false, pulling: false, pullAgain: false, pushT: 0, pullT: 0,
   online: true, lastSync: null, err: '', chan: null, joinCode: '', recovery: false, inflight: {}, authP: null, authUid: null,
-  auth: { mode: 'in', email: '', msg: '', busy: false }, inviteLink: '', stale: false
+  auth: { mode: 'in', email: '', msg: '', busy: false, agree: false }, inviteLink: '', stale: false,
+  agreed: null // null = not checked yet (or offline), false = must agree before going on, {version, at} = agreed
 };
+/* The Privacy Policy everyone agrees to. Bump with current_policy() in supabase/schema.sql when people must agree again,
+   and say in POLICY_CHANGES what changed. */
+var POLICY_VERSION = '1.0', POLICY_CHANGES = '';
+function policyUrl() { return (location.protocol === 'capacitor:' ? 'https://tend.roveloper.com/' : location.origin + location.pathname.replace(/[^/]*$/, '')) + 'privacy/'; }
+function policyLink(text) { return '<a href="' + policyUrl() + '" target="_blank" rel="noopener">' + (text || 'Privacy Policy') + '</a>'; }
 var CLOUD_FACTORY = window.TEND_CLOUD_FACTORY || (window.supabase && CLOUD_URL && CLOUD_KEY ? function () {
   return window.supabase.createClient(CLOUD_URL, CLOUD_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 } : null);
@@ -78,11 +84,55 @@ function afterAuth() {
     C.authP = null; C.authUid = null; dropHousehold(); render(); return Promise.resolve();
   }
   if (C.authP && C.authUid === C.user.id) return C.authP;
-  C.authUid = C.user.id; profileFromAccount();
-  var p = C.authP = refreshHousehold().then(function () {
-    if (!C.hid && C.joinCode) return joinWith(C.joinCode, true);
+  C.authUid = C.user.id; profileFromAccount(); C.agreed = null;
+  var p = C.authP = checkAgreement().catch(function () {}).then(refreshHousehold).then(function () {
+    if (!C.hid && C.joinCode && C.agreed !== false) return joinWith(C.joinCode, true);
   }).catch(function (e) { setOnline(false, e); }).then(function () { render(); });
   return p;
+}
+/* Has this person agreed to the current Privacy Policy? A box ticked at sign-up is recorded here, at the first sign-in. */
+function checkAgreement() {
+  return C.sb.rpc('my_agreement', {}).then(function (r) {
+    if (r.error) throw r.error;
+    if (r.data && r.data.version === POLICY_VERSION) { C.agreed = r.data; return; }
+    if (cget('agree') === POLICY_VERSION) return agreeNow('sign-up');
+    C.agreed = false;
+  });
+}
+function agreeNow(where) {
+  return C.sb.rpc('agree_to_policy', { p_version: POLICY_VERSION, p_via: where + ' · ' + (location.protocol === 'capacitor:' ? 'iPhone app' : 'web'), p_app: APP_VERSION }).then(function (r) {
+    if (r.error) throw r.error; cset('agree', null); C.agreed = { version: POLICY_VERSION, at: r.data };
+  });
+}
+function scrAgree() {
+  var again = !!POLICY_CHANGES;
+  var h = '<div class="welcome"><img src="icon-192.png" alt=""><h1>' + (again ? 'Our Privacy Policy Changed' : 'Tend’s Privacy Policy') + '</h1>' + authErr();
+  h += again ? '<p><strong>What changed:</strong> ' + esc(POLICY_CHANGES) + '</p>'
+    : '<p>Before you go on, please read and agree to how Tend handles your information.</p>' +
+      '<ul class="agreelist"><li>Your list is shared only with the people in your household.</li><li>Tend has no ads or tracking, and never sells your information.</li><li>You can save a copy of your data or delete your account at any time in Settings.</li></ul>';
+  h += '<p>' + policyLink('Read the Privacy Policy') + ' (version ' + POLICY_VERSION + ')</p>';
+  h += '<label class="agree"><input type="checkbox" id="agreeBox"' + (C.auth.agree ? ' checked' : '') + '><span>I have read and agree to the Privacy Policy</span></label>';
+  h += '<button class="btn primary" data-act="policy-agree" data-agree-btn' + (C.auth.agree && !C.auth.busy ? '' : ' disabled') + '>' + (C.auth.busy ? '<i class="spin"></i>One moment…' : 'Continue') + '</button>';
+  h += '<button class="link" data-act="sign-out" style="align-self:center">Sign Out</button>';
+  return h + '</div>';
+}
+/* Delete My Account: the household's photos go first when this is its last person (the server can't reach them),
+   then the server removes everything else, then this device forgets it all. */
+function deleteAccount() {
+  if (!C.user || C.auth.busy) return;
+  var last = C.hid && C.members.length <= 1, hid = C.hid;
+  var paths = last && db ? allPhotoPaths() : [];
+  C.auth.busy = true; keepRender();
+  var gone = paths.length ? C.sb.storage.from('photos').remove(paths).then(function () {}, function () {}) : Promise.resolve();
+  gone.then(function () { return notifyForget().catch(function () {}); }).then(function () { return C.sb.rpc('delete_my_account', {}); }).then(function (r) {
+    if (r.error) throw r.error;
+    if (hid) forgetHousehold(hid);
+    try { localStorage.removeItem('tend.profile'); } catch (e) {}
+    C.auth.busy = false; C.auth = { mode: 'up', email: '', msg: 'Your account was deleted.', busy: false, agree: false };
+    return C.sb.auth.signOut().catch(function () {});
+  }).then(function () {
+    C.authP = null; C.authUid = null; C.agreed = null; dropHousehold(); C.user = null; ui.stack = []; ui.screen = 'home'; ui.armed = null; render();
+  }, function (e) { C.auth.busy = false; ui.armed = null; keepRender(); warn(cloudMsg(e)); });
 }
 /* A phone whose person was removed from the household stops showing (and keeps no copy of) its list. */
 function checkStillMember() {
@@ -351,6 +401,7 @@ function cloudScreen() {
   if (!C.ready) return '<div class="welcome" style="align-items:center;justify-content:center"><div class="waiting" role="status"><i class="spin"></i><p>Opening Tend…</p></div></div>';
   if (C.recovery && C.user) return scrNewPassword();
   if (!C.user) return scrSignIn();
+  if (C.agreed === false) return scrAgree();
   if (!C.hid) return scrHousehold();
   if (!db && !C.firstPull) return '<div class="welcome" style="align-items:center;justify-content:center">' + (C.pullErr
     ? '<p>' + esc(C.pullErr) + '</p><button class="btn primary" data-act="cloud-retry">Try Again</button>' : '<div class="waiting" role="status"><i class="spin"></i><p>Loading your household…</p></div>') + '</div>';
@@ -372,8 +423,10 @@ function scrSignIn() {
     '<label class="field"><span>Email</span><input class="input" id="authEmail" type="email" inputmode="email" autocapitalize="off" autocomplete="username" value="' + esc(C.auth.email) + '" placeholder="name@example.com"></label>' +
     '<label class="field"><span>Password</span>' + passBox('authPass', up ? 'new-password' : 'current-password', up ? 'At least 8 characters' : '') + '</label>' +
     '<div class="authseg" role="group" aria-label="What would you like to do?"><button type="button" data-act="auth-mode" data-m="up" aria-pressed="' + up + '">Create Account</button><button type="button" data-act="auth-mode" data-m="in" aria-pressed="' + !up + '">Sign In</button></div>' +
-    '<button type="submit" class="btn primary"' + (C.auth.busy ? ' disabled' : '') + '>' + (C.auth.busy ? '<i class="spin"></i>One moment…' : up ? 'Create Account' : 'Sign In') + '</button></form>';
+    (up ? '<label class="agree"><input type="checkbox" id="authAgree"' + (C.auth.agree ? ' checked' : '') + '><span>I’m 18 or older and have read and agree to the ' + policyLink() + '</span></label>' : '') +
+    '<button type="submit" class="btn primary" data-agree-btn' + (C.auth.busy || (up && !C.auth.agree) ? ' disabled' : '') + '>' + (C.auth.busy ? '<i class="spin"></i>One moment…' : up ? 'Create Account' : 'Sign In') + '</button></form>';
   if (!up) h += '<button class="link" data-act="auth-forgot" style="align-self:center">Forgot your password?</button>';
+  h += '<p class="note" style="text-align:center">' + policyLink() + '</p>';
   return h + '</div>';
 }
 function scrNewPassword() {
@@ -430,6 +483,8 @@ function cloudSubmit(id) {
     C.auth.email = em; C.auth.msg = ''; C.err = '';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { C.err = 'That email doesn’t look right.'; render(); return true; }
     if (pw.length < (C.auth.mode === 'up' ? 8 : 1)) { C.err = C.auth.mode === 'up' ? 'Use a password with at least 8 characters.' : 'Enter your password.'; render(); return true; }
+    if (C.auth.mode === 'up' && !C.auth.agree) { C.err = 'Tick the box to agree to the Privacy Policy first.'; render(); return true; }
+    if (C.auth.mode === 'up') cset('agree', POLICY_VERSION); // recorded with the account at its first sign-in
     C.auth.busy = true; render();
     var p = C.auth.mode === 'up' ? C.sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: appUrl() + (C.joinCode ? '?join=' + C.joinCode : '') } }) : C.sb.auth.signInWithPassword({ email: em, password: pw });
     p.then(function (r) {
@@ -465,6 +520,15 @@ function cloudAct(a, el) {
       C.auth.email = em;
       C.sb.auth.resetPasswordForEmail(em, { redirectTo: appUrl() }).then(function (r) { if (r.error) throw r.error; C.err = ''; C.auth.msg = 'If that email has an account, a reset link is on its way.'; render(); }).catch(function (e) { C.err = cloudMsg(e); render(); });
       return true;
+    case 'policy-agree':
+      if (!C.auth.agree || C.auth.busy) return true;
+      C.auth.busy = true; C.err = ''; render();
+      agreeNow(POLICY_CHANGES ? 'policy update' : 'first sign-in').then(function () {
+        C.auth.busy = false; C.auth.agree = false; render();
+        return refreshHousehold().then(function () { if (!C.hid && C.joinCode) return joinWith(C.joinCode, true); });
+      }).catch(function (e) { C.auth.busy = false; C.err = cloudMsg(e); }).then(function () { render(); });
+      return true;
+    case 'account-del': deleteAccount(); return true;
     case 'cloud-retry': C.pullErr = ''; render(); pull(); return true;
     case 'house-create': createHousehold(); return true;
     case 'house-join': joinWith((document.getElementById('joinCode') || {}).value); return true;

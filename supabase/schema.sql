@@ -98,6 +98,7 @@ language plpgsql security definer set search_path = public as $$
 declare hid uuid;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if not public.has_agreed() then raise exception 'Agree to the Privacy Policy first.'; end if;
   select household_id into hid from public.members where user_id = auth.uid() limit 1;
   if hid is not null then return hid; end if;
   insert into public.households (name, created_by) values (coalesce(nullif(trim(p_name), ''), 'Our Home'), auth.uid()) returning id into hid;
@@ -125,6 +126,7 @@ language plpgsql security definer set search_path = public as $$
 declare inv public.invites; existing uuid;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if not public.has_agreed() then raise exception 'Agree to the Privacy Policy first.'; end if;
   -- using the code up in the same step it's checked, so two people can't both use one link
   delete from public.invites where code = trim(p_code) and expires_at > now() returning * into inv;
   if inv.code is null then raise exception 'That invite has expired or was already used. Ask for a new one.'; end if;
@@ -155,6 +157,66 @@ begin
   end if;
 end $$;
 
+-- ---------- privacy policy agreement ----------
+-- Everyone agrees to the current Privacy Policy before they can make or join a household or change its list.
+-- One row per person per policy version: the proof of who agreed to what, when, and from where.
+-- Bump current_policy() (and POLICY_VERSION in js/cloud.js) when the policy changes in a way people must agree to again.
+create table if not exists public.policy_agreements (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  version text not null,
+  agreed_at timestamptz not null default now(),
+  via text,
+  app_version text,
+  primary key (user_id, version)
+);
+alter table public.policy_agreements enable row level security;
+revoke all on public.policy_agreements from anon, authenticated;
+create or replace function public.current_policy() returns text language sql immutable as $$ select '1.0'::text $$;
+create or replace function public.has_agreed() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.policy_agreements where user_id = auth.uid() and version = public.current_policy());
+$$;
+create or replace function public.agree_to_policy(p_version text, p_via text, p_app text) returns timestamptz
+language plpgsql security definer set search_path = public as $$
+declare t timestamptz;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if p_version is distinct from public.current_policy() then raise exception 'Please reload Tend to see the latest Privacy Policy.'; end if;
+  insert into public.policy_agreements (user_id, version, via, app_version)
+    values (auth.uid(), p_version, left(coalesce(p_via, ''), 60), left(coalesce(p_app, ''), 20))
+    on conflict (user_id, version) do nothing;
+  select agreed_at into t from public.policy_agreements where user_id = auth.uid() and version = p_version;
+  return t;
+end $$;
+-- what this person last agreed to: {version, at}, or null
+create or replace function public.my_agreement() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('version', version, 'at', agreed_at) from public.policy_agreements
+  where user_id = auth.uid() order by agreed_at desc limit 1;
+$$;
+
+-- ---------- delete my account ----------
+-- Removes the signed-in person everywhere: their memberships (an owner who leaves others behind hands the household
+-- to the longest-standing member; a household left empty is deleted with its whole list), their phones' notifications,
+-- their agreement records and their sign-in. The app removes the household's photos first when it's the last member.
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); hid uuid; nxt uuid;
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  for hid in select household_id from public.members where user_id = me loop
+    perform 1 from public.households where id = hid for update;
+    if exists (select 1 from public.members where household_id = hid and user_id = me and role = 'owner') then
+      select user_id into nxt from public.members where household_id = hid and user_id <> me order by joined_at, user_id limit 1;
+      if nxt is not null then update public.members set role = 'owner' where household_id = hid and user_id = nxt; end if;
+    end if;
+    delete from public.members where household_id = hid and user_id = me;
+    if not exists (select 1 from public.members where household_id = hid) then delete from public.households where id = hid; end if;
+  end loop;
+  delete from public.push_subs where user_id = me;
+  delete from auth.users where id = me;
+end $$;
+
 -- ---------- row level security ----------
 alter table public.households enable row level security;
 alter table public.members enable row level security;
@@ -179,9 +241,9 @@ create policy invites_cancel on public.invites for delete to authenticated using
 drop policy if exists records_read on public.records;
 create policy records_read on public.records for select to authenticated using (public.is_member(household_id));
 drop policy if exists records_add on public.records;
-create policy records_add on public.records for insert to authenticated with check (public.is_member(household_id));
+create policy records_add on public.records for insert to authenticated with check (public.is_member(household_id) and public.has_agreed());
 drop policy if exists records_change on public.records;
-create policy records_change on public.records for update to authenticated using (public.is_member(household_id)) with check (public.is_member(household_id));
+create policy records_change on public.records for update to authenticated using (public.is_member(household_id)) with check (public.is_member(household_id) and public.has_agreed());
 
 -- Members can't change their own role or household through the update policy.
 revoke update on public.members from authenticated;
@@ -194,6 +256,8 @@ grant select on public.members to authenticated;
 grant select, delete on public.invites to authenticated;
 grant select, insert, update on public.records to authenticated;
 
+revoke all on function public.has_agreed(), public.agree_to_policy(text, text, text), public.my_agreement(), public.delete_my_account() from public, anon;
+grant execute on function public.has_agreed(), public.agree_to_policy(text, text, text), public.my_agreement(), public.delete_my_account() to authenticated;
 revoke all on function public.is_member(uuid), public.is_owner(uuid), public.create_household(text, text),
   public.create_invite(uuid), public.accept_invite(text, text), public.remove_member(uuid, uuid) from public, anon;
 grant execute on function public.is_member(uuid), public.is_owner(uuid), public.create_household(text, text),
@@ -222,7 +286,7 @@ grant execute on function public.can_use_photo(text) to authenticated;
 drop policy if exists tend_photos_read on storage.objects;
 create policy tend_photos_read on storage.objects for select to authenticated using (bucket_id = 'photos' and public.can_use_photo(name));
 drop policy if exists tend_photos_add on storage.objects;
-create policy tend_photos_add on storage.objects for insert to authenticated with check (bucket_id = 'photos' and public.can_use_photo(name));
+create policy tend_photos_add on storage.objects for insert to authenticated with check (bucket_id = 'photos' and public.can_use_photo(name) and public.has_agreed());
 drop policy if exists tend_photos_remove on storage.objects;
 create policy tend_photos_remove on storage.objects for delete to authenticated using (bucket_id = 'photos' and public.can_use_photo(name));
 

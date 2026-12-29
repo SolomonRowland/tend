@@ -16,5 +16,5 @@ node mock-server.js > mock-server.log 2>&1 & MOCK=$!
 trap 'kill $MOCK $WEB 2>/dev/null || true' EXIT
 sleep 1.5
 fail=0
-for t in *.test.js; do echo "== $t"; node "$t" || fail=1; done
+for t in ${ONLY:-*.test.js}; do echo "== $t"; node "$t" || fail=1; done
 exit $fail
