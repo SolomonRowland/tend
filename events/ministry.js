@@ -34,6 +34,7 @@ function viewAuth() {
     (reset ? '' : '<div class="fld"><div class="authmode" role="tablist" aria-label="Create an account or sign in"><button type="button" role="tab" data-a="auth-mode" data-v="up" aria-selected="' + up + '">Create Account</button><button type="button" role="tab" data-a="auth-mode" data-v="in" aria-selected="' + !up + '">Sign In</button></div></div>') +
     '<div class="fld"><button class="btn block' + (S.busy ? ' saving' : '') + '" type="submit"' + (S.busy ? ' disabled' : '') + '>' + (reset ? 'Send Reset Link' : up ? 'Create My Account' : 'Sign In') + '</button></div></form>' +
     (up ? '<p class="small muted">Each login belongs to one ministry. If you serve with two ministries, use a different email for each.</p>' : '') +
+    (up ? '<p class="small muted">By creating an account you agree to the <a href="https://tableandtask.com/terms.html" target="_blank" rel="noopener">Terms</a> and the <a href="https://tableandtask.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>' : '') +
     (S.authMsg ? '<div class="err" role="alert">' + esc(S.authMsg) + '</div>' : '') +
     (reset ? '' : '<p class="small muted" style="margin-top:14px">On a shared computer, sign out when you finish.</p>') +
     '<p class="small muted" style="margin-top:16px">' + (reset ? '<a href="#" data-a="auth-mode" data-v="in">Back To Sign In</a>' : up ? '' : '<a href="#" data-a="auth-mode" data-v="reset">Forgot Password</a>') + '</p>' + (TEXT_SIGNIN ? '<p class="small muted"><a href="#" data-a="auth-via" data-v="phone">Sign in with a text code instead</a></p>' : '') +
@@ -725,7 +726,7 @@ function settingsMenu(cur) {
     row({ act: 'signout', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.back + '</span>', title: 'Sign Out', sub: esc(S.user.email || '') }) +
     row({ act: 'leave-org', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and people' }) +
     row({ act: 'delete-account', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Delete My Account</span>', sub: 'Remove your login for good' }) + '</div></div>' +
-  '<p class="small muted center setfoot">Table & Task · ' + esc(APP_VER) + '</p>';
+  '<p class="small muted center setfoot">Table & Task · ' + esc(APP_VER) + '<br><a href="https://tableandtask.com/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="https://tableandtask.com/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="mailto:hello@tableandtask.com">hello@tableandtask.com</a></p>';
 }
 function viewSettings() {
   var o = S.acct.org, desk = isDesk(), sec = S.setSec || (desk ? 'me' : '');
