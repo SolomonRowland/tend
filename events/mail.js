@@ -1,4 +1,4 @@
-/* Moed Ready: designed emails for an event (invite, photo story, letter, reminder, thank-you).
+/* Table & Task: designed emails for an event (invite, photo story, letter, reminder, thank-you).
    The logo comes from the ministry profile; the date, place and words come from the event.
    mailHtml() builds the email; the rest is the screen for writing, previewing and sending one.
    Real sending goes through the ed-mail function (see supabase/EMAIL.md); the demo only pretends. */
@@ -240,7 +240,7 @@ function mailHosted(m) {
 }
 function mailFinal(m) { return mailHtml(m.template, mailData(m, true)); }
 function mailBase() { return location.href.split('#')[0].split('?')[0]; }
-function mailErr(e) { var t = String((e && e.message) || e || ''); return /non-2xx|not found|Failed to send a request|FunctionsFetchError|FunctionsHttpError/i.test(t) ? 'Email sending isn’t turned on yet. Your draft is saved. Whoever set up Moed Ready can turn it on (see EMAIL.md).' : errMsg(e); }
+function mailErr(e) { var t = String((e && e.message) || e || ''); return /non-2xx|not found|Failed to send a request|FunctionsFetchError|FunctionsHttpError/i.test(t) ? 'Email sending isn’t turned on yet. Your draft is saved. Whoever set up Table & Task can turn it on (see EMAIL.md).' : errMsg(e); }
 function mailBusy(on, note) { S.busy = !!on; if (note !== undefined) S.mailNote = note; redrawSheet(); renderLayer(); }
 
 var MAIL_ACTIONS = {

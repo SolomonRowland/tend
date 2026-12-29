@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Moed Ready",
+  "name": "Table & Task",
   "description": "Ministry event planner: schedules, volunteers, sign-ups and budgets, ready for the gathering.",
-  "short_name": "Moed Ready",
+  "short_name": "Table & Task",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

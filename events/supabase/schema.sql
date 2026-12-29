@@ -1,4 +1,4 @@
--- Moed Ready database (version 30).
+-- Table & Task database (version 30).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
