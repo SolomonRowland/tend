@@ -1,4 +1,4 @@
--- Table & Task database (version 31).
+-- Table & Task database (version 32).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -1396,6 +1396,16 @@ revoke all on function public.ed_clip(text, int), public.ed_touch(), public.ed_l
 -- (signed-in members) and the server functions (service_role) work either way. Row-level security above
 -- still decides which rows each member sees, and visitors who aren't signed in get no table access.
 grant usage on schema public to anon, authenticated, service_role;
+-- version 32: board minutes are signed in the app. Who signed, their title and the date are kept on the meeting.
+alter table public.ed_meetings add column if not exists signed_by text not null default '';
+alter table public.ed_meetings add column if not exists signed_title text not null default '';
+alter table public.ed_meetings add column if not exists signed_at date;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ed_meetings_v32_chk') then
+    alter table public.ed_meetings add constraint ed_meetings_v32_chk check (length(signed_by) <= 120 and length(signed_title) <= 80);
+  end if;
+end $$;
+
 grant all on all tables in schema public to service_role;
 grant execute on all functions in schema public to service_role;
 

@@ -413,12 +413,56 @@ function minutesHtml(m) {
   });
   h += (m.notes ? '<section class="mitem"><h3>General Notes</h3>' + (noteLines(m.notes).length > 1 ? bullets(m.notes) : '<p>' + esc(noteLines(m.notes)[0] || '') + '</p>') + '</section>' : '') + '<hr>' + line('Adjourned', clock(m.adjourned_at)) +
     (m.audio_path ? '<p class="small">An audio recording of this meeting was made with the consent of everyone present and is kept with these minutes.</p>' : '') +
-    '<p class="msign">Respectfully submitted,<br><br>______________________________<br>' + esc(m.secretary || 'Secretary') + (m.secretary ? ', Secretary' : '') + '</p>' +
-    (m.status === 'approved' ? '<p class="mappr"><b>Approved by the board on ' + esc(new Date(m.approved_at || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) + '</b>' + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + esc(byId('ed_meetings', m.approved_in).title) : '') + '.' + (m.approved_note ? ' Corrections noted: ' + esc(m.approved_note) : '') + '</p>' : '<p class="mappr">Approved on: ____________________</p>') + '</div>';
+    (isSigned(m) ? '<div class="msign">Respectfully submitted,<div class="sigink">' + esc(m.signed_by) + '</div><div class="sigline"></div>' + esc(m.signed_by + (m.signed_title ? ', ' + m.signed_title : '')) + '<br><span class="sigmeta">Signed in Table &amp; Task on ' + esc(sigDate(m)) + '</span></div>'
+      : '<p class="msign">Respectfully submitted,<br>' + esc(m.secretary || 'Secretary') + (m.secretary ? ', Secretary' : '') + '<br><span class="sigmeta">Not signed yet. A board member signs these minutes in the app.</span></p>') +
+    (m.status === 'approved' ? '<p class="mappr"><b>' + (m.approved_in || !isSigned(m) ? 'Approved by the board on ' : 'Approved on ') + esc(new Date(m.approved_at || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })) + '</b>' + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + esc(byId('ed_meetings', m.approved_in).title) : '') + '.' + (m.approved_note ? ' Corrections noted: ' + esc(m.approved_note) : '') + '</p>' : '<p class="mappr">Not yet approved.</p>') + '</div>';
   return h;
 }
+/* ---------- signing the minutes in the app
+   Nobody prints and signs with a pen. A board member picks their name, confirms the date and signs; the name is shown
+   in a signature typeface on the screen and in the PDF. Signing approves the minutes and locks them. */
+var SIG_FONT = "'TT Signature'";
+function isSigned(m) { return !!(m && m.signed_by); }
+function canSign(m) { return !!m && (m.status === 'adjourned' || m.status === 'approved') && !isSigned(m) && (isBoard() || isAdmin()); }
+function sigDate(m) { return m.signed_at ? fmtDay(String(m.signed_at).slice(0, 10), { month: 'long', day: 'numeric', year: 'numeric' }) : ''; }
+function signSheet(m) {
+  var ss = seats(), mine = ss.filter(function (b) { return b.user_id && S.user && b.user_id === S.user.id; })[0], sec = ss.filter(function (b) { return /secretary/i.test(b.title || '') || (m.secretary && b.name === m.secretary); })[0];
+  var pick = (mine || sec || ss[0] || {}).id || '';
+  openSheet(function () {
+    var st = S.sheet.sg, who = ss.filter(function (b) { return b.id === st.who; })[0];
+    return '<h3>Sign The Minutes</h3><p class="lead">' + esc(m.title) + '. Signing approves these minutes and locks them.</p>' +
+      (ss.length ? '<label class="fld"><span>Who Is Signing</span><select class="inp" id="sg_who">' + ss.map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === st.who ? ' selected' : '') + '>' + esc(b.name + (b.title ? ' · ' + b.title : '')) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="fld"><span>Date</span><input class="inp" type="date" id="sg_on" value="' + esc(st.on) + '" max="' + TODAY + '"></label>' +
+        '<div class="sigbox"><span class="siglbl">Signature</span><div class="sigink" id="sg_ink">' + esc(who ? who.name : '') + '</div><div class="sigline"></div><div class="sigwho" id="sg_cap">' + esc(who ? who.name + (who.title ? ', ' + who.title : '') : '') + '</div></div>' +
+        '<p class="small muted">Your name is written as your signature and saved with the minutes and the PDF. After this the minutes can’t be changed unless the owner unlocks them, which also removes the signature.</p>'
+        : '<div class="empty card">Add your board members first. Only a board member can sign.</div>') +
+      '<div class="acts"><button class="btn plain" data-a="close">Cancel</button><span class="grow"></span>' + (ss.length ? '<button class="btn" data-a="mtg-sign-go" data-id="' + m.id + '">Sign And Lock</button>' : '') + '</div>';
+  }, null, { sg: { who: pick, on: TODAY }, after: function (sh) {
+    var w = sh.querySelector('#sg_who'), d = sh.querySelector('#sg_on');
+    if (w) w.onchange = function () { S.sheet.sg.who = w.value; var b = byId('ed_board', w.value) || {}; sh.querySelector('#sg_ink').textContent = b.name || ''; sh.querySelector('#sg_cap').textContent = (b.name || '') + (b.title ? ', ' + b.title : ''); };
+    if (d) d.onchange = function () { S.sheet.sg.on = d.value; };
+  } });
+}
+function signGo(m) {
+  var st = S.sheet && S.sheet.sg, b = st && byId('ed_board', st.who);
+  if (!b) { sheetErr('Choose who is signing.'); return; }
+  if (!st.on) { sheetErr('Fill in the date.'); return; }
+  if (st.on > TODAY) { sheetErr('The date can’t be in the future.'); return; }
+  if (m.on_date && st.on < m.on_date) { sheetErr('The date can’t be before the meeting.'); return; }
+  var f = { status: 'approved', approved_at: m.approved_at || new Date(st.on + 'T12:00:00').toISOString(), signed_by: b.name, signed_title: b.title || 'Director', signed_at: st.on };
+  busy(DB.save('ed_meetings', Object.assign({}, m, f)), '').then(function (r) {
+    if (!r.signed_by) { DB.save('ed_meetings', Object.assign({}, m)).then(function (x) { put('ed_meetings', x); }, function () {}); sheetErr('Signing needs a database update first. ' + (isOwner() ? 'Run the newest schema.sql in Supabase, then try again.' : 'Ask the account owner to run the newest schema.sql.')); return; }
+    put('ed_meetings', r); closeSheet(); render(); toast('Signed and locked'); setTimeout(function () { openMinutes(r); }, 250);
+  }, function () {});
+}
+// the signature as a picture for the PDF, drawn in the same typeface the screen uses
+function sigPng(name) {
+  if (!name) return Promise.resolve(null);
+  var draw = function () { try { var c = document.createElement('canvas'), x = c.getContext('2d'), px = 96; x.font = px + 'px ' + SIG_FONT + ', cursive'; var w = Math.ceil(x.measureText(name).width) + 40; c.width = w; c.height = Math.ceil(px * 1.5); x = c.getContext('2d'); x.font = px + 'px ' + SIG_FONT + ', cursive'; x.fillStyle = '#16213a'; x.textBaseline = 'alphabetic'; x.fillText(name, 20, px * 1.02); return { data: c.toDataURL('image/png'), w: c.width, h: c.height }; } catch (e) { return null; } };
+  return (document.fonts && document.fonts.load ? document.fonts.load('96px ' + SIG_FONT, name).then(draw, draw) : Promise.resolve(draw()));
+}
 function openMinutes(m) {
-  openSheet(function () { return '<h3>Minutes</h3><p class="lead">' + esc(m.title) + (m.status === 'approved' ? ' · approved and locked' : ' · draft') + '</p><div class="docprev">' + minutesHtml(m) + '</div><div class="acts"><button class="btn plain" data-a="mtg-print" data-id="' + m.id + '">Print</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button><button class="btn" data-a="mtg-pdf" data-id="' + m.id + '">Share PDF</button></div>'; }, null, { cls: 'docsheet' });
+  openSheet(function () { var cur = byId('ed_meetings', m.id) || m, sign = canSign(cur); return '<h3>Minutes</h3><p class="lead">' + esc(cur.title) + (isSigned(cur) ? ' · signed and locked' : cur.status === 'approved' ? ' · approved and locked' : ' · draft') + '</p><div class="docprev">' + minutesHtml(cur) + '</div><div class="acts">' + (sign ? '' : '<button class="btn plain" data-a="mtg-print" data-id="' + cur.id + '">Print</button>') + '<span class="grow"></span><button class="btn plain" data-a="close">Done</button><button class="btn' + (sign ? ' plain' : '') + '" data-a="mtg-pdf" data-id="' + cur.id + '">Share PDF</button>' + (sign ? '<button class="btn" data-a="mtg-sign" data-id="' + cur.id + '">Sign</button>' : '') + '</div>'; }, null, { cls: 'docsheet' });
 }
 
 /* ---------- the minutes as a PDF file to share: logo at the top left, the same words as the minutes on screen */
@@ -432,7 +476,7 @@ function logoPng() {
   });
 }
 function pdfText(s) { return String(s == null ? '' : s).replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\u00B7/g, '-').replace(/[^\x09\x0A\x20-\x7E\u00A1-\u00FF]/g, ''); }
-function minutesPdf(m, logo, agenda) {
+function minutesPdf(m, logo, agenda, sig) {
   var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' }), W = 612, H = 792, L = 54, R = 558, y = 54, o = org();
   var a = attOf(m), ss = seats(true), by = function (st) { return ss.filter(function (b) { return a[b.id] === st; }).map(function (b) { return b.name + (b.title && b.title !== 'Director' ? ' (' + b.title + ')' : ''); }); };
   var here = by('present'), rem = by('remote'), abs = ss.filter(function (b) { return b.active !== false && a[b.id] !== 'present' && a[b.id] !== 'remote'; }).map(function (b) { return b.name; });
@@ -484,9 +528,15 @@ function minutesPdf(m, logo, agenda) {
   if (m.notes) { room(40); para('General Notes', { bold: true, size: 11.5, gap: 2 }); pdfNotes(m.notes); y += 8; }
   room(150); rule(); y += 12; pair('Adjourned', clock(m.adjourned_at));
   if (m.audio_path) para('An audio recording of this meeting was made with the consent of everyone present and is kept with these minutes.', { size: 9, color: [100, 100, 100] });
-  y += 14; para('Respectfully submitted,', { gap: 26 }); doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.75); doc.line(L, y, L + 220, y); y += 4; para((m.secretary || 'Secretary') + (m.secretary ? ', Secretary' : ''), { gap: 14 });
-  if (m.status === 'approved') para('Approved by the board on ' + new Date(m.approved_at || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + byId('ed_meetings', m.approved_in).title : '') + '.' + (m.approved_note ? ' Corrections noted: ' + m.approved_note : ''), { bold: true });
-  else { para('Approved on:', { gap: 0 }); doc.line(L + 70, y - 3, L + 250, y - 3); }
+  y += 14;
+  if (isSigned(m)) {
+    para('Respectfully submitted,', { gap: 4 });
+    if (sig) { var sh = 46, sw = Math.min(260, sig.w * sh / sig.h); room(sh + 40); try { doc.addImage(sig.data, 'PNG', L - 6, y - 6, sw, sw * sig.h / sig.w); } catch (e) {} y += sh - 6; } else y += 22;
+    doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.75); doc.line(L, y, L + 220, y); y += 4;
+    para(m.signed_by + (m.signed_title ? ', ' + m.signed_title : ''), { gap: 2 }); para('Signed in Table & Task on ' + sigDate(m), { size: 9, color: [100, 100, 100], gap: 12 });
+  } else { para('Respectfully submitted,', { gap: 2 }); para((m.secretary || 'Secretary') + (m.secretary ? ', Secretary' : ''), { gap: 2 }); para('Not signed yet. A board member signs these minutes in the app.', { size: 9, color: [100, 100, 100], gap: 12 }); }
+  if (m.status === 'approved') para((m.approved_in || !isSigned(m) ? 'Approved by the board on ' : 'Approved on ') + new Date(m.approved_at || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + ((byId('ed_meetings', m.approved_in) || {}).title ? ' at the ' + byId('ed_meetings', m.approved_in).title : '') + '.' + (m.approved_note ? ' Corrections noted: ' + m.approved_note : ''), { bold: true });
+  else para('Not yet approved.', { gap: 0 });
   return pdfFoot(doc, o, m, m.status === 'approved' ? 'Approved minutes' : 'Draft minutes', L, R, H);
 }
 function pdfFoot(doc, o, m, label, L, R, H) {
@@ -498,8 +548,8 @@ function pdfFoot(doc, o, m, label, L, R, H) {
 function minutesFile(m, agenda) { return pdfText(m.title).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + (agenda ? '-Agenda' : '-Minutes' + (m.status === 'approved' ? '' : '-DRAFT')) + '.pdf'; }
 function sharePdf(m, agenda) {
   toast('Making the PDF…');
-  return Promise.all([loadScript('./jspdf.js'), logoPng()]).then(function (r) {
-    var name = minutesFile(m, agenda), file = new File([minutesPdf(m, r[1], agenda)], name, { type: 'application/pdf' });
+  return Promise.all([loadScript('./jspdf.js'), logoPng(), agenda ? null : sigPng(m.signed_by)]).then(function (r) {
+    var name = minutesFile(m, agenda), file = new File([minutesPdf(m, r[1], agenda, r[2])], name, { type: 'application/pdf' });
     S.lastPdf = file;
     if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: m.title + (agenda ? ' Agenda' : ' Minutes') }).catch(function (e) { if (e && e.name === 'AbortError') return; downloadBlob(name, file); toast('PDF saved to this device'); });
     downloadBlob(name, file); toast('PDF saved. Find it in your downloads to send it.');
@@ -810,7 +860,8 @@ Object.assign(A, {
   'mtg-menu': function () { var m = mtg(), locked = mtgLocked(m);
     openSheet('<h3>' + esc(m.title) + '</h3><div class="list menu">' +
       (locked ? '' : row({ act: 'mtg-edit', id: m.id, title: 'Edit Meeting Details', sub: 'Name, date, place, quorum and notice' })) +
-      row({ act: 'mtg-doc', id: m.id, title: 'Read Or Print The Minutes', sub: locked ? 'Approved and locked' : 'A draft until the board approves them' }) +
+      row({ act: 'mtg-doc', id: m.id, title: 'Read Or Print The Minutes', sub: isSigned(m) ? 'Signed by ' + esc(m.signed_by) + ' and locked' : locked ? 'Approved and locked' : 'A draft until a board member signs them' }) +
+      (canSign(m) ? row({ act: 'mtg-sign', id: m.id, title: 'Approve And Sign The Minutes', sub: 'Pick your name, confirm the date and sign. No printing' }) : '') +
       row({ act: 'mtg-pdf', id: m.id, title: 'Share The Minutes As A PDF', sub: 'A file with your logo that you can text or email' }) +
       (m.status === 'adjourned' ? row({ act: 'mtg-reopen', id: m.id, title: 'Reopen The Meeting', sub: 'Go back to In Session if you adjourned by mistake' }) : '') +
       (locked && isOwner() ? row({ act: 'mtg-unlock', id: m.id, title: 'Unlock To Correct', sub: 'Owner only. The minutes go back to draft' }) : '') +
@@ -832,7 +883,9 @@ Object.assign(A, {
   'fu-done': function (t, id) { var i = byId('ed_meeting_items', id); if (!i) return; ask('Mark this follow-up done?', 'Mark Done', function () { return save('ed_meeting_items', Object.assign({}, i, { follow_done: true }), 'Done').then(render); }, i.follow_up); },
   'mtg-adjourn': function () { var m = mtg(), its = mtgItems(m.id), open = its.filter(function (i) { return !i.done_at && i.kind !== 'adjourn'; }).length, nov = its.filter(function (i) { return needsDecision(i) && !i.result; }).length; ask('Adjourn the meeting?', 'Adjourn', function () { if (REC && REC.mid === m.id && REC.state === 'on') recStop(); return mtgSave(m, { status: 'adjourned', adjourned_at: new Date().toISOString() }, 'Adjourned').then(function (r) { if (r) setTimeout(function () { wrapSheet(r); }, 250); }); }, [open ? plural(open, 'agenda item') + (open === 1 ? ' isn’t' : ' aren’t') + ' checked off.' : '', nov ? plural(nov, 'decision') + (nov === 1 ? ' has' : ' have') + ' no vote yet.' : '', 'The time is written into the minutes. You can still tidy the notes afterward.'].filter(Boolean).join(' ')); },
   'mtg-reopen': function () { closeSheet(); mtgSave(mtg(), { status: 'open', adjourned_at: null }, 'Back in session'); },
-  'mtg-unlock': function () { var m = mtg(); ask('Unlock these approved minutes?', 'Unlock', function () { return mtgSave(m, { status: 'adjourned', approved_at: null, approved_in: null }, 'Unlocked. They are a draft again.'); }, 'They go back to draft and the board should approve them again at its next meeting.'); },
+  'mtg-unlock': function () { var m = mtg(); ask('Unlock these approved minutes?', 'Unlock', function () { return mtgSave(m, Object.assign({ status: 'adjourned', approved_at: null, approved_in: null }, isSigned(m) ? { signed_by: '', signed_title: '', signed_at: null } : {}), 'Unlocked. They are a draft again.'); }, 'They go back to draft' + (isSigned(m) ? ', the signature is removed,' : '') + ' and a board member should sign them again.'); },
+  'mtg-sign': function (t, id) { var m = byId('ed_meetings', id) || mtg(); if (m && canSign(m)) signSheet(m); },
+  'mtg-sign-go': function (t, id) { var m = byId('ed_meetings', id); if (m) signGo(m); },
   'mtg-doc': function (t, id) { var m = (id && byId('ed_meetings', id)) || mtg(); if (m) openMinutes(m); },
   'mtg-print': function (t, id) { var m = byId('ed_meetings', id); if (window.ED_DEMO) { toast('Printing works in the app, not in this demo'); return; } printHtml(minutesHtml(m)); },
   'mtg-pdf': function (t, id) { var m = byId('ed_meetings', id) || mtg(); if (m) sharePdf(m); },
