@@ -98,10 +98,11 @@ function shellHead(bar) { var h = head.apply(null, [].slice.call(arguments, 1));
    only), Budget and Equipment. Inside, S.tab keeps its older values (mine, board, directory + S.dirTab). */
 function navKey(tab) { return tab === 'mine' ? 'home' : tab === 'board' || tab === 'todo' || tab === 'giving' || tab === 'ministry' || (tab === 'directory' && S.dirTab !== 'contacts') ? 'ministry' : tab; }
 function minKey() { return S.tab === 'board' ? 'board' : S.tab === 'todo' ? 'todo' : S.tab === 'giving' ? 'giving' : S.dirTab; }
-function minTabs() { return (isBoard() ? [['board', 'Board']] : []).concat([['todo', 'To-Do']], canAdmin() ? [['giving', 'Giving'], ['budget', 'Budget']] : [], [['equipment', 'Equipment']]); }
+// To-dos live under Home > My Stuff, so Ministry has no To-Do tab.
+function minTabs() { return (isBoard() ? [['board', 'Board']] : []).concat(canAdmin() ? [['giving', 'Giving'], ['budget', 'Budget']] : [], [['equipment', 'Equipment']]); }
 function goMinistry(k) {
-  k = k || S.minTab || (isBoard() ? 'board' : 'todo'); if (k === 'board' && !isBoard()) k = 'todo';
-  S.minTab = k; if (k === 'board') S.tab = 'board'; else if (k === 'todo') S.tab = 'todo'; else if (k === 'giving') S.tab = 'giving'; else { S.tab = 'directory'; S.dirTab = k; S.dirQ = ''; S.dirCat = ''; }
+  k = k || S.minTab || 'board'; if (k === 'todo' || !minTabs().some(function (t) { return t[0] === k; })) k = minTabs()[0][0];
+  S.minTab = k; if (k === 'board') S.tab = 'board'; else if (k === 'giving') S.tab = 'giving'; else { S.tab = 'directory'; S.dirTab = k; S.dirQ = ''; S.dirCat = ''; }
 }
 // The four main places. On a phone it is the bottom bar (hidden inside an event, which has its own back button);
 // on a wide screen it is a sidebar that stays put inside events too.
@@ -379,6 +380,18 @@ function viewTodos() {
   if (done.length) h += secHead('Done', '', String(done.length)) + listBox(done.slice(0, S.todoAll ? 500 : 5).map(todoRow), '') + (done.length > 5 && !S.todoAll ? '<div class="btnrow"><button class="btn sm plain" data-a="todo-all">Show All ' + done.length + '</button></div>' : '');
   return h;
 }
+// The whole ministry to-do list, shown on My Stuff: yours first, then everyone else's, then a way to see what is done.
+function todoBlock() {
+  var mine = myTodos(), all = T('ed_todos'), open = all.filter(function (t) { return !t.done; }).sort(todoSort), done = all.filter(function (t) { return t.done; }).sort(function (a, b) { return String(b.done_at || '').localeCompare(String(a.done_at || '')); });
+  var rest = open.filter(function (t) { return mine.indexOf(t) < 0; });
+  var h = secHead('Ministry To-Dos', addBtn('Add To-Do', 'todo-new'), open.length ? String(open.length) : '');
+  if (S.noTodos) h += '<div class="nstat">' + IC.warn + '<span><b>The to-do list needs a database update.</b> ' + (S.acct.role === 'owner' ? 'Run the newest schema.sql in the Supabase SQL editor, then pull down to refresh.' : 'Ask the account owner to run the newest schema.sql.') + '</span></div>';
+  if (!open.length) h += '<div class="empty card">Nothing on the list. Add things to get done that are not part of an event, like renewing the insurance.</div>';
+  if (mine.length) h += (rest.length ? '<div class="grouplbl">Mine · ' + mine.length + '</div>' : '') + '<div class="list">' + mine.map(todoRow).join('') + '</div>';
+  if (rest.length) h += (mine.length ? '<div class="grouplbl">Everyone Else · ' + rest.length + '</div>' : '') + '<div class="list">' + rest.map(todoRow).join('') + '</div>';
+  if (done.length) h += S.todoAll ? '<div class="grouplbl">Done · ' + done.length + '</div><div class="list">' + done.slice(0, 500).map(todoRow).join('') + '</div>' : '<div class="btnrow"><button class="btn sm plain" data-a="todo-all">Show Done · ' + done.length + '</button></div>';
+  return h;
+}
 function myTodos() { var refs = myRefs(), names = myNames(); return T('ed_todos').filter(function (t) { return !t.done && ((t.assignee_refs || []).some(function (r) { return refs.indexOf(r) >= 0; }) || hasName(t.owner, names)); }).sort(todoSort); }
 
 /* ---------------------------------------------------------------- giving
@@ -567,8 +580,7 @@ function viewMine() {
     if (st.cards.length) h += secHead('Follow Up With', '', String(st.cards.length)) + '<div class="list">' + st.cards.map(function (x) {
       return row({ act: 'open-event-tab', id: x.e.id, lead: avatar(x.x.name), title: esc(x.x.name), sub: esc([x.e.title, x.x.phone || x.x.email, (x.x.responses || [])[0]].filter(Boolean).join(' · ')), right: pill(cardStatusLabel(x.x.status), CARD_TONE[x.x.status]) }).replace('data-a="open-event-tab"', 'data-a="open-event-tab" data-v="followup"');
     }).join('') + '</div>';
-    var mtd = myTodos();
-    if (mtd.length) h += secHead('Ministry To-Dos', '', String(mtd.length)) + '<div class="list">' + mtd.map(todoRow).join('') + '</div>';
+    h += todoBlock();
     var bfu = myBoardFollowUps();
     if (bfu.length) h += secHead('Board Follow-Ups', '', String(bfu.length)) + '<div class="list">' + bfu.map(function (x) { var late = x.i.due_on && x.i.due_on < TODAY;
       return row({ act: 'fu-done', id: x.i.id, lead: '<span class="avatar ic ' + (late ? 'tone-red' : 'tone-amber') + '">' + IC.check + '</span>', title: esc(x.i.follow_up), sub: esc([x.i.due_on ? (late ? 'Was due ' : 'Due ') + fmtDay(x.i.due_on, { month: 'short', day: 'numeric' }) : '', x.m.title].filter(Boolean).join(' · ')) }); }).join('') + '</div>';
@@ -707,7 +719,7 @@ var PLANS = [
   { key: 'free', name: 'Free', price: '$0', per: 'always', lead: 'For one event at a time.',
     has: ['One active event at a time', '3 logins', 'Every event tab: Plan, Contacts, Prayer and Money', 'Volunteer sign-up, RSVP, connection card and check-in pages', 'Printable sheets and QR codes', 'Help Center'] },
   { key: 'ministry', name: 'Ministry', price: '$12', per: 'a month', alt: 'or $99 a year', lead: 'For a ministry that runs events all year.', best: true,
-    has: ['Everything in Free', 'Unlimited events', '10 logins with access levels', 'Ministry area: Board, To-Do, Giving, Budget and Equipment', 'Designed emails to your contacts', 'Backups and Restore From A Backup'] }
+    has: ['Everything in Free', 'Unlimited events', '10 logins with access levels', 'Ministry area: Board, Giving, Budget and Equipment', 'Designed emails to your contacts', 'Backups and Restore From A Backup'] }
 ];
 function planSection() {
   return secHead('Subscription') +

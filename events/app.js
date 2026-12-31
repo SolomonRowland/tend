@@ -116,6 +116,7 @@ var A = {
   'gift-new': function () { closeSheet(); recordGift(); },
   'gift-edit': function (t, id) { var r = byId('ed_gifts', id); if (r) editRow('ed_gifts', r, [{ k: 'service', label: 'What Is It For', auto: true }].concat(F.offering.slice(1)), { title: 'Edit Offering', delMsg: 'Delete this offering?', prep: function (v) { v.on_date = v.on_date || null; return v; } }); },
   'give-qr': function () { var u = webUrl(org().giving_link); openSheet(function () { return '<h3>Give Online</h3><p class="lead">Point a phone camera at this code to open your giving page.</p><div class="qrbig-sheet">' + qrSvg(u) + '</div><div class="urlbox">' + esc(u) + '</div><div class="acts"><button class="btn ghost" data-a="copy" data-v="' + esc(u) + '">Copy Link</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button></div>'; }); },
+  'tour': function () { helpTour(); },
   'todo-new': function () { closeSheet(); editTodo(null); },
   'todo-edit': function (t, id) { var r = byId('ed_todos', id); if (r) editTodo(r); },
   'todo-all': function () { S.todoAll = true; render(); },

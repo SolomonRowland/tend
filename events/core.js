@@ -477,7 +477,8 @@ function fitStats() {
 }
 function render() {
   var h;
-  if (S.acct && !canAdmin()) { if (S.tab === 'giving') S.tab = 'todo'; if (S.tab === 'directory' && S.dirTab === 'budget') S.dirTab = 'equipment'; if (S.ev && S.evTab === 'money') S.evTab = 'overview'; }
+  if (S.tab === 'todo') S.tab = 'mine';
+  if (S.acct && !canAdmin()) { if (S.tab === 'giving') S.tab = 'mine'; if (S.tab === 'directory' && S.dirTab === 'budget') S.dirTab = 'equipment'; if (S.ev && S.evTab === 'money') S.evTab = 'overview'; }
   if (S.pubMode) h = S.pubMode === 'u' ? viewUnsub() : S.pubMode === 'c' ? viewCard() : S.pubMode === 'k' ? viewSelfCheckin() : viewPublic();
   else if (S.loading) h = '<div class="auth loading" role="status"><div class="logo">' + IC.logo + '</div><p class="muted">Loading your ministry…</p></div>';
   else if (!S.user) h = viewAuth();
