@@ -914,6 +914,7 @@ Object.assign(A, {
 });
 document.addEventListener('change', function (e) { var t = e.target; if (!t) return;
   if (t.name === 'needs_decision' && S.sheet && S.sheet.reflow && t.closest('#layer .sheet')) { var sh = document.querySelector('#layer .sheet'), top = sh.scrollTop; S.sheet.reflow(); sh = document.querySelector('#layer .sheet'); if (sh) sh.scrollTop = top; return; }
+  if (t.getAttribute && t.getAttribute('data-change') === 'pol-file') { var pf = t.files && t.files[0]; t.value = ''; if (pf) polImport(pf); return; }
   if (t.getAttribute && t.getAttribute('data-change') === 'rec-import') { var f = t.files && t.files[0], mm = mtg(); t.value = ''; if (f && mm) importAudio(mm, f); return; }
   if (t.id !== 'recok') return; var m = mtg(); if (!m) return; m.record_consent = t.checked; DB.save('ed_meetings', m).then(function (r) { put('ed_meetings', r); }, function () {}); });
 document.addEventListener('submit', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-form') === 'recnote') e.preventDefault(); }, true);
@@ -963,14 +964,114 @@ function policySection() {
     '<p class="small muted">The outlines are a starting list of headings to fill in with your own wording. They are not legal advice. Have an attorney review bylaws before the board adopts them.</p>';
   return h;
 }
+/* ---------- bring a policy or the bylaws in from a file
+   Word (.docx), PDF and plain text. The words go into the Text box to check and save. The original file is kept in the
+   board's private folder, so the owner and board members can open the signed copy later. */
+var POL_MAX = 120000, POL_FILE_MAX = 10 * 1024 * 1024;
+function inflateRaw(bytes) { return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); }
+// one file out of a zip, found through the list at the end of the zip (Word files are zips)
+function zipEntry(buf, want) {
+  var b = new Uint8Array(buf), dv = new DataView(buf), e = b.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) return Promise.reject(new Error('That file is not a Word document.'));
+  var n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true), dec = new TextDecoder();
+  for (var i = 0; i < n && p + 46 <= b.length; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    var method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    var name = dec.decode(b.subarray(p + 46, p + 46 + nl));
+    if (name === want) {
+      var start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), data = b.subarray(start, start + csize);
+      if (method === 0) return Promise.resolve(dec.decode(data));
+      if (method !== 8 || !window.DecompressionStream) return Promise.reject(new Error('This browser can’t open Word files. Save the document as a PDF and import that.'));
+      return inflateRaw(data).then(function (x) { return dec.decode(x); });
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return Promise.reject(new Error('That file is not a Word document.'));
+}
+function xmlText(s) { return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(+d); }).replace(/&amp;/g, '&'); }
+function docxText(buf) {
+  return zipEntry(buf, 'word/document.xml').then(function (xml) {
+    var out = [], paras = xml.split(/<\/w:p>/);
+    paras.forEach(function (p) {
+      var line = '', re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\s*\/>|<w:cr\/>/g, m;
+      while ((m = re.exec(p))) line += m[1] != null ? xmlText(m[1]) : m[0].indexOf('tab') > 0 ? '\t' : '\n';
+      var num = /<w:numPr>/.test(p) && line.trim() ? '• ' : '';
+      out.push(num + line.replace(/[ \t]+$/g, ''));
+    });
+    return out.join('\n');
+  });
+}
+function pdfLib() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = './vendor/pdf/pdf.min.js'; s.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf/pdf.worker.min.js'; ok(window.pdfjsLib); }; s.onerror = function () { no(new Error('The PDF reader didn’t load. Check your connection and try again.')); }; document.head.appendChild(s); });
+}
+function pdfFileText(buf) {
+  return pdfLib().then(function (lib) { return lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; }).then(function (pdf) {
+    var pages = [], go = function (n) {
+      if (n > pdf.numPages || n > 200) return pages.join('\n\n');
+      return pdf.getPage(n).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
+        var lines = [], cur = '', y = null;
+        tc.items.forEach(function (it) { var iy = it.transform ? Math.round(it.transform[5]) : y; if (y !== null && Math.abs(iy - y) > 2 && cur) { lines.push(cur); cur = ''; } cur += it.str; if (it.hasEOL) { lines.push(cur); cur = ''; } y = iy; });
+        if (cur) lines.push(cur);
+        pages.push(lines.map(function (l) { return l.replace(/\s+$/, ''); }).join('\n')); return go(n + 1);
+      });
+    };
+    return go(1);
+  });
+}
+function tidyText(t) { return String(t || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
+function fileText(file) {
+  var nm = String(file.name || '').toLowerCase();
+  return file.arrayBuffer().then(function (buf) {
+    if (/\.docx$/.test(nm)) return docxText(buf);
+    if (/\.pdf$/.test(nm) || file.type === 'application/pdf') return pdfFileText(buf);
+    if (/\.doc$/.test(nm)) throw new Error('Older .doc files can’t be read. Open it in Word, save it as .docx or PDF, and import that.');
+    if (/\.(txt|md|text)$/.test(nm) || /^text\//.test(file.type)) return new TextDecoder().decode(buf);
+    throw new Error('Choose a Word (.docx), PDF or text file.');
+  }).then(tidyText);
+}
+function polImport(file) {
+  if (!S.sheet || !S.sheet.pol) return;
+  if (file.size > POL_FILE_MAX) { sheetErr('That file is over 10 MB. Choose a smaller one.'); return; }
+  sheetErr(''); toast('Reading ' + file.name + '…');
+  fileText(file).then(function (text) {
+    if (!S.sheet || !S.sheet.pol) return;
+    var ta = $('#f_body'), ti = $('#f_title'), ar = $('#f_area'), stem = String(file.name).replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim();
+    S.sheet.polFile = file; S.sheet.polDrop = false;
+    if (ti && !ti.value.trim()) ti.value = stem.slice(0, 120);
+    if (ar && /by-?laws?/i.test(stem)) ar.value = 'bylaws';
+    if (!text) { polFileLine(); sheetErr('No words could be read from that file. It is probably a scan, which is pictures of the pages. The file will be kept with this policy when you save, and you can type or paste the text.'); return; }
+    if (ta) { ta.value = text.slice(0, POL_MAX); ta.scrollTop = 0; }
+    polFileLine();
+    toast(text.length > POL_MAX ? 'Brought in the first ' + POL_MAX.toLocaleString() + ' characters. The rest was too long.' : 'Text brought in. Check it, then tap Save.');
+  }, function (e) { sheetErr(errMsg(e)); });
+}
+function polFileBox(d) {
+  return '<div class="fld polfile"><label class="btn sm plain filebtn">' + IC.share + ' Import From File<input type="file" accept=".docx,.pdf,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" data-change="pol-file" hidden></label>' +
+    '<span class="hint">Word (.docx), PDF or text. The words fill the Text box below.</span><div id="polfileline">' + polFileHtml(d) + '</div></div>';
+}
+function polFileHtml(d) {
+  var sh = S.sheet || {}, f = sh.polFile, old = !sh.polDrop && d && d.file;
+  if (f) return '<div class="polfrow">' + IC.check + '<span><b>' + esc(f.name) + '</b>' + (isBoard() ? ' will be kept as the original when you save.' : ' was read. Only the owner or a board member can keep the original file, so only the text is saved.') + '</span></div>';
+  if (old) return '<div class="polfrow">' + IC.check + '<span>Original file: <b>' + esc(old.name) + '</b></span>' + (isBoard() ? '<button type="button" class="link" data-a="pol-file-drop">Remove</button>' : '') + '</div>';
+  return '';
+}
+function polFileLine() { var el = $('#polfileline'); if (el && S.sheet && S.sheet.pol) el.innerHTML = polFileHtml(S.sheet.pol); }
+function polFilePath(id, name) { return org().id + '/policy/' + id + '.' + ((/\.([a-z0-9]{1,5})$/i.exec(name || '') || [0, 'bin'])[1]).toLowerCase(); }
 function policyEdit(d, isNew) {
-  var fields = [{ k: 'title', label: 'Title', auto: !isNew }, { k: 'area', label: 'Area', type: 'select', opts: POLICY_AREAS.map(function (a) { return [a[0], a[1]]; }), half: true }, { k: 'adopted', label: 'Adopted On', type: 'date', half: true, ph: 'Not adopted yet' }, { k: 'body', label: 'Text', type: 'textarea', hint: 'Keep the headings, then replace each line with your own wording.' }];
+  var fields = [{ k: 'title', label: 'Title', auto: !isNew }, { k: 'area', label: 'Area', type: 'select', opts: POLICY_AREAS.map(function (a) { return [a[0], a[1]]; }), half: true }, { k: 'adopted', label: 'Adopted On', type: 'date', half: true, ph: 'Not adopted yet' }, { k: 'pfile', html: function () { return polFileBox(d); } }, { k: 'body', label: 'Text', type: 'textarea', hint: 'Keep the headings, then replace each line with your own wording.' }];
   openSheet(function () { return '<h3>' + (isNew ? 'New Policy' : 'Edit Policy') + '</h3><div class="polform">' + formBody(fields, d) + '</div>' + sheetFoot(!isNew); }, function () {
-    var v = readForm(fields, {}); if (!String(v.title || '').trim()) { sheetErr('Please fill in Title.'); return; }
-    var p = policyOf(), row_ = { id: d.id, title: String(v.title).trim().slice(0, 120), area: v.area || 'other', adopted: v.adopted || '', body: String(v.body || '').slice(0, 30000), at: new Date().toISOString() };
-    p.docs = p.docs.filter(function (x) { return x.id !== d.id; }).concat([row_]).sort(function (a, b) { return String(a.title).localeCompare(b.title); });
-    return policySave(p).then(function () { closeSheet(); render(); }).catch(function () {});
-  }, { del: isNew ? null : function () { ask('Delete “' + d.title + '”?', 'Delete', function () { var p = policyOf(); p.docs = p.docs.filter(function (x) { return x.id !== d.id; }); return policySave(p, 'Deleted').then(function () { closeSheet(); render(); }); }, 'This can’t be undone.'); } });
+    var v = readForm(fields.filter(function (f) { return !f.html; }), {}); if (!String(v.title || '').trim()) { sheetErr('Please fill in Title.'); return; }
+    var sh = S.sheet, nf = isBoard() ? sh.polFile : null, old = d.file || null, drop = sh.polDrop || !!nf;
+    var p = policyOf(), row_ = { id: d.id, title: String(v.title).trim().slice(0, 120), area: v.area || 'other', adopted: v.adopted || '', body: String(v.body || '').slice(0, POL_MAX), at: new Date().toISOString() };
+    if (old && !drop) row_.file = old;
+    var up = nf ? DB.boardUpload(polFilePath(d.id, nf.name), nf).then(function (path) { row_.file = { path: path, name: String(nf.name).slice(0, 160), size: nf.size, type: nf.type || '' }; }, function () { toast('The text is saved, but the original file didn’t upload.'); }) : Promise.resolve();
+    return up.then(function () {
+      p.docs = p.docs.filter(function (x) { return x.id !== d.id; }).concat([row_]).sort(function (a, b) { return String(a.title).localeCompare(b.title); });
+      return policySave(p);
+    }).then(function () { if (old && drop && (!row_.file || row_.file.path !== old.path)) DB.boardRemove(old.path); closeSheet(); render(); }).catch(function () {});
+  }, { pol: d, del: isNew ? null : function () { ask('Delete “' + d.title + '”?', 'Delete', function () { var p = policyOf(); p.docs = p.docs.filter(function (x) { return x.id !== d.id; }); return policySave(p, 'Deleted').then(function () { if (d.file && d.file.path) DB.boardRemove(d.file.path); closeSheet(); render(); }); }, 'This can’t be undone.'); } });
 }
 Object.assign(A, {
   'pol-rules': function () {
@@ -982,12 +1083,14 @@ Object.assign(A, {
       return policySave(p).then(function () { closeSheet(); render(); }).catch(function () {});
     });
   },
-  'pol-add': function () { openSheet(function () { return '<h3>Add A Policy</h3><p class="lead">Each one starts with an outline of headings to fill in.</p><div class="list">' + POLICY_AREAS.map(function (a) { return row({ act: 'pol-new', id: a[0], lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: a[1], sub: a[2] }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
+  'pol-add': function () { openSheet(function () { return '<h3>Add A Policy</h3><p class="lead">Each one starts with an outline of headings to fill in. Already have it written? Pick the kind, then tap Import From File.</p><div class="list">' + POLICY_AREAS.map(function (a) { return row({ act: 'pol-new', id: a[0], lead: '<span class="avatar ic tone-red">' + IC.book + '</span>', title: a[1], sub: a[2] }); }).join('') + '</div><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; }); },
   'pol-new': function (t, id) { var a = POLICY_AREAS.find(function (x) { return x[0] === id; }); closeSheet(); policyEdit({ id: uuid(), title: a[0] === 'other' ? '' : a[1] + (a[0] === 'bylaws' ? '' : ' Policy'), area: a[0], adopted: '', body: a[3] }, true); },
   'pol-open': function (t, id) {
     var d = policyOf().docs.find(function (x) { return x.id === id; }); if (!d) return;
-    openSheet(function () { return '<h3>' + esc(d.title) + '</h3><p class="lead">' + esc(d.adopted ? 'Adopted ' + fmtDay(d.adopted, { month: 'long', day: 'numeric', year: 'numeric' }) : 'Draft · not adopted yet') + '</p><div class="poltext">' + esc(d.body || 'Nothing written yet.') + '</div><div class="acts"><button class="btn ghost" data-a="copy" data-v="' + esc(d.body || '') + '">Copy Text</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button>' + (isAdmin() ? '<button class="btn" data-a="pol-edit" data-id="' + esc(d.id) + '">Edit</button>' : '') + '</div>'; });
+    openSheet(function () { return '<h3>' + esc(d.title) + '</h3><p class="lead">' + esc(d.adopted ? 'Adopted ' + fmtDay(d.adopted, { month: 'long', day: 'numeric', year: 'numeric' }) : 'Draft · not adopted yet') + '</p>' + (d.file ? '<div class="polfrow open">' + IC.book + '<span>Original file: <b>' + esc(d.file.name) + '</b>' + (isBoard() ? '' : '<br><small>Only the owner and board members can open it.</small>') + '</span>' + (isBoard() ? '<button class="btn sm plain" data-a="pol-file-open" data-id="' + esc(d.id) + '">Open</button>' : '') + '</div>' : '') + '<div class="poltext">' + esc(d.body || 'Nothing written yet.') + '</div><div class="acts"><button class="btn ghost" data-a="copy" data-v="' + esc(d.body || '') + '">Copy Text</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button>' + (isAdmin() ? '<button class="btn" data-a="pol-edit" data-id="' + esc(d.id) + '">Edit</button>' : '') + '</div>'; });
   },
+  'pol-file-drop': function () { if (S.sheet && S.sheet.pol) { S.sheet.polDrop = true; S.sheet.polFile = null; polFileLine(); } },
+  'pol-file-open': function (t, id) { var d = policyOf().docs.find(function (x) { return x.id === id; }); if (!d || !d.file) return; var w = window.ED_DEMO ? null : window.open('', '_blank'); DB.boardUrl(d.file.path).then(function (u) { if (w) w.location = u; else window.open(u, '_blank'); }, function (e) { if (w) w.close(); toast(errMsg(e)); }); },
   'pol-edit': function (t, id) { var d = policyOf().docs.find(function (x) { return x.id === id; }); if (d) { closeSheet(); policyEdit(d, false); } },
   'pol-go': function () { S.prevTab = S.tab; S.tab = 'settings'; S.setSec = 'policy'; render(); window.scrollTo(0, 0); }
 });

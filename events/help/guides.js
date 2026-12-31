@@ -152,11 +152,12 @@ window.ED_HELP = {
       see: ['team', 'search']
     },
     settings: {
-      t: 'Settings, Team And Backups', s: 'Your profile, who has access and keeping a copy', ic: 'gear', keys: 'settings invite member password email backup notifications calendar version update dark mode theme appearance undo swipe delete',
+      t: 'Settings, Team And Backups', s: 'Your profile, who has access and keeping a copy', ic: 'gear', keys: 'settings invite member password email backup notifications calendar version update dark mode theme appearance undo swipe delete bylaws policy policies import file word pdf',
       intro: 'The gear at the top right opens Settings. It is a short menu; each part opens on its own page.',
       steps: [
         ['The menu', 'Settings is grouped into Ministry, Profile, Help, App and Account. Tap a row to open it.', 'settings-menu'],
         ['Invite your team', 'Open <b>Team And Access</b> and tap <b>Invite</b>. Send the link; they create a login and join your ministry.', 'settings-team'],
+        ['Keep your bylaws and policies', 'Open <b>Policies And Bylaws</b> and tap <b>Add</b>. Pick the kind, such as Bylaws. Write it from the outline, or tap <b>Import From File</b> to bring in a Word, PDF or text document. The words fill the Text box to check before you save, and the original file is kept for the owner and board members to open.', ''],
         ['Back up your data', 'Open <b>Back Up Your Data</b> and tap <b>Download A Backup</b>. Do it once a month; Home reminds you when it has been a while.', 'settings-backup'],
         ['Version History', 'Shows the version you have and what changed lately. Tap <b>Update App</b> if something looks out of date.', 'settings-version'],
         ['Dark mode', 'Open <b>Appearance</b> and pick Light, Dark or Automatic (follows your phone). It is saved on each phone separately.', ''],
