@@ -217,6 +217,7 @@ function personFields(data) {
   if (team) f.push({ k: 'info.roles', label: 'Roles', half: true, ph: has('Worship') ? 'Keys, vocals' : has('Board') ? 'Finance, building' : 'Setup, sound, hosting', hint: 'What they do, separated by commas.' });
   f.push({ k: 'status', label: 'Status', type: 'select', opts: [['current', 'Current'], ['previous', 'Previous']], half: true });
   f.push({ k: 'phone', label: 'Phone', type: 'tel', half: true }, { k: 'email', label: 'Email', type: 'email', half: true });
+  f.push({ k: 'consent_email', label: 'Okay To Email', type: 'select', opts: CONSENT, half: true, viewDef: 'Not Asked Yet' }, { k: 'consent_text', label: 'Okay To Text', type: 'select', opts: CONSENT, half: true, viewDef: 'Not Asked Yet', hint: 'Whether this person agreed to hear about future events.' });
   if (spk) f.push({ html: function () { return '<div class="fsec">Speaker</div>'; } },
     { k: 'info.ministry', label: 'Ministry Or Church', half: true, ph: 'Fire & Grace Ministries' }, { k: 'info.website', label: 'Website', type: 'url', half: true, ph: 'example.com' },
     { k: 'info.home', label: 'Home City Or Airport', half: true, ph: 'Tulsa, OK (TUL)' }, { k: 'info.fee', label: 'Usual Honorarium', type: 'money', half: true },

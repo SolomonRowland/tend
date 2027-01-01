@@ -158,6 +158,7 @@ function usedIn(t, id) {
   if (!map) return [];
   return T(map[0]).filter(function (a) { return a[map[1]] === id; }).map(function (a) { return { a: a, e: byId('ed_events', a.event_id) }; }).filter(function (x) { return x.e; });
 }
+function okContact(c) { return c.t === 'ed_people' && (consentOf(c.r, 'email') === 'yes' || consentOf(c.r, 'text') === 'yes'); }
 function viewDirectory() {
   var t = S.dirTab, h = '';
   if (t === 'budget') return h + viewBudget();
@@ -168,19 +169,21 @@ function viewDirectory() {
     var every = allContacts().filter(function (c) { return S.dirStatus === 'all' || c.status === S.dirStatus; }), ty = S.dirType || '';
     var dups = dupSet(), ndup = every.filter(function (c) { return dups[refOf(c)]; }).length;
     if (ty === 'dup' && !ndup) ty = S.dirType = '';
-    if (ty && ty !== 'dup' && !PTYPES.some(function (p) { return p[0] === ty; })) ty = S.dirType = '';
+    if (ty && ty !== 'dup' && ty !== 'ok' && !PTYPES.some(function (p) { return p[0] === ty; })) ty = S.dirType = '';
     var list = every.filter(function (c) {
-      return (!ty || (ty === 'dup' ? !!dups[refOf(c)] : ptypesOf(c).indexOf(ty) >= 0)) &&
+      return (!ty || (ty === 'dup' ? !!dups[refOf(c)] : ty === 'ok' ? okContact(c) : ptypesOf(c).indexOf(ty) >= 0)) &&
         match(c.r, ['name', 'title', 'phone', 'email', 'contact_name', 'category', 'role', 'organization']);
     });
     var cnt = function (k) { return every.filter(function (c) { return ptypesOf(c).indexOf(k) >= 0; }).length; };
     tool += '<div class="filters"><select class="inp sm" data-change="dir-type" aria-label="Type"><option value="">All Contacts</option>' + PTYPES.map(function (c) {
       return '<option value="' + c[0] + '"' + (ty === c[0] ? ' selected' : '') + '>' + c[1] + '</option>';
-    }).join('') + (ndup ? '<option value="dup"' + (ty === 'dup' ? ' selected' : '') + '>Duplicates</option>' : '') + '</select>' +
+    }).join('') + (ndup ? '<option value="dup"' + (ty === 'dup' ? ' selected' : '') + '>Duplicates</option>' : '') + '<option value="ok"' + (ty === 'ok' ? ' selected' : '') + '>Okay To Contact</option></select>' +
       '<select class="inp sm" data-change="dir-status" aria-label="Status">' + [['current', 'Current'], ['previous', 'Previous'], ['all', 'Current And Previous']].map(function (o) { return '<option value="' + o[0] + '"' + (S.dirStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>';
     if (ty === 'dup') list.sort(function (a, b) { return String(dups[refOf(a)]).localeCompare(String(dups[refOf(b)])) || a.name.localeCompare(b.name); });
-    if (ndup) tool += '<div class="nstat dupnote">' + IC.warn + '<span><b>' + plural(ndup, 'contact') + ' share a phone number or email.</b> ' + (ty === 'dup' ? 'Matching ones are listed together. Open one and fix or delete it.' : 'They may be the same person entered twice. <button type="button" class="link" data-a="dir-dups">Show Them</button>') + '</span></div>';
-    return h + tool + secHead(plural(list.length, 'Contact'), '<span class="hbtns"><label class="btn sm plain filebtn">Import<input type="file" accept=".csv,.vcf,.txt,text/csv,text/vcard" data-change="import-file" hidden></label>' + '</span>') +
+    if (ndup) tool += '<div class="nstat dupnote">' + IC.warn + '<span><b>' + plural(ndup, 'contact') + ' share a phone number or email.</b> ' + (ty === 'dup' ? 'Matching ones are listed together. Open one to merge them into a single contact.' : 'They may be the same person entered twice. <button type="button" class="link" data-a="dir-dups">Show Them</button>') + '</span></div>';
+    var tile = function (k, v, n, cls) { return '<button class="stat ' + cls + (ty === v ? ' on' : '') + '" data-a="dir-tile" data-v="' + v + '" aria-pressed="' + (ty === v) + '"><div class="v">' + n + '</div><div class="k">' + k + '</div></button>'; };
+    var tiles = '<div class="stats">' + tile('All Contacts', '', every.length, 'c-ink') + tile('Volunteers', 'volunteer', cnt('volunteer'), 'c-green') + tile('Okay To Contact', 'ok', every.filter(okContact).length, 'c-amber') + '</div>';
+    return h + tiles + tool + secHead(plural(list.length, 'Contact'), '<span class="hbtns"><label class="btn sm plain filebtn">Import<input type="file" accept=".csv,.vcf,.txt,text/csv,text/vcard" data-change="import-file" hidden></label>' + '</span>') +
       listBox(list.map(contactRow), q || ty ? 'No contacts match.' : 'Add your team, volunteers, guests, vendors and everyone else here once, then add them to any event.');
   }
   // equipment
@@ -226,7 +229,7 @@ function viewBudget() {
 function openDirRecord(t, id) {
   var r = byId(t, id); if (!r) return;
   var used = usedIn(t, id), sub = '', info = [];
-  if (t === 'ed_people') { sub = [ptypesOf({ t: t, r: r }).map(function (k) { return ptype(k)[2]; }).join(', '), r.title, r.status === 'previous' ? 'Previous' : ''].filter(Boolean).join(' · '); info = [['Contact Type', TYPE_PICK.filter(function (o) { return (r.groups || []).indexOf(o[0]) >= 0; }).map(function (o) { return o[1]; }).join(', ')], ['Roles', (r.info || {}).roles], ['Phone', r.phone], ['Email', r.email], ['Background Check', r.bg_cleared_on || personTypes(r).indexOf('volunteer') >= 0 ? bgText(r) : ''], ['Address', r.address], ['Notes', r.notes]]; }
+  if (t === 'ed_people') { sub = [ptypesOf({ t: t, r: r }).map(function (k) { return ptype(k)[2]; }).join(', '), r.title, r.status === 'previous' ? 'Previous' : ''].filter(Boolean).join(' · '); info = [['Contact Type', TYPE_PICK.filter(function (o) { return (r.groups || []).indexOf(o[0]) >= 0; }).map(function (o) { return o[1]; }).join(', ')], ['Roles', (r.info || {}).roles], ['Phone', r.phone], ['Email', r.email], ['Okay To Contact', consentText(r)], ['Background Check', r.bg_cleared_on || personTypes(r).indexOf('volunteer') >= 0 ? bgText(r) : ''], ['Address', r.address], ['Notes', r.notes]]; }
   if (t === 'ed_vendors') { sub = ['Vendor', r.category].filter(Boolean).join(' · '); info = [['Contact', r.contact_name], ['Phone', r.phone], ['Email', r.email], ['Website', r.website], ['Address', r.address], ['Notes', r.notes]]; }
   if (t === 'ed_contacts') { sub = ['Other', r.role, r.organization].filter(Boolean).join(' · '); info = [['Phone', r.phone], ['Email', r.email], ['Website', r.website], ['Address', r.address], ['Notes', r.notes]]; }
   if (t === 'ed_equipment') {
@@ -234,11 +237,28 @@ function openDirRecord(t, id) {
   }
   openSheet(function () {
     return '<div class="sheethead">' + (t !== 'ed_equipment' ? avatar(r.name) : '') + '<div><h3>' + esc(r.name) + '</h3>' + (sub ? '<p class="lead">' + esc(sub) + '</p>' : '') + '</div></div>' + actions(r) + infoList(info) +
-      prayingFor(t, id) + theirList(t, r) + '<h4>Events</h4>' + (used.length ? '<div class="list">' + used.map(function (u) {
+      (t === 'ed_people' ? mergeNote(r) : '') + prayingFor(t, id) + theirList(t, r) + '<h4>Events</h4>' + (used.length ? '<div class="list">' + used.map(function (u) {
         return row({ act: 'open-event', id: u.e.id, title: esc(u.e.title), sub: esc([fmtRange(u.e.starts_on, u.e.ends_on), u.a.role || u.a.service || (u.a.quantity ? 'Bringing ' + u.a.quantity : '')].filter(Boolean).join(' · ')) });
       }).join('') + '</div>' : '<p class="small muted">Not used in any event yet.</p>') +
       '<div class="acts"><button class="btn ghost" data-a="sheet-del">Delete</button><span class="grow"></span><button class="btn plain" data-a="close">Done</button><button class="btn" data-a="dir-edit" data-id="' + r.id + '" data-t="' + t + '">Edit</button></div>';
   }, null, { del: function () { ask('Delete ' + r.name + '?', 'Delete', function () { return remove(t, r.id).then(render); }, used.length ? 'It will also be removed from ' + plural(used.length, 'event') + '.' : ''); } });
+}
+// Two contacts with the same phone or email are one person: offer to merge them into this one.
+function mergeNote(r) {
+  var d = dupsOf(r); if (!d.length) return '';
+  return '<div class="nstat dupnote mergenote">' + IC.warn + '<span><b>' + esc(d.map(function (p) { return p.name; }).join(', ')) + '</b> ' + (d.length > 1 ? 'share' : 'shares') + ' a phone number or email with this contact.</span></div>' +
+    '<div class="list">' + d.map(function (p) { return row({ act: 'merge-people', id: r.id + '|' + p.id, lead: avatar(p.name), title: 'Merge ' + esc(p.name) + ' Into This Contact', sub: esc([fmtPhone(p.phone), p.email].filter(Boolean).join(' · ')) }); }).join('') + '</div>';
+}
+function mergePeople(keepId, dropId) {
+  var k = byId('ed_people', keepId), d = byId('ed_people', dropId); if (!k || !d) return;
+  openSheet('<h3>Merge Into One Contact?</h3><p class="lead">' + esc(d.name) + ' is merged into ' + esc(k.name) + '.</p><ul class="planloss">' +
+    ['Every event, task, sign-up, prayer request and login tied to ' + esc(d.name) + ' moves to ' + esc(k.name) + '.', esc(k.name) + ' keeps its own name, phone and email. Blanks are filled in from ' + esc(d.name) + '.', 'If either one declined to be contacted, the merged contact stays declined.', 'The extra record is removed. This cannot be undone.'].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' +
+    '<div class="acts askacts"><button class="btn plain" data-a="close">Cancel</button><span class="grow"></span><button class="btn" data-save data-a="sheet-save">Merge</button></div>',
+    function () {
+      S.sheet = null; renderLayer();
+      return busy(DB.rpc('ed_merge_people', { oid: org().id, p_keep: keepId, p_drop: dropId }), 'Merged into ' + k.name).then(function () { return loadAll(); }).then(function () { render(); openDirRecord('ed_people', keepId); },
+        function (e) { toast(/ed_merge_people|schema cache|not find/i.test(String(e && e.message)) ? 'Run schema.sql again first. Merging contacts is new in this version.' : errMsg(e)); });
+    });
 }
 function theirList(t, r) {
   if (t === 'ed_equipment') return '';

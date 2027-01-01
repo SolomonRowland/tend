@@ -149,6 +149,19 @@ function DemoDB() {
     ed_remove_member: function (a) { D.t.ed_members = T('ed_members').filter(function (m) { return !(m.org_id === a.oid && m.user_id === a.uid); }); return null; },
     ed_public: function (a) { return pub(a.p_slug); },
     ed_guest: function (a) { var r = T('ed_mail_rcpt').find(function (x) { return x.id === a.p_rcpt; }); return r ? { name: r.name, email: r.email, phone: r.phone } : null; },
+    ed_merge_people: function (a) {
+      var k = T('ed_people').find(function (p) { return p.id === a.p_keep; }), d = T('ed_people').find(function (p) { return p.id === a.p_drop; }); if (!k || !d) throw new Error('Those contacts are not in this ministry');
+      ['title', 'phone', 'email', 'address'].forEach(function (f) { if (!String(k[f] || '').trim()) k[f] = d[f] || ''; });
+      k.groups = (k.groups || []).concat((d.groups || []).filter(function (g) { return (k.groups || []).indexOf(g) < 0; }));
+      ['email', 'text'].forEach(function (c) { var x = [k['consent_' + c], d['consent_' + c]]; k['consent_' + c] = x.indexOf('no') >= 0 ? 'no' : x.indexOf('yes') >= 0 ? 'yes' : 'unasked'; });
+      var kr = 'ed_people:' + k.id, dr = 'ed_people:' + d.id, sw = function (v) { return v === dr ? kr : v; };
+      ['ed_event_people', 'ed_signups', 'ed_cards', 'ed_prayer', 'ed_invites'].forEach(function (t) { T(t).forEach(function (r) { if (r.person_id === d.id) r.person_id = k.id; }); });
+      T('ed_tasks').concat(T('ed_todos')).forEach(function (r) { if (Array.isArray(r.assignee_refs)) r.assignee_refs = r.assignee_refs.map(sw); });
+      T('ed_agenda').forEach(function (r) { r.leader_ref = sw(r.leader_ref); }); T('ed_schedule').forEach(function (r) { r.owner_ref = sw(r.owner_ref); });
+      T('ed_cards').forEach(function (r) { r.follow_up_ref = sw(r.follow_up_ref); }); T('ed_board').forEach(function (r) { r.contact = sw(r.contact); });
+      T('ed_members').forEach(function (m) { if (m.prefs && m.prefs.contact_ref === dr) m.prefs.contact_ref = kr; });
+      D.t.ed_people = T('ed_people').filter(function (p) { return p.id !== d.id; }); return null;
+    },
     ed_unsubscribe: function (a) { var r = T('ed_mail_rcpt').find(function (x) { return x.id === a.p_rcpt; }); if (!r) return ''; T('ed_people').forEach(function (p) { if (String(p.email || '').toLowerCase() === r.email) p.no_email = true; }); return (T('ed_orgs')[0] || {}).name || ''; },
     ed_sign: function (a) {
       var p = pub(a.p_slug); if (!p) throw new Error('This event was not found.');
@@ -482,6 +495,7 @@ function demoSeed() {
   [['Renew the liability insurance', 12, 'Linda Grey', false], ['File the annual report with the state', 30, 'Pam Hughes', false], ['Get the trailer tires checked', -3, 'Marcus Reed', false], ['Order new name badges', -10, 'Steve Moss', true]]
     .forEach(function (x) { var p = P[x[2]]; add('ed_todos', { org_id: O, title: x[0], due_on: addDays(today, x[1]), owner: x[2], assignee_refs: p ? ['ed_people:' + p.id] : [], done: x[3], done_at: x[3] ? new Date().toISOString() : null, notes: '' }); });
   // ---------- Board
+  Object.keys(P).forEach(function (n, i) { var g = P[n].groups || []; if ((g.indexOf('Volunteer') >= 0 || g.indexOf('Guest') >= 0) && i % 3 !== 1) { P[n].consent_email = P[n].email ? 'yes' : 'unasked'; P[n].consent_text = P[n].phone ? 'yes' : 'unasked'; P[n].consent_how = 'Signed up for Annual Tent Revival'; } });
   ['Greg Hughes', 'Denise Clark', 'Marcus Reed'].forEach(function (n) { if (!P[n]) person(n, '', ['Board'], ''); else if (P[n].groups.indexOf('Board') < 0) P[n].groups.push('Board'); });
   var seats = [['Pastor James', 'President', me.id], ['Pam Hughes', 'Secretary', 'u2'], ['Greg Hughes', 'Treasurer', null], ['Denise Clark', 'Director', null], ['Marcus Reed', 'Director', null], ['Linda Grey', 'Director', null]]
     .map(function (x, i) { return add('ed_board', { org_id: O, name: x[0], title: x[1], user_id: x[2], active: true, sort: i, contact: P[x[0]] ? 'ed_people:' + P[x[0]].id : null }); });

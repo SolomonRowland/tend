@@ -123,6 +123,7 @@ var A = {
   'todo-all': function () { S.todoAll = true; render(); },
   'toggle-todo': function (t, id) { var r = byId('ed_todos', id); if (!r) return; var v = Object.assign({}, r, { done: !r.done, done_at: r.done ? null : new Date().toISOString() }); put('ed_todos', v); render(); buzz(); DB.save('ed_todos', v).then(function (x) { put('ed_todos', x); }, function (e) { put('ed_todos', r); render(); toast(errMsg(e)); }); },
   'min-tab': function (t) { S.mtg = null; goMinistry(t.getAttribute('data-v')); render(); window.scrollTo(0, 0); },
+  'dir-tile': function (t) { S.dirType = t.getAttribute('data-v') || ''; render(); },
   'dir-dups': function () { S.dirType = 'dup'; S.dirQ = ''; render(); },
   'dir-tab': function (t) { S.dirTab = t.getAttribute('data-v'); S.dirQ = ''; S.dirCat = ''; render(); },
   'contact-new': function (t, id) { if (id) { newContact(id); return; } openSheet(function () {
@@ -228,7 +229,7 @@ var A = {
       var keys = [digits(s.phone).slice(-10), String(s.email || '').trim().toLowerCase(), s.name.trim().toLowerCase()].filter(function (k) { return k && k.length >= 3; });
       if (personForSignup(s) || keys.some(function (k) { return seen[k]; })) return;
       keys.forEach(function (k) { seen[k] = 1; });
-      adds.push({ org_id: org().id, name: s.name, title: kind === 'attend' ? '' : 'Volunteer', groups: [grp], status: 'current', phone: s.phone, email: s.email, address: '', notes: 'Signed up for ' + S.ev.title, no_email: !s.consent });
+      adds.push({ org_id: org().id, name: s.name, title: kind === 'attend' ? '' : 'Volunteer', groups: [grp], status: 'current', phone: s.phone, email: s.email, address: '', notes: 'Signed up for ' + S.ev.title, consent_email: s.consent && s.email ? 'yes' : 'unasked', consent_text: s.consent && s.phone ? 'yes' : 'unasked' });
     });
     if (!adds.length) { toast('Everyone is already in Contacts'); return; }
     busy(Promise.all(adds.map(function (r) { return DB.save('ed_people', r); }))).then(function (rows) { rows.forEach(function (r) { put('ed_people', r); }); toast(plural(rows.length, kind === 'attend' ? 'guest' : 'volunteer') + ' saved to Contacts'); render(); }).catch(function () {});
@@ -281,6 +282,7 @@ var A = {
   'pub-unsign': function (t, tok) { ask('Cancel this sign-up?', 'Cancel Sign-Up', function () { return DB.rpc('ed_unsign', { p_token: tok }).then(function () { lset('ed.tok.' + S.pubSlug, JSON.stringify(S.mine.map(function (m) { return m.token; }).filter(function (x) { return x !== tok; }))); toast('Cancelled'); return loadPublic(); }, function (e) { toast(errMsg(e)); }); }); },
   'card-again': function () { S.cardDone = false; render(); },
   // account
+  'merge-people': function (t, id) { var p = id.split('|'); closeSheet(); mergePeople(p[0], p[1]); },
   'plan-up': function () { planUp(); }, 'plan-cancel': function () { planCancel(); },
   invite: function () { if (!canAdmin()) { toast('Only the owner or an admin can invite people'); return; } inviteSheet(); },
   'cancel-invite': function (t, id) { DB.cancelInvite(id).then(function () { S.acct.invites = S.acct.invites.filter(function (i) { return i.code !== id; }); render(); }); },

@@ -106,6 +106,19 @@ function dupOf(t, v) {
   return hit;
 }
 // every contact that shares a phone or email with another one, as a set of "table:id"
+/* Consent to contact lives on the contact: 'yes' (agreed), 'unasked' (not asked yet) or 'no' (declined). */
+var CONSENT = [['unasked', 'Not Asked Yet'], ['yes', 'Agreed'], ['no', 'Declined']];
+function consentOf(p, k) { var v = p && p['consent_' + k]; if (k === 'email' && p && p.no_email) return 'no'; return v === 'yes' || v === 'no' ? v : 'unasked'; }
+function consentLabel(v) { return v === 'yes' ? 'Agreed' : v === 'no' ? 'Declined' : 'Not asked yet'; }
+function consentText(p) {
+  var e = consentOf(p, 'email'), t = consentOf(p, 'text'), when = p.consent_at ? new Date(p.consent_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  return 'Email: ' + consentLabel(e) + ' · Text: ' + consentLabel(t) + (when || p.consent_how ? ' (' + [p.consent_how, when].filter(Boolean).join(', ') + ')' : '');
+}
+// The other contacts that share this person's phone or email.
+function dupsOf(r) {
+  var ph = keyPhone(r.phone), em = keyEmail(r.email);
+  return T('ed_people').filter(function (p) { return p.id !== r.id && ((ph && keyPhone(p.phone) === ph) || (em && keyEmail(p.email) === em)); });
+}
 function dupSet() {
   var by = {}, out = {};
   allContacts().forEach(function (c) { [keyPhone(c.phone) && 'p' + keyPhone(c.phone), keyEmail(c.email) && 'e' + keyEmail(c.email)].filter(Boolean).forEach(function (k) { (by[k] = by[k] || []).push(refOf(c)); }); });

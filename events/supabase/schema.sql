@@ -1,4 +1,4 @@
--- Table & Task database (version 33).
+-- Table & Task database (version 34).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -1068,6 +1068,9 @@ begin
   if r.id is null then return ''; end if;
   insert into public.ed_unsub (org_id, email) values (r.org_id, lower(r.email)) on conflict do nothing;
   update public.ed_people set no_email = true where org_id = r.org_id and lower(email) = lower(r.email);
+  begin
+    update public.ed_people set consent_email = 'no', consent_at = now(), consent_how = 'Unsubscribed from an email' where org_id = r.org_id and lower(email) = lower(r.email);
+  exception when undefined_column then null; end;
   select name into nm from public.ed_orgs where id = r.org_id;
   return coalesce(nm, '');
 end $$;
@@ -1458,6 +1461,163 @@ do $$ begin
     alter table public.ed_meetings add constraint ed_meetings_v32_chk check (length(signed_by) <= 120 and length(signed_title) <= 80);
   end if;
 end $$;
+
+-- ============================================================ version 34: one record per person, and consent to contact
+-- Every sign-up, RSVP and connection card is attached to a contact in People. The contact is found by phone
+-- (last 10 digits) or email; only when there is none is a new one made. A match never overwrites what the contact
+-- already has, and the visitor is told nothing about it.
+-- Consent lives on the contact: 'yes' (agreed), 'unasked' (not asked yet) or 'no' (declined), for email and for text.
+alter table public.ed_people add column if not exists consent_email text not null default 'unasked';
+alter table public.ed_people add column if not exists consent_text text not null default 'unasked';
+alter table public.ed_people add column if not exists consent_at timestamptz;
+alter table public.ed_people add column if not exists consent_how text not null default '';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ed_people_consent_chk') then
+    alter table public.ed_people add constraint ed_people_consent_chk check (consent_email in ('yes', 'unasked', 'no') and consent_text in ('yes', 'unasked', 'no') and length(consent_how) <= 120);
+  end if;
+end $$;
+update public.ed_people set consent_email = 'no', consent_how = 'Unsubscribed from an email' where no_email and consent_email = 'unasked';
+alter table public.ed_signups add column if not exists person_id uuid references public.ed_people (id) on delete set null;
+alter table public.ed_cards add column if not exists person_id uuid references public.ed_people (id) on delete set null;
+create index if not exists ed_signups_person_idx on public.ed_signups (person_id);
+
+create or replace function public.ed_phone10(p text) returns text language sql immutable as $$
+  select case when length(regexp_replace(coalesce(p, ''), '\D', '', 'g')) >= 10 then right(regexp_replace(p, '\D', '', 'g'), 10) else '' end $$;
+create or replace function public.ed_phone_fmt(p text) returns text language sql immutable as $$
+  select case when public.ed_phone10(p) <> '' and length(regexp_replace(p, '\D', '', 'g')) in (10, 11)
+    then '(' || substr(public.ed_phone10(p), 1, 3) || ') ' || substr(public.ed_phone10(p), 4, 3) || '-' || substr(public.ed_phone10(p), 7, 4)
+    else left(trim(coalesce(p, '')), 40) end $$;
+
+-- Find the contact for a name, phone and email, or make one. p_consent true means the person ticked the box just now.
+create or replace function public.ed_match_person(p_org uuid, p_name text, p_phone text, p_email text, p_group text, p_consent boolean, p_how text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare pid uuid; ph text := public.ed_phone10(p_phone); em text := lower(trim(coalesce(p_email, ''))); nm text := left(trim(coalesce(p_name, '')), 120);
+begin
+  if p_org is null or nm = '' or (ph = '' and em = '') then return null; end if;
+  if ph <> '' then select id into pid from public.ed_people where org_id = p_org and public.ed_phone10(phone) = ph order by (status = 'current') desc, created_at limit 1; end if;
+  if pid is null and em <> '' then select id into pid from public.ed_people where org_id = p_org and lower(trim(email)) = em order by (status = 'current') desc, created_at limit 1; end if;
+  if pid is null then
+    insert into public.ed_people (org_id, name, title, groups, status, phone, email, consent_email, consent_text, consent_at, consent_how)
+      values (p_org, nm, '', array[coalesce(nullif(p_group, ''), 'Guest')], 'current', public.ed_phone_fmt(p_phone), em,
+        case when p_consent and em <> '' then 'yes' else 'unasked' end, case when p_consent and ph <> '' then 'yes' else 'unasked' end,
+        case when p_consent then now() end, case when p_consent then left(coalesce(p_how, ''), 120) else '' end)
+      returning id into pid;
+    return pid;
+  end if;
+  update public.ed_people set
+    phone = case when trim(phone) = '' then public.ed_phone_fmt(p_phone) else phone end,
+    email = case when trim(email) = '' then em else email end,
+    groups = case when coalesce(p_group, '') <> '' and not (p_group = any(groups)) and cardinality(groups) = 0 then array[p_group] else groups end,
+    consent_email = case when p_consent and consent_email = 'unasked' and (em <> '' or trim(email) <> '') then 'yes' else consent_email end,
+    consent_text = case when p_consent and consent_text = 'unasked' and (ph <> '' or trim(phone) <> '') then 'yes' else consent_text end,
+    consent_at = case when p_consent and (consent_email = 'unasked' or consent_text = 'unasked') then now() else consent_at end,
+    consent_how = case when p_consent and (consent_email = 'unasked' or consent_text = 'unasked') then left(coalesce(p_how, ''), 120) else consent_how end
+    where id = pid;
+  return pid;
+end $$;
+revoke all on function public.ed_match_person(uuid, text, text, text, text, boolean, text) from public, anon, authenticated;
+
+create or replace function public.ed_signup_person() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare oid uuid; ttl text; knd text;
+begin
+  if new.person_id is not null then return new; end if;
+  select org_id, title into oid, ttl from public.ed_events where id = new.event_id;
+  select kind into knd from public.ed_items where id = new.item_id;
+  new.person_id := public.ed_match_person(oid, new.name, new.phone, new.email, case when knd = 'attend' then 'Guest' else 'Volunteer' end, coalesce(new.consent, false), 'Signed up for ' || coalesce(ttl, 'an event'));
+  return new;
+end $$;
+drop trigger if exists ed_signups_person on public.ed_signups;
+create trigger ed_signups_person before insert on public.ed_signups for each row execute function public.ed_signup_person();
+
+create or replace function public.ed_card_person() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare oid uuid;
+begin
+  if new.person_id is not null then return new; end if;
+  select org_id into oid from public.ed_events where id = new.event_id;
+  new.person_id := public.ed_match_person(oid, new.name, new.phone, new.email, 'Guest', false, '');
+  return new;
+end $$;
+drop trigger if exists ed_cards_person on public.ed_cards;
+create trigger ed_cards_person before insert on public.ed_cards for each row execute function public.ed_card_person();
+revoke all on function public.ed_signup_person(), public.ed_card_person() from public, anon, authenticated;
+
+-- When a team member changes a contact's consent by hand, keep the date and who did it.
+create or replace function public.ed_consent_stamp() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare who text;
+begin
+  if auth.uid() is null then return new; end if;
+  if (new.consent_email is distinct from old.consent_email or new.consent_text is distinct from old.consent_text) and new.consent_how is not distinct from old.consent_how then
+    select coalesce(nullif(name, ''), email, 'a team member') into who from public.ed_members where org_id = new.org_id and user_id = auth.uid();
+    new.consent_at := now(); new.consent_how := left('Entered by ' || coalesce(who, 'a team member'), 120);
+    if new.consent_email = 'no' then new.no_email := true; elsif old.consent_email = 'no' then new.no_email := false; end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists ed_people_consent_stamp on public.ed_people;
+create trigger ed_people_consent_stamp before update on public.ed_people for each row execute function public.ed_consent_stamp();
+revoke all on function public.ed_consent_stamp() from public, anon, authenticated;
+
+-- Sign-ups and cards from before this version: attach them to a contact that already matches. No contacts are made here.
+update public.ed_signups s set person_id = (select p.id from public.ed_people p join public.ed_events e on e.id = s.event_id
+    where p.org_id = e.org_id and ((public.ed_phone10(s.phone) <> '' and public.ed_phone10(p.phone) = public.ed_phone10(s.phone)) or (trim(s.email) <> '' and lower(trim(p.email)) = lower(trim(s.email))))
+    order by p.created_at limit 1)
+  where s.person_id is null and (public.ed_phone10(s.phone) <> '' or trim(s.email) <> '');
+update public.ed_cards s set person_id = (select p.id from public.ed_people p join public.ed_events e on e.id = s.event_id
+    where p.org_id = e.org_id and ((public.ed_phone10(s.phone) <> '' and public.ed_phone10(p.phone) = public.ed_phone10(s.phone)) or (trim(s.email) <> '' and lower(trim(p.email)) = lower(trim(s.email))))
+    order by p.created_at limit 1)
+  where s.person_id is null and (public.ed_phone10(s.phone) <> '' or trim(s.email) <> '');
+
+-- Merge two contacts into one. Everything that pointed at the one being dropped now points at the one kept;
+-- blanks on the kept contact are filled from the other, and a "no" to contact on either one wins.
+create or replace function public.ed_merge_people(oid uuid, p_keep uuid, p_drop uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare k public.ed_people; d public.ed_people; kr text; dr text;
+begin
+  if not public.ed_is_member(oid) then raise exception 'Not allowed'; end if;
+  if p_keep = p_drop then raise exception 'Pick two different contacts'; end if;
+  select * into k from public.ed_people where id = p_keep and org_id = oid;
+  select * into d from public.ed_people where id = p_drop and org_id = oid;
+  if k.id is null or d.id is null then raise exception 'Those contacts are not in this ministry'; end if;
+  kr := 'ed_people:' || p_keep::text; dr := 'ed_people:' || p_drop::text;
+  if exists (select 1 from public.ed_members where org_id = oid and prefs ->> 'contact_ref' = dr)
+     and exists (select 1 from public.ed_members where org_id = oid and prefs ->> 'contact_ref' = kr) then
+    raise exception 'Both of these contacts have a login. Remove one login in Team And Access first.';
+  end if;
+  update public.ed_people set
+    title = case when trim(title) = '' then d.title else title end,
+    phone = case when trim(phone) = '' then d.phone else phone end,
+    email = case when trim(email) = '' then d.email else email end,
+    address = case when trim(address) = '' then d.address else address end,
+    notes = trim(both E'\n' from notes || case when trim(d.notes) <> '' and position(trim(d.notes) in notes) = 0 then E'\n' || d.notes else '' end),
+    groups = (select coalesce(array_agg(distinct g), '{}') from unnest(groups || d.groups) g),
+    info = d.info || info,
+    status = case when status = 'current' or d.status = 'current' then 'current' else status end,
+    no_email = no_email or d.no_email,
+    bg_cleared_on = coalesce(bg_cleared_on, d.bg_cleared_on), bg_expires_on = coalesce(bg_expires_on, d.bg_expires_on),
+    consent_email = case when 'no' in (consent_email, d.consent_email) then 'no' when 'yes' in (consent_email, d.consent_email) then 'yes' else 'unasked' end,
+    consent_text = case when 'no' in (consent_text, d.consent_text) then 'no' when 'yes' in (consent_text, d.consent_text) then 'yes' else 'unasked' end,
+    consent_at = coalesce(consent_at, d.consent_at), consent_how = case when consent_how = '' then d.consent_how else consent_how end
+    where id = p_keep;
+  delete from public.ed_event_people x where x.person_id = p_drop and exists (select 1 from public.ed_event_people y where y.event_id = x.event_id and y.person_id = p_keep and y.team = x.team);
+  update public.ed_event_people set person_id = p_keep where person_id = p_drop;
+  update public.ed_signups set person_id = p_keep where person_id = p_drop;
+  update public.ed_cards set person_id = p_keep where person_id = p_drop;
+  update public.ed_cards set follow_up_ref = kr where follow_up_ref = dr and event_id in (select id from public.ed_events where org_id = oid);
+  update public.ed_invites set person_id = p_keep where person_id = p_drop;
+  update public.ed_prayer set person_id = p_keep where person_id = p_drop;
+  update public.ed_tasks set assignee_refs = (select array_agg(distinct case when r = dr then kr else r end) from unnest(assignee_refs) r) where dr = any(assignee_refs) and event_id in (select id from public.ed_events where org_id = oid);
+  update public.ed_todos set assignee_refs = (select coalesce(jsonb_agg(distinct case when r = dr then kr else r end), '[]'::jsonb) from jsonb_array_elements_text(assignee_refs) r) where org_id = oid and assignee_refs ? dr;
+  update public.ed_agenda set leader_ref = kr where leader_ref = dr and event_id in (select id from public.ed_events where org_id = oid);
+  update public.ed_schedule set owner_ref = kr where owner_ref = dr and event_id in (select id from public.ed_events where org_id = oid);
+  update public.ed_board set contact = kr where contact = dr and org_id = oid;
+  update public.ed_members set prefs = jsonb_set(prefs, '{contact_ref}', to_jsonb(kr)) where org_id = oid and prefs ->> 'contact_ref' = dr;
+  delete from public.ed_people where id = p_drop;
+end $$;
+revoke all on function public.ed_merge_people(uuid, uuid, uuid) from public;
+grant execute on function public.ed_merge_people(uuid, uuid, uuid) to authenticated;
 
 grant all on all tables in schema public to service_role;
 grant execute on all functions in schema public to service_role;

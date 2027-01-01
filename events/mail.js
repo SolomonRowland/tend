@@ -94,21 +94,21 @@ function mailDefaults(tpl, e) {
 // sign-ups who said it's okay to contact them. One row per email address, each with the labels it can be picked by.
 function mailPool(e) {
   var seen = {}, list = [];
-  var add = function (name, email, phone, tags, src) {
+  var add = function (name, email, phone, tags, src, ask) {
     var em = String(email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { if (src && name) list.push({ email: '', src: src, name: name, phone: phone || '', tags: tags.filter(Boolean) }); return; }
-    var r = seen[em]; if (!r) { r = seen[em] = { email: em, name: name || em, phone: phone || '', tags: [] }; list.push(r); }
+    var r = seen[em]; if (!r) { r = seen[em] = { email: em, name: name || em, phone: phone || '', tags: [], ask: ask }; list.push(r); } else if (ask === 'yes') r.ask = 'yes';
     tags.forEach(function (t) { if (t && r.tags.indexOf(t) < 0) r.tags.push(t); });
   };
-  T('ed_people').forEach(function (p) { if (!p.no_email && p.status !== 'previous') add(p.name, p.email, p.phone, (p.groups || []).length ? p.groups : ['Contact'], 'ed_people:' + p.id); });
+  var declined = 0; T('ed_people').forEach(function (p) { if (p.status === 'previous') return; if (consentOf(p, 'email') === 'no') { if (p.email) declined++; return; } add(p.name, p.email, p.phone, (p.groups || []).length ? p.groups : ['Contact'], 'ed_people:' + p.id, consentOf(p, 'email')); });
   T('ed_vendors').forEach(function (v) { add(v.contact_name || v.name, v.email, v.phone, ['Vendor'], 'ed_vendors:' + v.id); });
   T('ed_contacts').forEach(function (c) { add(c.name, c.email, c.phone, ['Other'], 'ed_contacts:' + c.id); });
   if (e) {
     var its = evRows('ed_items', e).map(function (i) { return i.id; });
-    evRows('ed_signups', e).forEach(function (s) { if (its.indexOf(s.item_id) >= 0 && s.consent) add(s.name, s.email, s.phone, ['Signed Up For This Event']); });
+    evRows('ed_signups', e).forEach(function (s) { var sp = s.person_id && byId('ed_people', s.person_id); if (sp && consentOf(sp, 'email') === 'no') return; if (its.indexOf(s.item_id) >= 0 && s.consent) add(s.name, s.email, s.phone, ['Signed Up For This Event'], '', 'yes'); });
   }
   list.sort(function (x, y) { return x.name.localeCompare(y.name); });
-  var out = list.filter(function (r) { return r.email; }); out.missing = list.filter(function (r) { return !r.email; });
+  var out = list.filter(function (r) { return r.email; }); out.missing = list.filter(function (r) { return !r.email; }); out.declined = declined;
   return out;
 }
 // Invites go to volunteers and guests. Team, board, speakers, worship, vendors and other contacts stay out of the list until asked for.
@@ -129,6 +129,12 @@ function mailSelSave(m, pool) {
   delete m.fields.to; delete m.fields.not;
   if (pool.length && !off.length) m.fields.to = 'all'; else if (off.length < on.length) m.fields.not = off; else m.fields.to = on;
   m.audience = on.length + ' picked';
+}
+// Who agreed to hear from the ministry: declined contacts are never listed; ones not asked yet are counted so the sender knows.
+function mailConsentNote(pool, picked) {
+  var un = picked.filter(function (r) { return r.ask && r.ask !== 'yes'; }).length, dec = pool.declined || 0;
+  if (!un && !dec) return '';
+  return '<div class="nstat consentnote" id="ml_consent">' + IC.warn + '<span>' + (un ? '<b>' + un + ' of the ' + picked.length + ' picked ' + (un === 1 ? 'has' : 'have') + ' not been asked</b> whether they want emails. They still get this one. ' : '') + (dec ? plural(dec, 'contact') + ' who declined or unsubscribed ' + (dec === 1 ? 'is' : 'are') + ' left out.' : '') + '</span></div>';
 }
 function mailPicked(pool) { var sel = S.mailSel || {}; return pool.filter(function (r) { return sel[r.email]; }); }
 
@@ -168,6 +174,7 @@ function mailSheet() {
     var tags = mailTags(vis).filter(function (t) { return S.mailWide || MAIL_CORE.indexOf(t[0]) >= 0; }), visOn = vis.filter(function (r) { return sel[r.email]; }).length, allOn = vis.length && visOn === vis.length;
     var tagOf = function (r) { return '<span class="mp-tag">' + esc(r.tags[0] || '') + (r.tags.length > 1 ? ' +' + (r.tags.length - 1) : '') + '</span>'; };
     return '<h3>Send To</h3><p class="lead">' + (S.mailWide ? 'Showing all your contacts.' : 'Showing volunteers and guests.') + ' Tap names one at a time, or use the buttons to pick a whole group. <b id="ml_count">' + picked.length + ' picked</b></p>' +
+      mailConsentNote(pool, picked) +
       '<div class="pickchips"><button class="chip' + (allOn ? ' on' : '') + '" data-a="mail-pick-all" aria-pressed="' + !!allOn + '">' + (S.mailWide ? 'Everyone' : 'All Listed') + ' · ' + vis.length + '</button>' + tags.map(function (t) {
         var g = vis.filter(function (r) { return r.tags.indexOf(t[0]) >= 0; }), on = g.every(function (r) { return sel[r.email]; });
         return '<button class="chip' + (on ? ' on' : '') + '" data-a="mail-pick-tag" data-id="' + esc(t[0]) + '" aria-pressed="' + on + '">' + esc(t[0]) + ' · ' + t[1] + '</button>';
