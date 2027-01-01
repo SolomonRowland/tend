@@ -7,8 +7,28 @@ var MAIL_TPL = [
   ['photo', 'Photo Story', 'Leads with a large photo, then your heart for this year.'],
   ['letter', 'Personal Letter', 'Reads like a note from your ministry. Simple and warm.'],
   ['reminder', 'Reminder', 'Big date up top. For the week before.'],
-  ['thanks', 'Thank You', 'For after the event: thanks, photos and what’s next.']
+  ['thanks', 'Thank You', 'For after the event: thanks, photos and what’s next.'],
+  ['savedate', 'Save The Date', 'One big date and one line. For the first announcement.'],
+  ['volunteer', 'Volunteer Call', 'Lists the spots still open with a sign-up button.'],
+  ['week', 'Event Week', 'The schedule day by day, plus what to know before coming.'],
+  ['confirm', 'You’re Registered', 'A confirmation for people who signed up, with a link to change it.'],
+  ['update', 'Ministry Update', 'A newsletter from the ministry. Leaves out the event details.']
 ];
+/* The look of an email: logo on or off, a heading font, a fill color (bands and buttons) and a text color.
+   Fonts are ones every mail app already has, because an email cannot load its own. */
+var MAIL_FONTS = [['classic', 'Classic', 'Georgia,Times New Roman,serif'], ['modern', 'Modern', '-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif'], ['elegant', 'Elegant', 'Palatino Linotype,Book Antiqua,Palatino,Georgia,serif'], ['friendly', 'Friendly', 'Trebuchet MS,Verdana,Arial,sans-serif'], ['strong', 'Strong', 'Arial Black,Arial,Helvetica,sans-serif']];
+function mailHex(v, def) { return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : def; }
+function mailLum(hex) { var c = [1, 3, 5].map(function (i) { var x = parseInt(hex.substr(i, 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function mailContrast(a, b) { var x = mailLum(a), y = mailLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function mailOn(hex) { return mailContrast(hex, '#ffffff') >= mailContrast(hex, '#121417') ? '#ffffff' : '#121417'; }
+function mailMix(hex, k) { return '#' + [1, 3, 5].map(function (i) { var x = Math.round(parseInt(hex.substr(i, 2), 16) * (1 - k) + 255 * k); return (x < 16 ? '0' : '') + x.toString(16); }).join(''); }
+function mailStyle(st) { st = st || {}; return { logo: st.logo !== false, font: MAIL_FONTS.some(function (f) { return f[0] === st.font; }) ? st.font : 'classic', fill: mailHex(st.fill, MAIL_RED), text: mailHex(st.text, MAIL_INK) }; }
+// Words that would be hard to read get flagged before the email goes out.
+function mailStyleWarn(st) {
+  st = mailStyle(st);
+  if (mailContrast(st.text, '#ffffff') < 4.5) return 'The text color is too light to read on a white page. Pick a darker one.';
+  return '';
+}
 var MAIL_LINKS = [['r', 'RSVP page'], ['v', 'Volunteer sign-up'], ['e', 'Event page (RSVP and volunteer)'], ['give', 'Online giving link']];
 var MAIL_RED = '#D7131D', MAIL_INK = '#121417', MAIL_MUTED = '#5E6570';
 
@@ -19,13 +39,25 @@ function mailParas(s, style) { return String(s || '').split(/\n\s*\n|\n/).map(fu
    Left in for the sender to fill per person: {{first_name}}, {{guest}} (added to links), {{unsub_url}}. */
 function mailHtml(tpl, d) {
   var o = d.org || {}, e = d.ev || {}, ph = (d.photos || []).filter(Boolean).slice(0, 3);
-  var sans = 'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;', serif = 'font-family:Georgia,Times New Roman,serif;';
-  var logo = function (h, light) { return o.logo ? '<img src="' + mailEsc(o.logo) + '" alt="' + mailEsc(o.name) + '" height="' + h + '" style="height:' + h + 'px;width:auto;max-width:220px;border:0;display:inline-block;border-radius:8px">' : '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + (light ? '#ffffff' : MAIL_INK) + '">' + mailEsc(o.name) + '</span>'; };
-  var btn = function (dark) { return d.button && d.url ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:8px auto 4px"><tr><td align="center" bgcolor="' + (dark ? MAIL_INK : MAIL_RED) + '" style="border-radius:999px"><a href="' + mailEsc(d.url) + '" style="display:inline-block;padding:14px 34px;' + sans + 'font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:999px">' + mailEsc(d.button) + '</a></td></tr></table>' : ''; };
+  var st = mailStyle(d.style), acc = st.fill, ink = st.text, onAcc = mailOn(acc), onInk = mailOn(ink), tint = mailMix(acc, 0.93), accText = mailContrast(acc, '#ffffff') >= 3 ? acc : ink, soft = mailMix(acc, onAcc === '#ffffff' ? 0.8 : 0.0), bodyCol = d.style && d.style.text ? ink : '#2B3037';
+  if (onAcc !== '#ffffff') soft = ink;
+  var sans = 'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;', serif = 'font-family:' + MAIL_FONTS.find(function (f) { return f[0] === st.font; })[2] + ';';
+  var logo = function (h, light, band) { if (!st.logo) return light ? '<span style="' + serif + 'font-size:20px;font-weight:bold;color:' + (band || onAcc) + '">' + mailEsc(o.name) + '</span>' : ''; return o.logo ? '<img src="' + mailEsc(o.logo) + '" alt="' + mailEsc(o.name) + '" height="' + h + '" style="height:' + h + 'px;width:auto;max-width:220px;border:0;display:inline-block;border-radius:8px">' : '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + (light ? (band || onAcc) : ink) + '">' + mailEsc(o.name) + '</span>'; };
+  var btn1 = function (dark) { return d.button && d.url ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:8px auto 4px"><tr><td align="center" bgcolor="' + (dark ? ink : acc) + '" style="border-radius:999px"><a href="' + mailEsc(d.url) + '" style="display:inline-block;padding:14px 34px;' + sans + 'font-size:16px;font-weight:bold;color:' + (dark ? onInk : onAcc) + ';text-decoration:none;border-radius:999px">' + mailEsc(d.button) + '</a></td></tr></table>' : ''; };
+  var btn2 = function () { return d.button2 && d.url2 ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:10px auto 4px"><tr><td align="center" style="border-radius:999px;border:2px solid ' + accText + '"><a href="' + mailEsc(d.url2) + '" style="display:inline-block;padding:11px 30px;' + sans + 'font-size:15px;font-weight:bold;color:' + accText + ';text-decoration:none;border-radius:999px">' + mailEsc(d.button2) + '</a></td></tr></table>' : ''; };
+  var qrs = function () {
+    var q = (d.qrs || []).filter(function (x) { return x && x.img; }).slice(0, 2); if (!q.length) return '';
+    return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:18px auto 0"><tr>' + q.map(function (x) {
+      return '<td align="center" valign="top" style="padding:0 8px"><img src="' + mailEsc(x.img) + '" alt="QR code: ' + mailEsc(x.label) + '" width="96" height="96" style="width:96px;height:96px;display:block;border:1px solid #E7E2DC;background:#ffffff;padding:5px;border-radius:10px"><div style="' + sans + 'font-size:12px;line-height:1.4;color:' + MAIL_MUTED + ';margin-top:6px;max-width:108px">' + mailEsc(x.label) + '</div></td>';
+    }).join('') + '</tr></table>';
+  };
+  var btn = function (dark) { return btn1(dark) + btn2() + qrs(); };
+  var list = function (title, rows) { return rows && rows.length ? '<div style="' + sans + 'font-size:11px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:' + accText + ';margin:4px 0 8px">' + mailEsc(title) + '</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">' + rows.map(function (r) { return '<tr><td style="padding:10px 14px;border:1px solid #E7E2DC;border-radius:10px;' + sans + 'font-size:15px;line-height:1.4;color:' + ink + '"><b>' + mailEsc(r[0]) + '</b>' + (r[1] ? '<br><span style="font-size:13px;color:' + MAIL_MUTED + '">' + mailEsc(r[1]) + '</span>' : '') + '</td></tr><tr><td style="height:6px;line-height:6px;font-size:0">&nbsp;</td></tr>'; }).join('') + '</table>' : ''; };
+  var bigDate = function (bg) { var dt = e.start ? new Date(e.start + 'T12:00:00') : null; return dt ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td align="center" bgcolor="' + (bg || '#ffffff') + '" style="border-radius:14px;padding:10px 22px"><div style="' + sans + 'font-size:13px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + accText + '">' + dt.toLocaleDateString('en-US', { month: 'short' }) + '</div><div style="' + serif + 'font-size:42px;line-height:1;font-weight:bold;color:' + ink + '">' + dt.getDate() + '</div></td></tr></table>' : ''; };
   var details = function () {
     var r = [['When', [e.when, e.time].filter(Boolean).join(' · ')], ['Sessions', (e.sessions || []).slice(0, 12).join('\n')], ['Where', [e.where, e.address].filter(Boolean).join(', ')]].filter(function (x) { return x[1]; });
-    return r.length ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FCF3F3;border-radius:12px;margin:6px 0 20px">' + r.map(function (x, i) {
-      return '<tr><td style="padding:' + (i ? '0' : '14px') + ' 18px ' + (i === r.length - 1 ? '14px' : '10px') + ';' + sans + 'font-size:15px;line-height:1.45;color:' + MAIL_INK + '"><span style="display:block;font-size:11px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:' + MAIL_RED + '">' + x[0] + '</span>' + mailEsc(x[1]).replace(/\n/g, '<br>') + '</td></tr>';
+    return r.length ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:' + tint + ';border-radius:12px;margin:6px 0 20px">' + r.map(function (x, i) {
+      return '<tr><td style="padding:' + (i ? '0' : '14px') + ' 18px ' + (i === r.length - 1 ? '14px' : '10px') + ';' + sans + 'font-size:15px;line-height:1.45;color:' + ink + '"><span style="display:block;font-size:11px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:' + accText + '">' + x[0] + '</span>' + mailEsc(x[1]).replace(/\n/g, '<br>') + '</td></tr>';
     }).join('') + '</table>' : '';
   };
   var img = function (u, w) { return '<img src="' + mailEsc(u) + '" alt="" width="' + w + '" style="width:100%;max-width:' + w + 'px;height:auto;display:block;border:0;border-radius:10px">'; };
@@ -35,27 +67,43 @@ function mailHtml(tpl, d) {
     var w = Math.floor((536 - 8 * (list.length - 1)) / list.length);
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px"><tr>' + list.map(function (u, i) { return '<td width="' + Math.round(100 / list.length) + '%" valign="top" style="padding-' + (i ? 'left' : 'right') + ':' + (i && i < list.length - 1 ? '4px;padding-right:4px' : '4px') + '">' + img(u, w) + '</td>'; }).join('') + '</tr></table>';
   };
-  var body = 'font-size:16px;line-height:1.6;color:#2B3037;' + sans, h1 = function (color, size) { return '<h1 style="margin:0 0 12px;' + serif + 'font-size:' + (size || 30) + 'px;line-height:1.2;font-weight:bold;color:' + (color || MAIL_INK) + '">' + mailEsc(d.headline || e.title) + '</h1>'; };
-  var eyebrow = function (t, color) { return '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + (color || MAIL_RED) + ';margin:0 0 8px">' + mailEsc(t) + '</div>'; };
+  var body = 'font-size:16px;line-height:1.6;color:' + bodyCol + ';' + sans, h1 = function (color, size) { return '<h1 style="margin:0 0 12px;' + serif + 'font-size:' + (size || 30) + 'px;line-height:1.2;font-weight:bold;color:' + (color || ink) + '">' + mailEsc(d.headline || e.title) + '</h1>'; };
+  var eyebrow = function (t, color) { return '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + (color || accText) + ';margin:0 0 8px">' + mailEsc(t) + '</div>'; };
   var top = '', inner = '';
   if (tpl === 'photo') {
     top = '<tr><td align="center" style="padding:22px 32px 16px">' + logo(48) + '</td></tr>' + (ph[0] ? '<tr><td><img src="' + mailEsc(ph[0]) + '" alt="" width="600" style="width:100%;max-width:600px;height:auto;display:block;border:0"></td></tr>' : '');
     inner = eyebrow(o.name) + h1() + mailParas(d.message, body) + photoRow(ph.slice(1)) + details() + btn();
   } else if (tpl === 'letter') {
     top = '<tr><td style="padding:30px 32px 0">' + logo(44) + '</td></tr>';
-    inner = '<p style="margin:0 0 14px;' + serif + 'font-size:18px;line-height:1.6;color:' + MAIL_INK + '">Dear {{first_name}},</p>' + mailParas(d.message, serif + 'font-size:17px;line-height:1.7;color:#2B3037') +
-      '<p style="margin:0 0 20px;' + serif + 'font-size:17px;line-height:1.6;color:' + MAIL_INK + '">With love,<br><b>' + mailEsc(o.name) + '</b></p>' + '<div style="border-top:1px solid #E7E2DC;margin:0 0 18px"></div>' +
-      '<div style="' + serif + 'font-size:20px;font-weight:bold;color:' + MAIL_INK + ';margin:0 0 10px">' + mailEsc(d.headline || e.title) + '</div>' + details() + photoRow(ph) + btn(true);
+    inner = '<p style="margin:0 0 14px;' + serif + 'font-size:18px;line-height:1.6;color:' + ink + '">Dear {{first_name}},</p>' + mailParas(d.message, serif + 'font-size:17px;line-height:1.7;color:' + bodyCol) +
+      '<p style="margin:0 0 20px;' + serif + 'font-size:17px;line-height:1.6;color:' + ink + '">With love,<br><b>' + mailEsc(o.name) + '</b></p>' + '<div style="border-top:1px solid #E7E2DC;margin:0 0 18px"></div>' +
+      '<div style="' + serif + 'font-size:20px;font-weight:bold;color:' + ink + ';margin:0 0 10px">' + mailEsc(d.headline || e.title) + '</div>' + details() + photoRow(ph) + btn(true);
   } else if (tpl === 'reminder') {
-    var dt0 = e.start ? new Date(e.start + 'T12:00:00') : null;
-    top = '<tr><td align="center" bgcolor="' + MAIL_RED + '" style="padding:26px 32px 28px;background:' + MAIL_RED + '">' + logo(44, true) + '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#FFD9DB;margin:16px 0 10px">It’s Almost Here</div>' +
-      (dt0 ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td align="center" bgcolor="#ffffff" style="border-radius:14px;padding:10px 22px"><div style="' + sans + 'font-size:13px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + MAIL_RED + '">' + dt0.toLocaleDateString('en-US', { month: 'short' }) + '</div><div style="' + serif + 'font-size:42px;line-height:1;font-weight:bold;color:' + MAIL_INK + '">' + dt0.getDate() + '</div></td></tr></table>' : '') + '</td></tr>';
+    top = '<tr><td align="center" bgcolor="' + acc + '" style="padding:26px 32px 28px;background:' + acc + '">' + logo(44, true) + '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + soft + ';margin:16px 0 10px">It’s Almost Here</div>' +
+      bigDate() + '</td></tr>';
     inner = h1() + details() + mailParas(d.message, body) + photoRow(ph) + btn();
   } else if (tpl === 'thanks') {
-    top = '<tr><td align="center" bgcolor="' + MAIL_INK + '" style="padding:30px 32px;background:' + MAIL_INK + '">' + logo(44, true) + '<div style="' + serif + 'font-size:34px;font-weight:bold;color:#ffffff;margin:16px 0 0">Thank You</div></td></tr>';
-    inner = eyebrow(e.title) + '<div style="' + serif + 'font-size:24px;line-height:1.25;font-weight:bold;color:' + MAIL_INK + ';margin:0 0 12px">' + mailEsc(d.headline || 'Look what God did') + '</div>' + mailParas(d.message, body) + photoRow(ph) + btn();
+    top = '<tr><td align="center" bgcolor="' + ink + '" style="padding:30px 32px;background:' + ink + '">' + logo(44, true, onInk) + '<div style="' + serif + 'font-size:34px;font-weight:bold;color:' + onInk + ';margin:16px 0 0">Thank You</div></td></tr>';
+    inner = eyebrow(e.title) + '<div style="' + serif + 'font-size:24px;line-height:1.25;font-weight:bold;color:' + ink + ';margin:0 0 12px">' + mailEsc(d.headline || 'Look what God did') + '</div>' + mailParas(d.message, body) + photoRow(ph) + btn();
+  } else if (tpl === 'savedate') {
+    top = '<tr><td align="center" bgcolor="' + acc + '" style="padding:30px 32px 34px;background:' + acc + '">' + logo(44, true) + '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:' + soft + ';margin:18px 0 12px">Save The Date</div>' + bigDate() +
+      '<div style="' + serif + 'font-size:30px;line-height:1.2;font-weight:bold;color:' + onAcc + ';margin:16px 0 0">' + mailEsc(d.headline || e.title) + '</div>' + (e.when ? '<div style="' + sans + 'font-size:15px;color:' + onAcc + ';margin:8px 0 0">' + mailEsc([e.when, e.where].filter(Boolean).join(' · ')) + '</div>' : '') + '</td></tr>';
+    inner = '<div style="text-align:center">' + mailParas(d.message, body) + '</div>' + photoRow(ph) + btn();
+  } else if (tpl === 'volunteer') {
+    top = '<tr><td align="center" bgcolor="' + ink + '" style="padding:28px 32px;background:' + ink + '">' + logo(44, true, onInk) + '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:' + onInk + ';opacity:.8;margin:16px 0 6px">We Need You</div><div style="' + serif + 'font-size:30px;line-height:1.2;font-weight:bold;color:' + onInk + '">' + mailEsc(d.headline || 'Serve With Us') + '</div></td></tr>';
+    inner = eyebrow(e.title) + mailParas(d.message, body) + list('Spots Still Open', (e.shifts || []).slice(0, 8)) + details() + photoRow(ph) + btn();
+  } else if (tpl === 'week') {
+    top = '<tr><td bgcolor="' + acc + '" style="padding:22px 32px;background:' + acc + '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle">' + logo(40, true) + '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + soft + ';margin:12px 0 4px">This Week</div><div style="' + serif + 'font-size:26px;line-height:1.2;font-weight:bold;color:' + onAcc + '">' + mailEsc(d.headline || e.title) + '</div></td><td width="96" valign="middle" align="right">' + bigDate() + '</td></tr></table></td></tr>';
+    inner = list('The Schedule', (e.days || []).slice(0, 10)) + (!(e.days || []).length ? details() : '') + '<div style="' + serif + 'font-size:20px;font-weight:bold;color:' + ink + ';margin:0 0 10px">What To Know</div>' + mailParas(d.message, body) +
+      ([e.where, e.address].filter(Boolean).length ? '<p style="margin:0 0 18px;' + body + '"><b>Where:</b> ' + mailEsc([e.where, e.address].filter(Boolean).join(', ')) + '</p>' : '') + photoRow(ph) + btn();
+  } else if (tpl === 'confirm') {
+    top = '<tr><td align="center" style="padding:30px 32px 0">' + logo(44) + '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:18px auto 0"><tr><td align="center" width="56" height="56" bgcolor="' + acc + '" style="border-radius:28px;' + sans + 'font-size:30px;line-height:56px;font-weight:bold;color:' + onAcc + '">&#10003;</td></tr></table></td></tr>';
+    inner = '<div style="text-align:center">' + eyebrow('You’re Registered') + h1(null, 28) + '</div><p style="margin:0 0 14px;' + body + '">Hi {{first_name}},</p>' + mailParas(d.message, body) + details() + photoRow(ph) + btn();
+  } else if (tpl === 'update') {
+    top = '<tr><td style="padding:26px 32px 18px;border-bottom:4px solid ' + acc + '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle">' + (logo(44) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + ink + '">' + mailEsc(o.name) + '</span>') + '</td><td valign="middle" align="right" style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + accText + '">' + mailEsc(d.month || '') + '</td></tr></table></td></tr>';
+    inner = h1(null, 30) + (ph[0] ? '<div style="margin:4px 0 20px">' + img(ph[0], 536) + '</div>' : '') + mailParas(d.message, body) + photoRow(ph.slice(1)) + btn();
   } else {
-    top = '<tr><td align="center" bgcolor="' + MAIL_RED + '" style="padding:26px 32px;background:' + MAIL_RED + '">' + logo(52, true) + '</td></tr>';
+    top = '<tr><td align="center" bgcolor="' + acc + '" style="padding:26px 32px;background:' + acc + '">' + logo(52, true) + '</td></tr>';
     inner = '<div style="text-align:center">' + eyebrow('You’re Invited') + h1(null, 32) + '</div>' + details() + mailParas(d.message, body) + photoRow(ph) + btn();
   }
   var foot = [o.name, o.address].filter(Boolean).map(mailEsc).join(' · ') + '<br>' + [o.phone, o.email, o.website].filter(Boolean).map(mailEsc).join(' · ');
@@ -69,8 +117,16 @@ function mailHtml(tpl, d) {
 }
 
 /* ---------------------------------------------------------------- what goes in, from the event */
+function mailShifts(e) {
+  try { return evRows('ed_items', e).filter(function (i) { return i.kind === 'serve' && i.needed - taken(i) > 0; }).sort(function (x, y) { return String(x.on_date || '').localeCompare(String(y.on_date || '')); }).map(function (i) { var n = i.needed - taken(i); return [i.title, [i.on_date ? fmtDay(i.on_date) : '', i.time_label, n + (n === 1 ? ' spot open' : ' spots open')].filter(Boolean).join(' · ')]; }); } catch (er) { return []; }
+}
+function mailDays(e) {
+  var ss = (e.sessions || []).map(function (x) { return [x.title, sessWhen(x)]; });
+  if (ss.length) return ss;
+  try { return evRows('ed_items', e).filter(function (i) { return i.kind === 'attend'; }).sort(function (x, y) { return String(x.on_date || '').localeCompare(String(y.on_date || '')); }).map(function (i) { return [i.title, [i.on_date ? fmtLong(i.on_date) : '', i.time_label].filter(Boolean).join(' · ')]; }); } catch (er) { return []; }
+}
 function mailEvData(e) {
-  return { title: e.title, when: fmtRange(e.starts_on, e.ends_on), time: e.time_label || '', sessions: (e.sessions || []).map(function (x) { return x.title + ': ' + sessWhen(x); }), where: e.place || '', address: e.address || '', start: e.starts_on || '' };
+  return { shifts: mailShifts(e), days: mailDays(e), title: e.title, when: fmtRange(e.starts_on, e.ends_on), time: e.time_label || '', sessions: (e.sessions || []).map(function (x) { return x.title + ': ' + sessWhen(x); }), where: e.place || '', address: e.address || '', start: e.starts_on || '' };
 }
 function mailLink(e, k) {
   if (k === 'give') return e.giving_link || (org() || {}).giving_link || '';
@@ -84,6 +140,11 @@ function mailDefaults(tpl, e) {
     photo: { subject: e.title + ' is coming' + (when ? ' ' + when : ''), headline: e.theme || e.title, message: (e.theme ? [e.purpose, !e.purpose ? e.about : ''].filter(Boolean).join('\n\n') : heart) || 'Here is our heart for this year, and a look back at what God did last time.', button: 'Save My Seat', link: 'r' },
     letter: { subject: 'A note about ' + e.title, headline: e.title, message: heart || 'We wanted to write to you personally and invite you to be part of this.', button: 'Let Us Know You’re Coming', link: 'r' },
     reminder: { subject: 'Almost here: ' + e.title, headline: e.title, message: 'We’re getting close, and we can’t wait to see you. Bring a friend, and come expecting.', button: 'RSVP Or Update', link: 'r' },
+    savedate: { subject: 'Save the date: ' + e.title, headline: e.title, message: 'Mark your calendar. More details are on the way, and we would love for you to be there.', button: 'Let Us Know You’re Coming', link: 'r' },
+    volunteer: { subject: 'Will you serve at ' + e.title + '?', headline: 'Serve With Us', message: 'It takes many hands to make this happen, and there is a place for you. Pick a spot that fits, and we will take care of the rest.', button: 'Sign Up To Serve', link: 'v' },
+    week: { subject: 'This week: ' + e.title, headline: e.title, message: 'Here is the plan for the week. Come a little early to park and find a seat, bring a friend, and come expecting.', button: 'RSVP Or Update', link: 'r' },
+    confirm: { subject: 'You’re registered for ' + e.title, headline: e.title, message: 'Thank you for registering. We are glad you are coming. Here are the details so you have them in one place.', button: 'Change My RSVP', link: 'r' },
+    update: { subject: 'An update from ' + ((org() || {}).name || 'our ministry'), headline: 'What God Has Been Doing', message: 'Here is what has been happening, what is coming up, and how you can pray with us.', button: 'See What’s Coming', link: 'e' },
     thanks: { subject: 'Thank you from ' + ((org() || {}).name || 'all of us'), headline: 'Look what God did', message: 'Thank you for being part of ' + e.title + '. We are so grateful for everyone who came, served, gave and prayed.', button: 'Give', link: 'give' }
   };
   return D[tpl] || D.invite;
@@ -153,11 +214,26 @@ function mailRead() {
   m.subject = root.querySelector('#ml_subject').value.trim(); m.fields.headline = root.querySelector('#ml_headline').value.trim();
   m.fields.message = root.querySelector('#ml_message').value.trim(); m.fields.button = root.querySelector('#ml_button').value.trim();
   m.fields.link = root.querySelector('#ml_link').value;
+  var g = function (id) { return root.querySelector(id); };
+  if (g('#ml_button2')) { m.fields.button2 = g('#ml_button2').value.trim(); m.fields.link2 = g('#ml_link2').value; m.fields.qr = g('#ml_qr').checked; }
+  if (g('#ml_font')) { var def = mailStyle({}); var st = { logo: g('#ml_logo').checked, font: g('#ml_font').value, fill: mailHex(g('#ml_fill').value, def.fill), text: mailHex(g('#ml_text').value, def.text) };
+    var out = {}; if (!st.logo) out.logo = false; if (st.font !== def.font) out.font = st.font; if (st.fill.toLowerCase() !== def.fill.toLowerCase()) out.fill = st.fill; if (st.text.toLowerCase() !== def.text.toLowerCase()) out.text = st.text; m.fields.style = out; }
+}
+// A QR code as a picture. The preview uses it as is; before sending it is put where an email can load it.
+function mailQrData(text) { try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(6, 2); } catch (er) { return ''; } }
+function mailQrs(m, e, forSend) {
+  if (!m.fields.qr) return [];
+  var names = { r: 'Scan to RSVP', v: 'Scan to volunteer', e: 'Scan for the event page', give: 'Scan to give' };
+  return [m.fields.button ? m.fields.link || 'r' : '', m.fields.button2 ? m.fields.link2 : ''].filter(function (k, i, a) { return k && a.indexOf(k) === i; }).map(function (k) {
+    var url = mailLink(e, k).replace(/\{\{guest\}\}/g, ''); if (!url) return null;
+    return { label: names[k] || 'Scan to open', img: forSend ? ((m._qr || {})[k] || '') : mailQrData(url) };
+  }).filter(Boolean);
 }
 function mailData(m, forSend) {
   var e = byId('ed_events', m.event_id) || S.ev, o = org() || {};
   return { org: { name: o.name, logo: forSend && m._logo ? m._logo : o.logo, address: o.address, email: o.email, phone: o.phone, website: o.website }, ev: mailEvData(e),
-    subject: m.subject, headline: m.fields.headline, message: m.fields.message, button: m.fields.button, url: mailLink(e, m.fields.link || 'r'), photos: m.fields.photos || [] };
+    subject: m.subject, headline: m.fields.headline, message: m.fields.message, button: m.fields.button, url: mailLink(e, m.fields.link || 'r'), photos: m.fields.photos || [],
+    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: m.fields.style || {}, month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
 }
 function mailPreviewHtml(m) {
   var me = myMember(), first = String(me.name || 'Friend').split(' ')[0];
@@ -210,6 +286,16 @@ function mailSheet() {
     '<div class="fld"><label for="ml_message">Message</label><textarea class="inp" id="ml_message" rows="6" maxlength="4000">' + esc(m.fields.message) + '</textarea><div class="bt-row mailverse"><input class="inp" id="ml_vref" placeholder="Add a verse: John 3:16" aria-label="Verse to add" autocomplete="off">' + bibleSelect('ml_vtr') + '<button type="button" class="btn sm ghost" data-a="mail-verse">Add</button></div><span class="hint">Your heart for this event. It starts with what you wrote in the event’s theme and purpose.</span></div>' +
     '<div class="fld half"><label for="ml_button">Button Says</label><input class="inp" id="ml_button" maxlength="40" value="' + esc(m.fields.button) + '"></div>' +
     '<div class="fld half"><label for="ml_link">Button Opens</label><select class="inp" id="ml_link">' + MAIL_LINKS.map(function (l) { return '<option value="' + l[0] + '"' + ((m.fields.link || 'r') === l[0] ? ' selected' : '') + '>' + esc(l[1]) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld half"><label for="ml_button2">Second Button Says</label><input class="inp" id="ml_button2" maxlength="40" value="' + esc(m.fields.button2 || '') + '" placeholder="Sign Up To Serve"></div>' +
+    '<div class="fld half"><label for="ml_link2">Second Button Opens</label><select class="inp" id="ml_link2"><option value="">No Second Button</option>' + MAIL_LINKS.map(function (l) { return '<option value="' + l[0] + '"' + (m.fields.link2 === l[0] ? ' selected' : '') + '>' + esc(l[1]) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label class="cbx"><input type="checkbox" id="ml_qr"' + (m.fields.qr ? ' checked' : '') + '><span>Add A QR Code For Each Button</span></label><span class="hint">Good for an email that gets printed or shown on a screen. People scan it to open the same page.</span></div>' +
+    (function () { var st = mailStyle(m.fields.style), warn = mailStyleWarn(m.fields.style); return '<fieldset class="fld maillook"><legend>Look</legend><div class="lookgrid">' +
+      '<label class="cbx"><input type="checkbox" id="ml_logo"' + (st.logo ? ' checked' : '') + '><span>Show Our Logo</span></label>' +
+      '<div><label for="ml_font">Heading Font</label><select class="inp" id="ml_font">' + MAIL_FONTS.map(function (f) { return '<option value="' + f[0] + '"' + (st.font === f[0] ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div><label for="ml_fill">Fill Color</label><input class="inp colorinp" type="color" id="ml_fill" value="' + esc(st.fill) + '"></div>' +
+      '<div><label for="ml_text">Text Color</label><input class="inp colorinp" type="color" id="ml_text" value="' + esc(st.text) + '"></div></div>' +
+      (warn ? '<p class="mailnote" role="status">' + esc(warn) + '</p>' : '') +
+      '<span class="hint">Fill is the color of the top band and the buttons. Words on it turn light or dark on their own so they stay readable. <button type="button" class="link inline" data-a="mail-look-reset">Back To Our Colors</button></span></fieldset>'; })() +
     '<fieldset class="fld"><legend>Photos (Up To 3)</legend><div class="mailphotos">' + ph.map(function (u, i) { return '<span class="mph"><img src="' + esc(u) + '" alt="Photo ' + (i + 1) + '"><button type="button" class="mph-x" data-a="mail-photo-x" data-id="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + IC.close + '</button></span>'; }).join('') +
       (ph.length < 3 ? '<label class="mph add">' + IC.plus + '<span>Add</span><input type="file" accept="image/*" data-mail-photo hidden></label>' : '') + '</div><span class="hint">Last year’s photos work well. The first one is the large photo in Photo Story.</span></fieldset>' +
     '<div class="fld"><label>Send To</label><button type="button" class="sendto" data-a="mail-view" data-id="pick"><span class="st-main"><b>' + (picked.length ? esc(plural(picked.length, 'person', 'people')) : 'Choose who gets this') + '</b><span>' + (picked.length ? esc(picked.slice(0, 3).map(function (r) { return r.name; }).join(', ') + (picked.length > 3 ? ' and ' + (picked.length - 3) + ' more' : '')) : 'Pick one person, a few, a whole group, or everyone.') + '</span></span>' + IC.down + '</button></div></div>' +
@@ -230,6 +316,7 @@ function mailRow(m, extra) {
 }
 function mailCheck(m) {
   if (!m.subject) return 'Add a subject line.';
+  if (mailStyleWarn(m.fields.style)) return mailStyleWarn(m.fields.style);
   if (!m.fields.message) return 'Write a short message.';
   if (m.fields.button && (m.fields.link === 'give') && !mailLink(byId('ed_events', m.event_id) || S.ev, 'give')) return 'Add an online giving link to the event or ministry profile, or pick a different page for the button.';
   return '';
@@ -239,7 +326,19 @@ function mailSaveDraft(quiet) {
   return DB.save('ed_mailings', mailRow(m)).then(function (r) { put('ed_mailings', r); m.id = r.id; if (!quiet) toast('Draft saved'); return r; });
 }
 // Emails can't show pictures that live inside the app, so the logo (and photos) are put where an email can load them.
-function mailHosted(m) {
+function mailHosted(m) { return mailHostLogo(m).then(function () { return mailHostQr(m); }); }
+function mailHostQr(m) {
+  m._qr = {}; if (!m.fields.qr) return Promise.resolve();
+  var e = byId('ed_events', m.event_id) || S.ev, ks = [m.fields.button ? m.fields.link || 'r' : '', m.fields.button2 ? m.fields.link2 : ''].filter(function (k, i, a) { return k && a.indexOf(k) === i; });
+  return ks.reduce(function (p, k) {
+    return p.then(function () {
+      var url = mailLink(e, k).replace(/\{\{guest\}\}/g, ''), data = url && mailQrData(url); if (!data) return;
+      if (DB.mode !== 'cloud') { m._qr[k] = data; return; }
+      return fetch(data).then(function (r) { return r.blob(); }).then(function (b) { return DB.upload(org().id + '/qr-' + (e.slug || e.id) + '-' + k + '.gif', b); }).then(function (u) { m._qr[k] = u; });
+    });
+  }, Promise.resolve());
+}
+function mailHostLogo(m) {
   var o = org() || {};
   if (DB.mode !== 'cloud' || !o.logo || !/^data:/.test(o.logo)) { m._logo = o.logo || ''; return Promise.resolve(); }
   if (S.mailLogo && S.mailLogo.src === o.logo) { m._logo = S.mailLogo.url; return Promise.resolve(); }
@@ -251,6 +350,7 @@ function mailErr(e) { var t = String((e && e.message) || e || ''); return /non-2
 function mailBusy(on, note) { S.busy = !!on; if (note !== undefined) S.mailNote = note; redrawSheet(); renderLayer(); }
 
 var MAIL_ACTIONS = {
+  'mail-look-reset': function () { mailRead(); S.mail.fields.style = {}; redrawSheet(); },
   'mail-new': function () { mailOpen(mailNew('invite')); },
   'mail-open': function (t, id) { var m = byId('ed_mailings', id); if (m) mailOpen(JSON.parse(JSON.stringify(Object.assign({ fields: {} }, m)))); },
   'mail-tpl': function (t, id) {
