@@ -83,10 +83,10 @@ window.ED_HELP = {
       t: 'Agenda And Schedule', s: 'Each day’s run of service, and the event timeline', ic: 'list', keys: 'agenda segment run of show schedule day night order of service',
       intro: 'The Schedule is the event’s timeline: load-in, rehearsals, services. The Agenda is the order of service, segment by segment, with who leads each part.',
       steps: [
-        ['Open the Agenda', 'In the event, tap <b>Plan</b>, then <b>Agenda</b>. A multi-day event has a button for each day, and each day has its own agenda.', 'agenda-days'],
+        ['Open the Agenda', 'In the event, tap <b>Plan</b>, then <b>Schedule</b>. Pick a day at the top. That day’s schedule is first and its agenda is right below. Each day has its own agenda.', 'agenda-days'],
         ['Add segments', 'Tap <b>Add Segment</b>. Give it a name, a start time, how many minutes and who leads it. It goes on the day that is selected.', 'agenda-form'],
         ['Same plan the next night?', 'On an empty day, tap <b>Copy Day 1’s Agenda</b>, then change what is different, like the speaker.', 'agenda-copy'],
-        ['The Schedule', 'Tap <b>Schedule</b> for everything happening around the services, day by day, with who is in charge of each.', 'agenda-schedule']
+        ['The Schedule', 'The top of the same page lists everything happening around the services that day, with who is in charge of each.', 'agenda-schedule']
       ],
       tips: ['Tick a segment as it happens to keep everyone on the same page.', 'Print the agenda from Share And Print. A multi-day event prints one table per day.'],
       see: ['tasks', 'share']

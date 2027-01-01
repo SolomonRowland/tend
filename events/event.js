@@ -2,14 +2,14 @@
 /* ================================================================ event workspace */
 var AREAS = [['overview', 'Overview'], ['plan', 'Plan'], ['people', 'Contacts'], ['prayer', 'Prayer'], ['money', 'Money']];
 var AREA_SUBS = {
-  plan: [['tasks', 'Tasks', 'tasks'], ['schedule', 'Schedule', 'calendar'], ['agenda', 'Agenda', 'agenda'], ['setlists', 'Set Lists', 'worship'], ['equipment', 'Equipment', 'equipment']],
+  plan: [['tasks', 'Tasks', 'tasks'], ['schedule', 'Schedule', 'sched'], ['setlists', 'Set Lists', 'worship'], ['equipment', 'Equipment', 'equipment']],
   people: [['team', 'Team', 'team'], ['volunteers', 'Volunteers', 'vols'], ['guests', 'Guests', 'gst'], ['vendors', 'Vendors', 'vendors'], ['contacts', 'Other', 'vendors']],
   prayer: [['intercede', 'Intercession', 'prayer'], ['declare', 'Declarations', 'prayer'], ['verse', 'Scripture', 'prayer']]
 };
 var GUEST_SUBS = { attending: 1, checkin: 1, followup: 1 };
-var JUMP = { calendar: ['plan', 'schedule'], tasks: ['plan', 'tasks'], agenda: ['plan', 'agenda'], setlists: ['plan', 'setlists'], equipment: ['plan', 'equipment'], people: ['people', 'team'], team: ['people', 'team'], vendors: ['people', 'vendors'], contacts: ['people', 'contacts'], food: ['people', 'volunteers'], signups: ['people', 'volunteers'], volunteers: ['people', 'volunteers'], guests: ['people', 'guests'], attending: ['people', 'guests'], checkin: ['people', 'guests'], followup: ['people', 'guests'], share: ['people', 'guests'], money: ['money'], payments: ['money'], prayer: ['prayer', 'intercede'], intercede: ['prayer', 'intercede'], declare: ['prayer', 'declare'], verse: ['prayer', 'verse'] };
+var JUMP = { calendar: ['plan', 'schedule'], tasks: ['plan', 'tasks'], agenda: ['plan', 'schedule'], setlists: ['plan', 'setlists'], equipment: ['plan', 'equipment'], people: ['people', 'team'], team: ['people', 'team'], vendors: ['people', 'vendors'], contacts: ['people', 'contacts'], food: ['people', 'volunteers'], signups: ['people', 'volunteers'], volunteers: ['people', 'volunteers'], guests: ['people', 'guests'], attending: ['people', 'guests'], checkin: ['people', 'guests'], followup: ['people', 'guests'], share: ['people', 'guests'], money: ['money'], payments: ['money'], prayer: ['prayer', 'intercede'], intercede: ['prayer', 'intercede'], declare: ['prayer', 'declare'], verse: ['prayer', 'verse'] };
 function subLabel(x) { return x[0] === 'volunteers' && !on('volunteers') ? 'Meals' : x[1]; }
-function subOn(x) { var k = x[2]; return k === 'always' ? true : k === 'vols' ? (on('volunteers') || on('food')) : k === 'team' ? (on('people') || on('speakers') || on('worship')) : k === 'gst' ? (on('guests') || on('followup')) : on(k); }
+function subOn(x) { var k = x[2]; return k === 'always' ? true : k === 'vols' ? (on('volunteers') || on('food')) : k === 'team' ? (on('people') || on('speakers') || on('worship')) : k === 'gst' ? (on('guests') || on('followup')) : k === 'sched' ? (on('calendar') || on('agenda')) : on(k); }
 function areaSubs(k) { return (AREA_SUBS[k] || []).filter(subOn).map(function (x) { return [x[0], subLabel(x), x[2]]; }); }
 function areaOn(k) { return k === 'overview' || (k === 'money' ? on('money') && canAdmin() : areaSubs(k).length > 0); }
 function goArea(key) {
@@ -46,7 +46,7 @@ function viewWorkspace() {
   return '<div class="ws">' + h + '<main>' + body + '</main></div>' + mainNav('events', 'deskonly');
 }
 function areaView(area, sub, e) {
-  if (sub === 'schedule') return wsCalendar(e);
+  if (sub === 'schedule') return wsSchedule(e);
   if (sub === 'tasks') return wsTasks(e);
   if (sub === 'agenda') return wsAgenda(e);
   if (sub === 'setlists') return setlistsView();
@@ -441,7 +441,18 @@ function eventDays(e) {
   evRows('ed_items').forEach(function (r) { if (r.on_date) s[r.on_date] = 1; });
   return Object.keys(s).sort();
 }
-function wsCalendar(e) {
+// Schedule and Agenda share one page: pick a day, see what is happening that day, then the agenda for it.
+function wsSchedule(e) {
+  if (!on('agenda')) return wsCalendar(e);
+  if (!on('calendar') || !eventDays(e).length) return wsAgenda(e);
+  return wsCalendar(e, function (d) {
+    var days = evDays(e);
+    if (days.length > 1 && days.indexOf(d) < 0) return secHead('Agenda') + '<div class="card empty">The agenda covers the event days, ' + esc(fmtDay(days[0])) + ' to ' + esc(fmtDay(days[days.length - 1])) + '. Pick one of those days above.</div>';
+    if (days.length > 1) S.sub.agDay = { ev: e.id, d: d };
+    return wsAgenda(e, true);
+  });
+}
+function wsCalendar(e, mid) {
   var days = eventDays(e);
   var tasksDue = evRows('ed_tasks').filter(function (t) { return t.due_on && days.indexOf(t.due_on) < 0 && t.due_on >= TODAY && !t.done; });
   if (!days.length) return '<div class="card empty">Give this event its dates to build its calendar. <button class="link" data-a="edit-event">Set Dates</button></div>';
@@ -459,10 +470,11 @@ function wsCalendar(e) {
   return strip + secHead(fmtLong(cur), addBtn('Add To Schedule', 'add-sched')) +
     listBox(sched.map(function (s) { return row({ act: 'edit-sched', id: s.id, lead: '<span class="time">' + esc(fmtTime(s.start_time) || 'All Day') + (s.end_time ? '<small>' + esc(fmtTime(s.end_time)) + '</small>' : '') + '</span>', title: esc(s.title), sub: esc([s.location, refContact(s.owner_ref) ? refContact(s.owner_ref).name : s.owner].filter(Boolean).join(' · ')), right: refPill(s.owner_ref) }); }), 'Nothing scheduled this day.') +
     (sp.length ? '<div class="grouplbl">Speaking</div>' + listBox(sp.map(function (p) { var pr = byId('ed_people', p.person_id) || {}; return row({ act: 'edit-assign', id: p.id, lead: avatar(pr.name), title: esc(pr.name), sub: esc([p.details.time, p.details.topic].filter(Boolean).join(' · ')) }); }), '') : '') +
+    (mid ? mid(cur) + ((tasks.length || its.length || sets.length) ? secHead('Also On ' + fmtDay(cur)) : '') : '') +
     (tasks.length ? '<div class="grouplbl">Tasks Due</div>' + listBox(tasks.map(taskRow), '') : '') +
     (its.length ? '<div class="grouplbl">Sign-Up Spots</div>' + listBox(its.map(function (i) { var n = signups(i.id).length; return row({ act: 'edit-item', id: i.id, title: esc(i.title), sub: esc([i.time_label, i.kind === 'meal' ? 'Food' : 'Volunteers'].filter(Boolean).join(' · ')), right: pill(n + ' / ' + i.needed, n >= i.needed ? 'green' : 'amber') }); }), '') : '') +
     (sets.length ? '<div class="grouplbl">Set Lists</div>' + listBox(sets.map(function (s) { return row({ act: 'edit-setlist', id: s.id, title: esc(s.title || 'Set List'), sub: esc(String(s.songs || '').split('\n').filter(Boolean).join(' · ')) }); }), '') : '') +
-    (tasksDue.length ? '<p class="small muted" style="margin-top:16px">' + plural(tasksDue.length, 'more task') + (tasksDue.length === 1 ? ' falls' : ' fall') + ' before the event. See the Tasks tab.</p>' : '');
+    (tasksDue.length ? '<p class="small muted" style="margin-top:16px">' + plural(tasksDue.length, 'more task') + (tasksDue.length === 1 ? ' falls' : ' fall') + ' before the event. See Tasks.</p>' : '');
 }
 
 /* ---------- people */
@@ -503,7 +515,7 @@ function agendaDay(e) {
 }
 function agendaRows(e, day) { var days = evDays(e); return evRows('ed_agenda', e).filter(function (a) { return days.length < 2 || agDay(a, days) === day; }).sort(function (a, b) { return a.sort - b.sort || String(a.start_time || '').localeCompare(String(b.start_time || '')); }); }
 function dayName(d, days) { return 'Day ' + (days.indexOf(d) + 1); }
-function wsAgenda(e) {
+function wsAgenda(e, noStrip) {
   var days = evDays(e), multi = days.length > 1, day = agendaDay(e), list = agendaRows(e, day), mins = list.reduce(function (s, a) { return s + num(a.minutes); }, 0);
   var strip = multi ? '<nav class="daytabs" role="tablist" aria-label="Day">' + days.map(function (d) {
     var n = agendaRows(e, d).length;
@@ -511,7 +523,7 @@ function wsAgenda(e) {
   }).join('') + '</nav>' : '';
   var prev = multi && !list.length ? days.slice(0, days.indexOf(day)).reverse().find(function (d) { return agendaRows(e, d).length; }) : null;
   var empty = multi ? 'Nothing planned for ' + esc(dayName(day, days)) + ' yet. Add each part of the day and who leads it.' : 'No segments yet. Opening prayer, worship, housekeeping, the message: add each part and who leads it.';
-  return strip + secHead(multi ? dayName(day, days) + ' Agenda' : 'Agenda', addBtn('Add Segment', 'add-agenda'), [multi ? fmtDay(day) : '', mins ? 'About ' + mins + ' Minutes' : ''].filter(Boolean).join(' · ')) +
+  return (noStrip ? '' : strip) + secHead(multi ? dayName(day, days) + ' Agenda' : 'Agenda', addBtn('Add Segment', 'add-agenda'), [multi ? fmtDay(day) : '', mins ? 'About ' + mins + ' Minutes' : ''].filter(Boolean).join(' · ')) +
     listBox(list.map(function (a, i) {
       var who = refContact(a.leader_ref), name = who ? who.name : a.leader;
       return '<div class="row">' + ck(a.done, 'toggle-agenda', a.id, 'Done') + '<button class="main" data-a="edit-agenda" data-id="' + a.id + '"><div class="t' + (a.done ? ' done' : '') + '">' + (i + 1) + '. ' + esc(a.title) + '</div><div class="s">' + esc([a.start_time ? fmtTime(a.start_time) : '', name, a.minutes ? a.minutes + ' Min' : ''].filter(Boolean).join(' · ')) + (a.notes ? '<br>' + esc(a.notes) : '') + '</div></button>' + refPill(a.leader_ref) + '</div>';
