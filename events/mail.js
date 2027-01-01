@@ -97,7 +97,18 @@ function mailHtml(tpl, d) {
       return '<td align="center" valign="top" style="padding:0 8px"><img src="' + mailEsc(x.img) + '" alt="QR code: ' + mailEsc(x.label) + '" width="96" height="96" style="width:96px;height:96px;display:block;border:1px solid #E7E2DC;background:#ffffff;padding:5px;border-radius:10px"><div style="' + sans + 'font-size:12px;line-height:1.4;color:' + MAIL_MUTED + ';margin-top:6px;max-width:108px">' + mailEsc(x.label) + '</div></td>';
     }).join('') + '</tr></table>';
   };
-  var btn = function (dark) { return btn1(dark) + btn2() + qrs(); };
+  // Two buttons sit left and right, each with its own QR code under it.
+  var btn = function (dark) {
+    if (!(d.button && d.url && d.button2 && d.url2)) return btn1(dark) + btn2() + qrs();
+    var q = (d.qrs || []).filter(function (x) { return x && x.img; }), two = q.length === 2;
+    var qr = function (x) { return '<img src="' + mailEsc(x.img) + '" alt="QR code: ' + mailEsc(x.label) + '" width="96" height="96" style="width:96px;height:96px;display:block;margin:14px auto 0;border:1px solid #E7E2DC;background:#ffffff;padding:5px;border-radius:10px"><div style="' + sans + 'font-size:12px;line-height:1.4;color:' + MAIL_MUTED + ';margin-top:6px;text-align:center">' + mailEsc(x.label) + '</div>'; };
+    var cell = function (label, url, solid) {
+      return '<td width="48%" align="center" valign="middle" height="48" ' + (solid ? 'bgcolor="' + (dark ? ink : acc) + '" style="border-radius:14px;border:2px solid ' + (dark ? ink : acc) + '"' : 'style="border-radius:14px;border:2px solid ' + accText + '"') + '><a href="' + mailEsc(url) + '" style="display:block;padding:10px 8px;' + sans + 'font-size:15px;line-height:1.25;font-weight:bold;color:' + (solid ? (dark ? onInk : onAcc) : accText) + ';text-decoration:none">' + mailEsc(label) + '</a></td>';
+    };
+    var gap = '<td width="4%" style="font-size:0;line-height:0">&nbsp;</td>';
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px;border-collapse:separate"><tr>' + cell(d.button, d.url, true) + gap + cell(d.button2, d.url2, false) + '</tr>' +
+      (two ? '<tr><td align="center" valign="top">' + qr(q[0]) + '</td>' + gap + '<td align="center" valign="top">' + qr(q[1]) + '</td></tr>' : '') + '</table>' + (two ? '' : qrs());
+  };
   var list = function (title, rows) { return rows && rows.length ? '<div style="' + sans + 'font-size:11px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;color:' + accText + ';margin:4px 0 8px">' + mailEsc(title) + '</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">' + rows.map(function (r) { return '<tr><td style="padding:10px 14px;border:1px solid #E7E2DC;border-radius:10px;' + sans + 'font-size:15px;line-height:1.4;color:' + ink + '"><b>' + mailEsc(r[0]) + '</b>' + (r[1] ? '<br><span style="font-size:13px;color:' + MAIL_MUTED + '">' + mailEsc(r[1]) + '</span>' : '') + '</td></tr><tr><td style="height:6px;line-height:6px;font-size:0">&nbsp;</td></tr>'; }).join('') + '</table>' : ''; };
   var bigDate = function (bg) { var dt = e.start ? new Date(e.start + 'T12:00:00') : null; return dt ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td align="center" bgcolor="' + (bg || '#ffffff') + '" style="border-radius:14px;padding:10px 22px"><div style="' + sans + 'font-size:13px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + accText + '">' + dt.toLocaleDateString('en-US', { month: 'short' }) + '</div><div style="' + serif + 'font-size:42px;line-height:1;font-weight:bold;color:' + ink + '">' + dt.getDate() + '</div></td></tr></table>' : ''; };
   var details = function () {
