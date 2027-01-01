@@ -318,15 +318,25 @@ function boot() {
   // Coming back from Google: the session (or an error) arrives in the address. Read it, then tidy the address.
   var back = /^#(access_token|error)=/.test(location.hash || ''), recov = back && /type=recovery/.test(location.hash), berr = /error_description=([^&]+)/.exec(location.hash || '');
   if (berr) S.authMsg = decodeURIComponent(berr[1].replace(/\+/g, ' '));
-  DB.user().then(function (u) { if (back) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } S.user = u; if (!u) { S.loading = false; render(); return; } return loadAcct().then(function () { if (recov && S.acct) { toast('You’re signed in. Choose a new password.'); A['change-pw'](); } }); })
-    .catch(function (e) { if (useSnap(lget('ed.snap.last'))) { render(); return; } S.loading = false; S.authMsg = errMsg(e); render(); });
+  // Open at once from the copy kept on this device, then bring in anything new behind it.
+  if (!back && warmSnap(lget('ed.snap.last'))) { route(); render(); }
+  DB.user().then(function (u) { if (back) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } if (S.warm && (!u || u.id !== S.user.id)) { S.warm = false; S.acct = null; S.db = {}; S.ev = null; S.mtg = null; S.tab = 'home'; S.loading = !!u; } S.user = u; if (!u) { S.loading = false; render(); return; } return loadAcct().then(function () { if (recov && S.acct) { toast('You’re signed in. Choose a new password.'); A['change-pw'](); } }); })
+    .catch(function (e) { S.warm = false; if (useSnap(lget('ed.snap.last'))) { render(); return; } S.loading = false; S.authMsg = errMsg(e); render(); });
 }
 window.demoChanged = function () { if (S.acct && !S.sheet && !S.busy) { var evId = S.ev && S.ev.id; loadAll().then(function () { if (evId) S.ev = byId('ed_events', evId) || null; render(); }).catch(function () {}); } };
 function loadAcct() {
   return DB.myOrg().then(function (a) {
-    S.acct = a; if (!a) { S.loading = false; render(); return; }
-    return loadAll().then(function () { S.loading = false; S.offline = 0; saveSnap(); route(); render(); });
-  }).catch(function (e) { if (useSnap()) { route(); render(); return; } S.loading = false; S.authMsg = errMsg(e); render(); });
+    var warm = S.warm, evId = S.ev && S.ev.id;
+    if (!a) { S.warm = false; S.acct = null; S.db = {}; S.ev = null; S.loading = false; render(); return; }
+    S.acct = a;
+    return loadAll().then(function () {
+      S.loading = false; S.offline = 0; S.warm = false; saveSnap();
+      if (!warm) { route(); render(); return; }
+      // the saved copy is already on screen: swap in the fresh data without moving the person or redrawing under a form
+      if (evId) S.ev = byId('ed_events', evId) || null;
+      var el = document.activeElement; if (!S.sheet && !(el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) render();
+    });
+  }).catch(function (e) { S.warm = false; if (useSnap()) { route(); render(); return; } S.loading = false; S.authMsg = errMsg(e); render(); });
 }
 /* Offline: after every load and change, the ministry's data is kept on this device. With no signal,
    the app opens from that copy (read-only until the connection is back) so event-day screens still work. */
@@ -349,6 +359,13 @@ function useSnap(uid) {
   if (!S.user) S.user = s.user;
   S.acct = s.acct; S.db = s.db || {}; S.offline = s.at || 1; S.loading = false; return true;
 }
+// The same saved copy, used to open right away while the fresh data loads. Not marked offline, and skipped when it is over 30 days old.
+function warmSnap(uid) {
+  if (!DB || DB.mode !== 'cloud' || !uid) return false;
+  var s = null; try { s = JSON.parse(localStorage.getItem(snapKey(uid)) || 'null'); } catch (e) {}
+  if (!s || !s.acct || !s.user || !s.db || !Array.isArray(s.db.ed_events) || Date.now() - (s.at || 0) > 30 * 864e5) return false;
+  S.user = s.user; S.acct = s.acct; S.db = s.db; S.offline = 0; S.loading = false; S.warm = true; return true;
+}
 function offlineBar() {
   if (!S.offline || S.pubMode) return '';
   var t = S.offline > 1 ? new Date(S.offline).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
@@ -356,20 +373,28 @@ function offlineBar() {
 }
 window.addEventListener('offline', function () { if (S.acct && !S.offline) { S.offline = 1; render(); } });
 window.addEventListener('online', function () { if (S.offline && S.user) { S.offline = 0; loadAcct(); } });
-function loadAll() {
-  var oid = org().id; loadAutoSent();
-  return Promise.all([DB.list('ed_events', 'org_id', oid)].concat(DIR_TABLES.map(function (t) { return DB.list(t, 'org_id', oid); }))).then(function (r) {
-    S.db = {}; S.db.ed_events = r[0]; DIR_TABLES.forEach(function (t, i) { S.db[t] = r[i + 1]; });
+/* Every list is asked for at the same time and swapped in together, so a screen never shows half a load.
+   If something was saved while the load was in the air, it loads once more so the save is not painted over. */
+var DBW = 0;
+function loadAll(again) {
+  var oid = org().id, D = { ed_board: [], ed_meetings: [], ed_meeting_items: [] }, w0 = DBW; loadAutoSent();
+  var soft = function (t) { return DB.list(t, 'org_id', oid).then(function (x) { D[t] = x; return true; }, function () { D[t] = []; return false; }); };
+  var main = Promise.all([DB.list('ed_events', 'org_id', oid)].concat(DIR_TABLES.map(function (t) { return DB.list(t, 'org_id', oid); }))).then(function (r) {
+    D.ed_events = r[0]; DIR_TABLES.forEach(function (t, i) { D[t] = r[i + 1]; });
     var ids = r[0].map(function (e) { return e.id; });
-    return Promise.all(EVENT_TABLES.map(function (t) { return DB.listIn(t, 'event_id', ids); })).then(function (rr) { EVENT_TABLES.forEach(function (t, i) { S.db[t] = rr[i]; }); })
-      .then(function () { return DB.list('ed_mailings', 'org_id', oid).then(function (m) { S.db.ed_mailings = m; }, function () { S.db.ed_mailings = []; }); })
-      .then(function () { return DB.list('ed_cal', 'org_id', oid).then(function (c) { S.db.ed_cal = c; setTimeout(calSync, 1500); }, function () { S.db.ed_cal = []; }); })
-      // the ministry to-do list. An older database has no such table yet, so a failure just leaves the list empty.
-      .then(function () { S.noTodos = false; return DB.list('ed_todos', 'org_id', oid).then(function (x) { S.db.ed_todos = x; }, function () { S.db.ed_todos = []; S.noTodos = DB.mode === 'cloud'; }); })
-      // offerings given to the ministry outside any event; same fallback as the to-do list
-      .then(function () { S.noGifts = false; return DB.list('ed_gifts', 'org_id', oid).then(function (x) { S.db.ed_gifts = x; }, function () { S.db.ed_gifts = []; S.noGifts = DB.mode === 'cloud'; }); })
-      // board minutes: the database hands these rows only to the owner and the board members the owner listed
-      .then(function () { S.db.ed_board = []; S.db.ed_meetings = []; S.db.ed_meeting_items = []; return DB.list('ed_board', 'org_id', oid).then(function (b) { S.db.ed_board = b; if (!isBoard()) return; return Promise.all([DB.list('ed_meetings', 'org_id', oid), DB.list('ed_meeting_items', 'org_id', oid)]).then(function (x) { S.db.ed_meetings = x[0]; S.db.ed_meeting_items = x[1]; }); }).catch(function () {}); });
+    return Promise.all(EVENT_TABLES.map(function (t) { return DB.listIn(t, 'event_id', ids); })).then(function (rr) { EVENT_TABLES.forEach(function (t, i) { D[t] = rr[i]; }); });
+  });
+  // board minutes: the database hands these rows only to the owner and the board members the owner listed
+  var board = DB.list('ed_board', 'org_id', oid).then(function (b) {
+    D.ed_board = b; var on = S.acct.role === 'owner' || (S.user && b.some(function (x) { return x.user_id === S.user.id && x.active !== false; }));
+    if (!on) return;
+    return Promise.all([DB.list('ed_meetings', 'org_id', oid), DB.list('ed_meeting_items', 'org_id', oid)]).then(function (x) { D.ed_meetings = x[0]; D.ed_meeting_items = x[1]; });
+  }).catch(function () {});
+  // mailings, the calendar, the to-do list and ministry offerings: an older database may lack one, which just leaves it empty
+  return Promise.all([main, soft('ed_mailings'), soft('ed_cal'), soft('ed_todos'), soft('ed_gifts'), board]).then(function (r) {
+    if (DBW !== w0 && !again) return loadAll(true);
+    S.db = D; S.noTodos = !r[3] && DB.mode === 'cloud'; S.noGifts = !r[4] && DB.mode === 'cloud';
+    if (r[2]) setTimeout(calSync, 1500);
   });
 }
 function refreshEvent() {

@@ -408,6 +408,7 @@ document.addEventListener('focusin', function (e) {
 (function start() {
   var DEMO = !!window.ED_DEMO || /[?&]demo\b/.test(location.search) || lget('ed.mode') === 'demo' || !window.supabase;
   DB = DEMO ? DemoDB() : CloudDB();
+  ['save', 'remove', 'updateOrg', 'rpc'].forEach(function (k) { var f = DB[k]; if (typeof f === 'function') DB[k] = function () { DBW++; return f.apply(DB, arguments); }; });
   if (DB.mode === 'cloud') DB.sb.auth.onAuthStateChange(function (evt) { if (evt === 'SIGNED_OUT') { S.user = null; S.acct = null; render(); } });
   boot();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.ED_DEMO) navigator.serviceWorker.register('sw.js').catch(function () {});
