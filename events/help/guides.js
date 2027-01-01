@@ -5,7 +5,7 @@
 window.ED_HELP = {
   groups: [
     { t: 'Getting Started', ids: ['nav', 'search', 'first'] },
-    { t: 'Inside An Event', ids: ['team', 'volunteers', 'guests', 'agenda', 'tasks', 'money', 'prayer', 'share'] },
+    { t: 'Inside An Event', ids: ['team', 'volunteers', 'guests', 'checkin', 'agenda', 'tasks', 'money', 'prayer', 'share', 'emails', 'testimonies'] },
     { t: 'Your Ministry', ids: ['mine', 'directory', 'board', 'settings', 'install', 'notify'] }
   ],
   guides: {
@@ -208,6 +208,48 @@ window.ED_HELP = {
         ['Turn them off', 'Tap <b>Turn Off</b> in the same place. Other phones on your account are not affected.', '']
       ],
       see: ['install', 'settings']
+    },
+    emails: {
+      t: 'Designed Emails', s: 'Pick a design, add photos, and send to the people you choose', ic: 'mail', keys: 'email template bulk newsletter photo collage color font logo qr button send invite reminder thank you',
+      intro: 'Emails are sent from an event. Open the event, tap the share button at the top, and scroll to Emails.',
+      steps: [
+        ['Start an email', 'Tap <b>New Email</b>. The event name, date and place fill in on their own.', ''],
+        ['Pick a design', 'Under <b>Simple</b> are everyday emails like Invitation, Reminder and Thank You. Under <b>Designed, With Photo Layouts</b> are magazine-style emails such as Spotlight, Bold Blocks and Gallery.', ''],
+        ['Add your photos', 'A designed layout tells you how many photos it needs, and in what order. Tap <b>Add</b> for each one. Every photo is cropped to fit its place. Any photo is allowed.', ''],
+        ['Label the sections', 'Designed layouts have sections with a title and a sentence or two. Write them in your own words, or clear a box to leave that piece out.', ''],
+        ['Buttons and QR codes', 'Choose what the button says and which page it opens: RSVP, volunteer sign-up, the event page, the testimony page or online giving. Add a second button and they sit side by side. Tick <b>Add A QR Code For Each Button</b> for emails that get printed.', ''],
+        ['Change the look', 'Under <b>Look</b> you can hide the logo and change the heading font, the fill color and the text color. <b>Back To Our Colors</b> puts it back.', ''],
+        ['Choose who gets it', 'Tap <b>Send To</b> and pick one person, a few, a group or everyone. People who unsubscribed or said no to contact are left out.', ''],
+        ['Check it, then send', '<b>Preview</b> shows what people will see. <b>Send Me A Test</b> emails it to you first. <b>Send</b> asks once more before it goes out.', '']
+      ],
+      tips: ['If a photo will not save, the database needs its newest setup. Whoever set up Table & Task runs schema.sql again.', 'Build Your Own lets you choose the parts, their order, and a collage of up to six photos.'],
+      see: ['share', 'testimonies']
+    },
+    testimonies: {
+      t: 'Testimonies', s: 'Gather stories of what God did and share them in an email', ic: 'heart', keys: 'testimony testimonies story stories praise report anonymous share encourage',
+      intro: 'Each event has its own page where anyone can share a testimony. No account is needed.',
+      steps: [
+        ['Find the list', 'Open an event, then <b>Contacts</b>, <b>Guests</b>, <b>Testimonies</b>.', ''],
+        ['Send people the link', 'At the top is <b>Share A Testimony</b>. Tap <b>Copy</b> to paste the link into a text, or <b>QR</b> to show a code. In an email, set a button to open <b>Share a testimony page</b>.', ''],
+        ['What the person sees', 'They write their story, add their name or tick <b>Keep My Name Private</b>, and choose whether you may share it.', ''],
+        ['Review what comes in', 'New testimonies land under <b>New</b>. Tap one to read it, then <b>Approve</b>, <b>Hide</b> or <b>Delete</b>.', ''],
+        ['Put them in an email', 'In any email, scroll to <b>Testimonies To Include</b> and tick up to six. They appear as quotes with the name, or Anonymous.', '']
+      ],
+      tips: ['Only approved testimonies from people who said yes to sharing can go in an email. One shared in confidence stays with the team.'],
+      see: ['emails', 'guests']
+    },
+    checkin: {
+      t: 'Check-In At The Door', s: 'Find a guest, confirm their party, or add a walk-up', ic: 'check', keys: 'check in checkin door front welcome table walk up walkup party size rsvp arrive attendance',
+      intro: 'Check-In is for the welcome table. It works from the RSVPs people already sent in.',
+      steps: [
+        ['Open Check-In', 'Open the event, then <b>Contacts</b>, <b>Guests</b>, <b>Check-In</b>.', ''],
+        ['Find the guest', 'Type a name or phone number in the search box.', ''],
+        ['Confirm the party', 'Tap the guest. Ask how many came with them, change the number with plus and minus if it is different, then tap <b>Check In</b>.', ''],
+        ['Someone who did not RSVP', 'Tap <b>Add Walk-Up</b>. Ask for a name and phone number, and whether they would like to hear about future events.', ''],
+        ['Let people check themselves in', 'Under Share And Print there is a <b>Self Check-In</b> link and QR code. People enter the phone number they signed up with.', '']
+      ],
+      tips: ['If the phone number matches someone already in your contacts, the app uses that contact and does not make a second one.'],
+      see: ['guests', 'share']
     }
   }
 };

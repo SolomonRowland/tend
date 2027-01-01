@@ -20,9 +20,7 @@ document.addEventListener('input', function (ev) {
   var k = ev.target.getAttribute('data-input');
   if (k === 'ci-q') { S.ciQ = ev.target.value; var cp = ev.target.selectionStart; render(); var ce = $('#ci_q'); if (ce) { ce.focus(); try { ce.setSelectionRange(cp, cp); } catch (e) {} } }
   if (k === 'dir-q') { S.dirQ = ev.target.value; var pos = ev.target.selectionStart; render(); var el = $('#dir_q'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }
-  if (k === 'help-q') { var hq = ev.target.value.trim().toLowerCase(), anyH = false, root = ev.target.closest('main, .sheet') || document;
-    $$('.helpgrp', root).forEach(function (g) { var vis = 0; $$('.helprow', g).forEach(function (r) { var hit = !hq || hq.split(/\s+/).every(function (w) { return r.getAttribute('data-name').indexOf(w) >= 0; }); r.hidden = !hit; if (hit) vis++; }); g.hidden = !vis && !!hq && !!g.querySelector('.helprow'); if (vis) anyH = true; });
-    var hn = $('.hnone', root); if (hn) hn.hidden = !hq || anyH; }
+  if (k === 'help-q') { S.helpQ = ev.target.value.trim(); var hroot = ev.target.closest('main, .sheet') || document, hr = $('#helpres', hroot), ha = $('.helpall', hroot); if (hr) hr.innerHTML = helpResults(S.helpQ); if (ha) ha.hidden = !!S.helpQ; }
   if (k === 'gsearch') { S.srchQ = ev.target.value; S.srchMore = {}; var gr = $('#gsres'); if (gr) { gr.innerHTML = srchResults(S.srchQ); gr.scrollTop = 0; } }
   if (k === 'pick-q') { var q = ev.target.value.toLowerCase(); $$('#layer .pickrow').forEach(function (r) { r.hidden = q && r.getAttribute('data-name').indexOf(q) < 0; });
     $$('#layer .cpick-g').forEach(function (g) { var n = g.nextElementSibling, any = false; while (n && n.classList.contains('pickrow')) { if (!n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !any; }); }
