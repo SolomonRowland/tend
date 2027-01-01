@@ -174,9 +174,9 @@ function viewDirectory() {
         match(c.r, ['name', 'title', 'phone', 'email', 'contact_name', 'category', 'role', 'organization']);
     });
     var cnt = function (k) { return every.filter(function (c) { return ptypesOf(c).indexOf(k) >= 0; }).length; };
-    tool += '<div class="filters"><select class="inp sm" data-change="dir-type" aria-label="Type"><option value="">All Contacts · ' + every.length + '</option>' + PTYPES.map(function (c) {
-      return '<option value="' + c[0] + '"' + (ty === c[0] ? ' selected' : '') + '>' + c[1] + ' · ' + cnt(c[0]) + '</option>';
-    }).join('') + (ndup ? '<option value="dup"' + (ty === 'dup' ? ' selected' : '') + '>Duplicates · ' + ndup + '</option>' : '') + '</select>' +
+    tool += '<div class="filters"><select class="inp sm" data-change="dir-type" aria-label="Type"><option value="">All Contacts</option>' + PTYPES.map(function (c) {
+      return '<option value="' + c[0] + '"' + (ty === c[0] ? ' selected' : '') + '>' + c[1] + '</option>';
+    }).join('') + (ndup ? '<option value="dup"' + (ty === 'dup' ? ' selected' : '') + '>Duplicates</option>' : '') + '</select>' +
       '<select class="inp sm" data-change="dir-status" aria-label="Status">' + [['current', 'Current'], ['previous', 'Previous'], ['all', 'Current And Previous']].map(function (o) { return '<option value="' + o[0] + '"' + (S.dirStatus === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div>';
     if (ty === 'dup') list.sort(function (a, b) { return String(dups[refOf(a)]).localeCompare(String(dups[refOf(b)])) || a.name.localeCompare(b.name); });
     if (ndup) tool += '<div class="nstat dupnote">' + IC.warn + '<span><b>' + plural(ndup, 'contact') + ' share a phone number or email.</b> ' + (ty === 'dup' ? 'Matching ones are listed together. Open one and fix or delete it.' : 'They may be the same person entered twice. <button type="button" class="link" data-a="dir-dups">Show Them</button>') + '</span></div>';
