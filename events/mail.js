@@ -20,7 +20,7 @@ var MAIL_TPL = [
 var MAIL_PARTS = [['headline', 'Headline'], ['message', 'Message'], ['collage', 'Photo Collage'], ['details', 'Date And Place'], ['note', 'Closing Note'], ['button', 'Buttons']];
 var MAIL_COLLAGE = [['grid', 'Even Grid'], ['hero', 'One Large, Rest Below'], ['side', 'One Large, Rest Beside'], ['stack', 'One Per Row']];
 var MAIL_TOPS = [['band', 'Color Band With Logo'], ['plain', 'Logo On White'], ['none', 'No Top']];
-function mailMaxPhotos(m) { return m && m.template === 'custom' ? 6 : 3; }
+function mailMaxPhotos(m) { return m && MAIL_PRO[m.template] ? MAIL_PRO[m.template].photos.length : m && m.template === 'custom' ? 6 : 3; }
 // The order of the parts in a Build Your Own email. A part that is switched off keeps its place with a dash in front.
 function mailParts(f) {
   var out = [], seen = {};
@@ -84,7 +84,7 @@ function mailParas(s, style) { return String(s || '').split(/\n\s*\n|\n/).map(fu
 /* d: { org:{name,logo,address,email,phone,website}, ev:{title,when,time,where,address,start}, headline, message, button, url, photos:[url] }
    Left in for the sender to fill per person: {{first_name}}, {{guest}} (added to links), {{unsub_url}}. */
 function mailHtml(tpl, d) {
-  var o = d.org || {}, e = d.ev || {}, ph = (d.photos || []).filter(Boolean).slice(0, tpl === 'custom' ? 6 : 3);
+  var o = d.org || {}, e = d.ev || {}, ph = (d.photos || []).filter(Boolean).slice(0, tpl === 'custom' || MAIL_PRO[tpl] ? 6 : 3);
   var st = mailStyle(d.style), acc = st.fill, ink = st.text, onAcc = mailOn(acc), onInk = mailOn(ink), tint = mailMix(acc, 0.93), accText = mailContrast(acc, '#ffffff') >= 3 ? acc : ink, soft = mailMix(acc, onAcc === '#ffffff' ? 0.8 : 0.0), bodyCol = d.style && d.style.text ? ink : '#2B3037';
   if (onAcc !== '#ffffff') soft = ink;
   var sans = 'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;', serif = 'font-family:' + MAIL_FONTS.find(function (f) { return f[0] === st.font; })[2] + ';';
@@ -126,7 +126,7 @@ function mailHtml(tpl, d) {
   };
   var body = 'font-size:16px;line-height:1.6;color:' + bodyCol + ';' + sans, h1 = function (color, size) { return '<h1 style="margin:0 0 12px;' + serif + 'font-size:' + (size || 30) + 'px;line-height:1.2;font-weight:bold;color:' + (color || ink) + '">' + mailEsc(d.headline || e.title) + '</h1>'; };
   var eyebrow = function (t, color) { return '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + (color || accText) + ';margin:0 0 8px">' + mailEsc(t) + '</div>'; };
-  var top = '', inner = '';
+  var top = '', inner = '', bare = false;
   if (tpl === 'photo') {
     top = '<tr><td align="center" style="padding:22px 32px 16px">' + logo(48) + '</td></tr>' + (ph[0] ? '<tr><td><img src="' + mailEsc(ph[0]) + '" alt="" width="600" style="width:100%;max-width:600px;height:auto;display:block;border:0"></td></tr>' : '');
     inner = eyebrow(o.name) + h1() + mailParas(d.message, body) + photoRow(ph.slice(1)) + details() + btn();
@@ -159,6 +159,10 @@ function mailHtml(tpl, d) {
   } else if (tpl === 'update') {
     top = '<tr><td style="padding:26px 32px 18px;border-bottom:4px solid ' + acc + '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle">' + (logo(44) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + ink + '">' + mailEsc(o.name) + '</span>') + '</td><td valign="middle" align="right" style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + accText + '">' + mailEsc(d.month || '') + '</td></tr></table></td></tr>';
     inner = h1(null, 30) + (ph[0] ? '<div style="margin:4px 0 20px">' + img(ph[0], 536) + '</div>' : '') + mailParas(d.message, body) + photoRow(ph.slice(1)) + btn();
+  } else if (MAIL_PRO[tpl]) {
+    bare = true;
+    top = mailPro(tpl, d, { sans: sans, serif: serif, acc: acc, ink: ink, onAcc: onAcc, onInk: onInk, tint: tint, accText: accText, bodyCol: bodyCol, blush: mailMix(acc, 0.66), details: details, btn: btn,
+      logoImg: function (h) { return st.logo && o.logo ? logo(h) : ''; }, logoBand: function (h) { return logo(h, true) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + onAcc + '">' + mailEsc(o.name) + '</span>'; } });
   } else if (tpl === 'custom') {
     var lg = logo(52) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + ink + '">' + mailEsc(o.name) + '</span>';
     top = d.top === 'none' ? '' : d.top === 'plain' ? '<tr><td align="center" style="padding:26px 32px 0">' + lg + '</td></tr>' : '<tr><td align="center" bgcolor="' + acc + '" style="padding:26px 32px;background:' + acc + '">' + logo(52, true) + '</td></tr>';
@@ -179,7 +183,7 @@ function mailHtml(tpl, d) {
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + mailEsc(d.subject || d.headline || e.title) + '</title></head>' +
     '<body style="margin:0;padding:0;background:#F5F3F0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F3F0" style="background:#F5F3F0"><tr><td align="center" style="padding:24px 12px">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden">' + top +
-    '<tr><td style="padding:28px 32px 30px">' + inner + '</td></tr></table>' +
+    (bare ? '' : '<tr><td style="padding:28px 32px 30px">' + inner + '</td></tr>') + '</table>' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:18px 24px;' + sans + 'font-size:12px;line-height:1.6;color:' + MAIL_MUTED + '">' + foot +
     '<br>You’re getting this because you’re in our contacts. <a href="{{unsub_url}}" style="color:' + MAIL_MUTED + ';text-decoration:underline">Unsubscribe</a></td></tr></table>' +
     '</td></tr></table></body></html>';
@@ -286,7 +290,8 @@ function mailRead() {
   var g = function (id) { return root.querySelector(id); };
   if (g('#ml_top')) { m.fields.top = g('#ml_top').value; m.fields.collage = g('#ml_collage').value; m.fields.note = g('#ml_note').value.trim(); }
   if (g('#ml_button2')) { m.fields.button2 = g('#ml_button2').value.trim(); m.fields.link2 = g('#ml_link2').value; m.fields.qr = g('#ml_qr').checked; }
-  if (g('#ml_font')) { var def = mailStyle({}); var st = { logo: g('#ml_logo').checked, font: g('#ml_font').value, fill: mailHex(g('#ml_fill').value, def.fill), text: mailHex(g('#ml_text').value, def.text) };
+  if (MAIL_PRO[m.template] && root.querySelector('[data-sec-t],[data-sec-x]')) { m.fields.secs = mailSecs(m).map(function (sc, i) { var a = root.querySelector('[data-sec-t="' + i + '"]'), b = root.querySelector('[data-sec-x="' + i + '"]'); return { t: a ? a.value.trim() : sc.t, x: b ? b.value.trim() : sc.x }; }); }
+  if (g('#ml_font')) { var def = mailStyle((MAIL_PRO[m.template] || {}).look || {}); var st = { logo: g('#ml_logo').checked, font: g('#ml_font').value, fill: mailHex(g('#ml_fill').value, def.fill), text: mailHex(g('#ml_text').value, def.text) };
     var out = {}; if (!st.logo) out.logo = false; if (st.font !== def.font) out.font = st.font; if (st.fill.toLowerCase() !== def.fill.toLowerCase()) out.fill = st.fill; if (st.text.toLowerCase() !== def.text.toLowerCase()) out.text = st.text; m.fields.style = out; }
 }
 // A QR code as a picture. The preview uses it as is; before sending it is put where an email can load it.
@@ -303,7 +308,7 @@ function mailData(m, forSend) {
   var e = byId('ed_events', m.event_id) || S.ev, o = org() || {};
   return { org: { name: o.name, logo: forSend && m._logo ? m._logo : o.logo, address: o.address, email: o.email, phone: o.phone, website: o.website }, ev: mailEvData(e),
     subject: m.subject, headline: m.fields.headline, message: m.fields.message, button: m.fields.button, url: mailLink(e, m.fields.link || 'r'), photos: m.fields.photos || [],
-    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: m.fields.style || {}, parts: mailParts(m.fields), top: m.fields.top || 'band', note: m.fields.note || '', collage: m.template === 'custom' ? (forSend && m._collage ? m._collage : mailCollageNow(m)) : '', month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
+    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: mailLook(m), secs: mailSecs(m), art: MAIL_PRO[m.template] ? (forSend && m._art ? m._art : mailArtNow(m) || {}) : {}, parts: mailParts(m.fields), top: m.fields.top || 'band', note: m.fields.note || '', collage: m.template === 'custom' ? (forSend && m._collage ? m._collage : mailCollageNow(m)) : '', month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
 }
 function mailPreviewHtml(m) {
   var me = myMember(), first = String(me.name || 'Friend').split(' ')[0];
@@ -348,12 +353,14 @@ function mailSheet() {
   }
   var ph = m.fields.photos || [];
   return '<h3>' + (m.id ? 'Edit Email' : 'New Email') + '</h3><p class="lead">' + esc(e.title) + '. The logo, date and place fill in on their own.</p>' +
-    '<div class="fgrid"><fieldset class="fld"><legend>Design</legend><div class="tplpick">' + MAIL_TPL.map(function (t) {
+    '<div class="fgrid"><fieldset class="fld"><legend>Design</legend>' + [['Simple', function (t) { return !MAIL_PRO[t[0]]; }], ['Designed, With Photo Layouts', function (t) { return !!MAIL_PRO[t[0]]; }]].map(function (grp) { return '<div class="tplgroup">' + grp[0] + '</div><div class="tplpick">' + MAIL_TPL.filter(grp[1]).map(function (t) {
+      var pl = (MAIL_PRO[t[0]] || {}).look; if (pl) { var ps = mailStyle(pl); return '<button type="button" class="tpl' + (m.template === t[0] ? ' on' : '') + '" data-a="mail-tpl" data-id="' + t[0] + '" aria-pressed="' + (m.template === t[0]) + '"><span class="tpl-art pro p-' + t[0] + '" style="--pa:' + ps.fill + ';--pi:' + ps.text + '"><i></i><i></i><i></i></span><b>' + esc(t[1]) + '</b></button>'; }
       return '<button type="button" class="tpl' + (m.template === t[0] ? ' on' : '') + '" data-a="mail-tpl" data-id="' + t[0] + '" aria-pressed="' + (m.template === t[0]) + '"><span class="tpl-art t-' + t[0] + '"><i></i><i></i><i></i></span><b>' + esc(t[1]) + '</b></button>';
-    }).join('') + '</div><span class="hint">' + esc((MAIL_TPL.find(function (t) { return t[0] === m.template; }) || [])[2] || '') + '</span></fieldset>' +
+    }).join('') + '</div>'; }).join('') + '<span class="hint">' + esc((MAIL_TPL.find(function (t) { return t[0] === m.template; }) || [])[2] || '') + '</span></fieldset>' +
     '<div class="fld"><label for="ml_subject">Subject Line</label><input class="inp" id="ml_subject" maxlength="150" value="' + esc(m.subject) + '"></div>' +
     '<div class="fld"><label for="ml_headline">Headline</label><input class="inp" id="ml_headline" maxlength="120" value="' + esc(m.fields.headline) + '"></div>' +
-    '<div class="fld"><label for="ml_message">Message</label><textarea class="inp" id="ml_message" rows="6" maxlength="4000">' + esc(m.fields.message) + '</textarea><div class="bt-row mailverse"><input class="inp" id="ml_vref" placeholder="Add a verse: John 3:16" aria-label="Verse to add" autocomplete="off">' + bibleSelect('ml_vtr') + '<button type="button" class="btn sm ghost" data-a="mail-verse">Add</button></div><span class="hint">Your heart for this event. It starts with what you wrote in the event’s theme and purpose.</span></div>' +
+    '<div class="fld"' + ((MAIL_PRO[m.template] || {}).noMsg ? ' hidden' : '') + '><label for="ml_message">Message</label><textarea class="inp" id="ml_message" rows="6" maxlength="4000">' + esc(m.fields.message) + '</textarea><div class="bt-row mailverse"><input class="inp" id="ml_vref" placeholder="Add a verse: John 3:16" aria-label="Verse to add" autocomplete="off">' + bibleSelect('ml_vtr') + '<button type="button" class="btn sm ghost" data-a="mail-verse">Add</button></div><span class="hint">Your heart for this event. It starts with what you wrote in the event’s theme and purpose.</span></div>' +
+    (MAIL_PRO[m.template] ? '<fieldset class="fld"><legend>Sections</legend><div class="mailsecs">' + mailSecs(m).map(function (sc, i) { return '<div class="msec"><span class="msec-l">' + esc(sc.l) + '</span>' + (sc.hasT ? '<input class="inp" data-sec-t="' + i + '" maxlength="80" value="' + esc(sc.t) + '" aria-label="' + esc(sc.l) + ' title" placeholder="Title">' : '') + (sc.hasX ? '<textarea class="inp" data-sec-x="' + i + '" rows="2" maxlength="600" aria-label="' + esc(sc.l) + ' text" placeholder="A sentence or two">' + esc(sc.x) + '</textarea>' : '') + '</div>'; }).join('') + '</div><span class="hint">Label each section in your own words. Clear a box to leave that piece out.</span></fieldset>' : '') +
     '<div class="fld half"><label for="ml_button">Button Says</label><input class="inp" id="ml_button" maxlength="40" value="' + esc(m.fields.button) + '"></div>' +
     '<div class="fld half"><label for="ml_link">Button Opens</label><select class="inp" id="ml_link">' + MAIL_LINKS.map(function (l) { return '<option value="' + l[0] + '"' + ((m.fields.link || 'r') === l[0] ? ' selected' : '') + '>' + esc(l[1]) + '</option>'; }).join('') + '</select></div>' +
     '<div class="fld half"><label for="ml_button2">Second Button Says</label><input class="inp" id="ml_button2" maxlength="40" value="' + esc(m.fields.button2 || '') + '" placeholder="Sign Up To Serve"></div>' +
@@ -364,22 +371,27 @@ function mailSheet() {
       '<div class="fld"><label for="ml_note">Closing Note</label><textarea class="inp" id="ml_note" rows="3" maxlength="2000" placeholder="A last word, a verse, or how to reach you.">' + esc(m.fields.note || '') + '</textarea></div>' +
       '<div class="fld half"><label for="ml_top">Top Of The Email</label><select class="inp" id="ml_top" data-mail-redraw>' + MAIL_TOPS.map(function (l) { return '<option value="' + l[0] + '"' + ((m.fields.top || 'band') === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></div>' +
       '<div class="fld half"><label for="ml_collage">Collage Arrangement</label><select class="inp" id="ml_collage" data-mail-redraw>' + MAIL_COLLAGE.map(function (l) { return '<option value="' + l[0] + '"' + ((m.fields.collage || 'grid') === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></div>' : '') +
-    (function () { var st = mailStyle(m.fields.style), warn = mailStyleWarn(m.fields.style); return '<fieldset class="fld maillook"><legend>Look</legend><div class="lookgrid">' +
+    (function () { var st = mailStyle(mailLook(m)), warn = mailStyleWarn(mailLook(m)); return '<fieldset class="fld maillook"><legend>Look</legend><div class="lookgrid">' +
       '<label class="cbx"><input type="checkbox" id="ml_logo"' + (st.logo ? ' checked' : '') + '><span>Show Our Logo</span></label>' +
       '<div><label for="ml_font">Heading Font</label><select class="inp" id="ml_font">' + MAIL_FONTS.map(function (f) { return '<option value="' + f[0] + '"' + (st.font === f[0] ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select></div>' +
       '<div><label for="ml_fill">Fill Color</label><input class="inp colorinp" type="color" id="ml_fill" value="' + esc(st.fill) + '"></div>' +
       '<div><label for="ml_text">Text Color</label><input class="inp colorinp" type="color" id="ml_text" value="' + esc(st.text) + '"></div></div>' +
       (warn ? '<p class="mailnote" role="status">' + esc(warn) + '</p>' : '') +
       '<span class="hint">Fill is the color of the top band and the buttons. Words on it turn light or dark on their own so they stay readable. <button type="button" class="link inline" data-a="mail-look-reset">Back To Our Colors</button></span></fieldset>'; })() +
-    '<fieldset class="fld"><legend>Photos (Up To ' + mailMaxPhotos(m) + ')</legend><div class="mailphotos">' + ph.slice(0, mailMaxPhotos(m)).map(function (u, i) { return '<span class="mph"><img src="' + esc(u) + '" alt="Photo ' + (i + 1) + '"><button type="button" class="mph-x" data-a="mail-photo-x" data-id="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + IC.close + '</button></span>'; }).join('') +
-      (ph.length < mailMaxPhotos(m) ? '<label class="mph add">' + IC.plus + '<span>Add</span><input type="file" accept="image/*" data-mail-photo hidden></label>' : '') + '</div>' + (m.template === 'custom' && mailCollageNow(m) ? '<img class="collageprev" src="' + mailCollageNow(m) + '" alt="How the collage will look">' : '') + '<span class="hint">' + (m.template === 'custom' ? 'Up to six photos, arranged as one collage. The first photo is the large one.' : 'Last year’s photos work well. The first one is the large photo in Photo Story.') + '</span></fieldset>' +
+    '<fieldset class="fld"' + (mailMaxPhotos(m) ? '' : ' hidden') + '><legend>Photos (' + (MAIL_PRO[m.template] ? ph.slice(0, mailMaxPhotos(m)).length + ' Of ' + mailMaxPhotos(m) + ' Needed' : 'Up To ' + mailMaxPhotos(m)) + ')</legend><div class="mailphotos">' + ph.slice(0, mailMaxPhotos(m)).map(function (u, i) { return '<span class="mph"><img src="' + esc(u) + '" alt="Photo ' + (i + 1) + '"><button type="button" class="mph-x" data-a="mail-photo-x" data-id="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + IC.close + '</button></span>'; }).join('') +
+      (ph.length < mailMaxPhotos(m) ? '<label class="mph add">' + IC.plus + '<span>Add</span><input type="file" accept="image/*" data-mail-photo hidden></label>' : '') + '</div>' + (m.template === 'custom' && mailCollageNow(m) ? '<img class="collageprev" src="' + mailCollageNow(m) + '" alt="How the collage will look">' : '') + '<span class="hint">' + (MAIL_PRO[m.template] ? 'In this order: ' + MAIL_PRO[m.template].photos.join(', ').toLowerCase() + '. Each photo is cropped to fit its place.' : m.template === 'custom' ? 'Up to six photos, arranged as one collage. The first photo is the large one.' : 'Last year’s photos work well. The first one is the large photo in Photo Story.') + '</span></fieldset>' +
     '<div class="fld"><label>Send To</label><button type="button" class="sendto" data-a="mail-view" data-id="pick"><span class="st-main"><b>' + (picked.length ? esc(plural(picked.length, 'person', 'people')) : 'Choose who gets this') + '</b><span>' + (picked.length ? esc(picked.slice(0, 3).map(function (r) { return r.name; }).join(', ') + (picked.length > 3 ? ' and ' + (picked.length - 3) + ' more' : '')) : 'Pick one person, a few, a whole group, or everyone.') + '</span></span>' + IC.down + '</button></div></div>' +
     (S.mailNote ? '<p class="mailnote" role="status">' + esc(S.mailNote) + '</p>' : '') +
     '<div class="acts mailacts">' + (m.id ? '<button class="btn ghost" data-a="mail-del">Delete</button>' : '') + '<span class="grow"></span><button class="btn plain" data-a="mail-view" data-id="preview">Preview</button><button class="btn plain" data-a="mail-test">Send Me A Test</button><button class="btn" data-save data-a="mail-send">Send…</button></div>' +
     '<p class="small muted" style="margin-top:8px"><button class="link inline" data-a="mail-save">Save as a draft</button> to finish later.</p>';
 }
 function mailOpen(m) { S.mail = m; S.mailView = m.status === 'sent' ? 'sent' : 'edit'; S.mailNote = ''; var pool0 = mailPool(byId('ed_events', m.event_id) || S.ev); S.mailSel = mailSelLoad(m, pool0); S.mailWide = pool0.some(function (r) { return S.mailSel[r.email] && !mailCore(r); }); openSheet(mailSheet, null); mailCollageDraw(); }
-function mailCollageDraw() { var m = S.mail; if (!m || m.template !== 'custom' || !(m.fields.photos || []).length || mailCollageNow(m)) return Promise.resolve(); return mailCollage(m).then(function () { if (S.mail === m && S.sheet) redrawSheet(); }); }
+function mailCollageDraw() {
+  var m = S.mail, pr = null; if (!m) return Promise.resolve();
+  if (MAIL_PRO[m.template]) pr = mailArtNow(m) ? null : mailArt(m);
+  else if (m.template === 'custom' && (m.fields.photos || []).length && !mailCollageNow(m)) pr = mailCollage(m);
+  return pr ? pr.then(function () { if (S.mail === m && S.sheet) redrawSheet(); }) : Promise.resolve();
+}
 function mailNew(tpl) {
   var e = S.ev, d = mailDefaults(tpl || 'invite', e);
   return { id: null, org_id: org().id, event_id: e.id, template: tpl || 'invite', subject: d.subject, fields: { headline: d.headline, message: d.message, button: d.button, link: d.link, photos: [], to: [] }, audience: '', status: 'draft' };
@@ -392,8 +404,10 @@ function mailRow(m, extra) {
 }
 function mailCheck(m) {
   if (!m.subject) return 'Add a subject line.';
-  if (mailStyleWarn(m.fields.style)) return mailStyleWarn(m.fields.style);
-  if (!m.fields.message) return 'Write a short message.';
+  if (mailStyleWarn(mailLook(m))) return mailStyleWarn(mailLook(m));
+  var P = MAIL_PRO[m.template], have = (m.fields.photos || []).length;
+  if (P && have < P.photos.length) return 'This design needs ' + plural(P.photos.length, 'photo', 'photos') + '. Add ' + (P.photos.length - have) + ' more, or pick a design with fewer.';
+  if (!m.fields.message && !(P && P.noMsg)) return 'Write a short message.';
   if (m.fields.button && (m.fields.link === 'give') && !mailLink(byId('ed_events', m.event_id) || S.ev, 'give')) return 'Add an online giving link to the event or ministry profile, or pick a different page for the button.';
   return '';
 }
@@ -402,7 +416,7 @@ function mailSaveDraft(quiet) {
   return DB.save('ed_mailings', mailRow(m)).then(function (r) { put('ed_mailings', r); m.id = r.id; if (!quiet) toast('Draft saved'); return r; });
 }
 // Emails can't show pictures that live inside the app, so the logo (and photos) are put where an email can load them.
-function mailHosted(m) { return mailHostLogo(m).then(function () { return mailHostQr(m); }).then(function () { return mailHostCollage(m); }); }
+function mailHosted(m) { return mailHostLogo(m).then(function () { return mailHostQr(m); }).then(function () { return mailHostCollage(m); }).then(function () { return mailHostArt(m); }); }
 function mailHostCollage(m) {
   m._collage = ''; if (m.template !== 'custom' || !(m.fields.photos || []).length || !mailParts(m.fields).some(function (p) { return p[0] === 'collage' && p[1]; })) return Promise.resolve();
   var key = mailCollageKey(m);
@@ -443,9 +457,10 @@ var MAIL_ACTIONS = {
     // keep anything the person rewrote; swap only the words that were still the starting text
     if (m.subject === was.subject) m.subject = now.subject;
     ['headline', 'message', 'button', 'link'].forEach(function (k) { if (m.fields[k] === was[k]) m.fields[k] = now[k]; });
+    if (m.template !== id) delete m.fields.secs;
     m.template = id; redrawSheet(); mailCollageDraw();
   },
-  'mail-view': function (t, id) { mailRead(); S.mailView = id === 'edit' && S.mail.status === 'sent' ? 'sent' : id; S.sheet.err = ''; redrawSheet(); },
+  'mail-view': function (t, id) { mailRead(); S.mailView = id === 'edit' && S.mail.status === 'sent' ? 'sent' : id; S.sheet.err = ''; redrawSheet(); mailCollageDraw(); },
   'mail-pick-all': function () { var pool = mailShown(mailPool(byId('ed_events', S.mail.event_id) || S.ev)), all = pool.every(function (r) { return S.mailSel[r.email]; }); pool.forEach(function (r) { if (all) delete S.mailSel[r.email]; else S.mailSel[r.email] = 1; }); redrawSheet(); },
   'mail-wide': function () { S.mailWide = !S.mailWide; redrawSheet(); },
   'mail-verse': function () {
@@ -548,3 +563,158 @@ document.addEventListener('input', function (ev) {
   document.querySelectorAll('#layer .mprow').forEach(function (r) { var ok = !q || r.getAttribute('data-q').indexOf(q) >= 0; r.hidden = !ok; if (ok) shown++; });
   var none = document.getElementById('ml_none'); if (none) none.hidden = shown > 0;
 });
+
+/* ---------------------------------------------------------------- designed layouts
+   Magazine-style emails. Each one names the photos it needs and the sections you label.
+   Photos are drawn once with their color blocks and frames, because mail apps cannot layer or crop. */
+var MAIL_PRO = {
+  spotlight: { name: 'Spotlight', note: 'A tall photo up top, a wide photo, two cards and a side feature. Needs 5 photos.', look: { fill: '#F2B632', text: '#2B2B2B', font: 'modern' },
+    photos: ['Top photo', 'Wide photo', 'Left card', 'Right card', 'Side photo'],
+    secs: function () { return [['Under The Wide Photo', null, 'Every night is open to everyone. Come early, bring someone with you, and stay as long as you like.'], ['Section Heading', 'What To Expect', null], ['Left Card', 'Worship', 'Live worship every night, led by our team.'], ['Right Card', 'The Word', 'Clear, simple preaching about Jesus.'], ['Side Feature', 'Serve With Us', 'It takes many hands. There is a place for you on the team.']]; } },
+  bold: { noMsg: true, name: 'Bold Blocks', note: 'Big type and strong color bands, with three numbered points. Needs 3 photos.', look: { fill: '#E8674A', text: '#161C52', font: 'strong' },
+    photos: ['Top photo', 'Left photo', 'Right photo'],
+    secs: function () { return [['Dark Band', 'You Are Invited', 'Whatever your story is, there is a seat for you. Come and see what God will do.'], ['Color Band', 'Come As You Are', null], ['Left Photo', 'Worship', 'Voices lifted together, every night.'], ['Right Photo', 'Prayer', 'A team ready to pray with you.'], ['Point 1', 'Free To Attend', null], ['Point 2', 'Bring A Friend', null], ['Point 3', 'All Ages Welcome', null]]; } },
+  framed: { noMsg: true, name: 'Fresh Frame', note: 'A framed photo, ruled headings and three numbered steps. Needs 4 photos.', look: { fill: '#5FDB4B', text: '#111111', font: 'modern' },
+    photos: ['Framed photo', 'Step 1 photo', 'Step 2 photo', 'Step 3 photo'],
+    secs: function () { return [['First Heading', 'Join Us', 'We are gathering again, and we would love for you to be part of it.'], ['Second Heading', 'How It Works', 'Three simple steps, and we will take care of the rest.'], ['Step 1', 'Come', 'Show up just as you are.'], ['Step 2', 'Connect', 'Meet people who care.'], ['Step 3', 'Serve', 'Find your place on the team.']]; } },
+  editorial: { noMsg: true, name: 'Editorial', note: 'Soft color blocks, serif headings and three numbered photos. Needs 4 photos.', look: { fill: '#C4806A', text: '#22324D', font: 'elegant' },
+    photos: ['Main photo', 'Photo 01', 'Photo 02', 'Photo 03'],
+    secs: function (e) { return [['Beside The Photo', 'Save Your Seat', 'We are making room for you. Let us know you are coming so we can be ready.'], ['Middle Section', 'This Year', 'A few moments from last time, and a glimpse of what is ahead.'], ['Line 1', e.time || 'Every Night', null], ['Line 2', e.where || 'One Place', null], ['Line 3', 'Bring A Friend', null], ['Bottom Block', 'We Saved You A Seat', 'Questions before you come? Just reply to this email.']]; } },
+  announce: { name: 'Clean Announcement', note: 'No photos. Your logo, a large headline and three numbered points.', look: {},
+    photos: [],
+    secs: function () { return [['Point 1', 'Come', 'Doors open early. Find a seat and settle in.'], ['Point 2', 'Bring', 'A friend, a neighbor, your whole family.'], ['Point 3', 'Expect', 'Worship, the Word and prayer.'], ['Closing Line', 'We cannot wait to see you.', null]]; } },
+  gallery: { name: 'Gallery', note: 'Six photos in a mosaic with color blocks, then your message. Needs 6 photos.', look: { fill: '#0F6B6B', text: '#14202B', font: 'modern' },
+    photos: ['Large photo', 'Top right', 'Middle left', 'Middle center', 'Middle right', 'Bottom wide'],
+    secs: function () { return [['Section', 'Moments From Last Time', 'These are the faces and the moments that keep us coming back.'], ['Closing Line', 'See you there.', null]]; } }
+};
+Object.keys(MAIL_PRO).forEach(function (k) { MAIL_TPL.push([k, MAIL_PRO[k].name, MAIL_PRO[k].note]); });
+function mailLook(m) { return Object.assign({}, (MAIL_PRO[m.template] || {}).look || {}, m.fields.style || {}); }
+// The sections of a designed email: what the person typed, over the starting words.
+function mailSecs(m) {
+  var P = MAIL_PRO[m.template]; if (!P) return [];
+  var e = mailEvData(byId('ed_events', m.event_id) || S.ev), saved = m.fields.secs || [];
+  return P.secs(e).map(function (s, i) { var v = saved[i] || {}; return { l: s[0], hasT: s[1] !== null, hasX: s[2] !== null, t: v.t !== undefined ? v.t : s[1] || '', x: v.x !== undefined ? v.x : s[2] || '' }; });
+}
+/* What gets drawn for each design: [id, width, height, draw(x, P, T, C)].
+   P(i, x, y, w, h) places photo i cropped to fill; T writes spaced capitals; C holds the colors. */
+var MAIL_ART = {
+  spotlight: function () { return [
+    ['hero', 1200, 620, function (x, P, T, C) { x.fillStyle = C.gray; x.fillRect(0, 0, 1200, 620); P(0, 520, 0, 680, 620); x.fillStyle = C.acc; x.fillRect(90, 214, 96, 10); T(C.kicker, 90, 300, 44, '#ffffff', 10, 400); x.fillStyle = '#ffffff'; x.fillRect(150, 530, 900, 90); }],
+    ['wide', 1088, 640, function (x, P) { P(1, 0, 0, 1088, 640); }],
+    ['c1', 520, 520, function (x, P) { P(2, 0, 0, 520, 520); }],
+    ['c2', 520, 520, function (x, P) { P(3, 0, 0, 520, 520); }],
+    ['side', 520, 400, function (x, P) { P(4, 0, 0, 520, 400); }]]; },
+  bold: function () { return [
+    ['hero', 1200, 620, function (x, P, T, C) { x.fillStyle = C.acc; x.fillRect(0, 80, 1200, 540); P(0, 44, 0, 1112, 576); }],
+    ['p1', 520, 620, function (x, P) { P(1, 0, 0, 520, 620); }],
+    ['p2', 520, 620, function (x, P) { P(2, 0, 0, 520, 620); }]]; },
+  framed: function () { return [
+    ['main', 1200, 800, function (x, P, T, C) {
+      var dots = function (a, b) { x.fillStyle = C.acc; for (var i = 0; i < 6; i++) for (var j = 0; j < 6; j++) { x.beginPath(); x.arc(a + i * 26, b + j * 26, 5, 0, 7); x.fill(); } };
+      dots(120, 40); dots(960, 640);
+      x.fillStyle = C.acc; x.fillRect(220, 50, 760, 700); P(0, 254, 84, 692, 632);
+      var tag = function (t, y) { if (!t) return; x.font = 'bold 26px Helvetica, Arial, sans-serif'; var w = Math.min(560, t.length * 26 + 56); x.fillStyle = C.ink; x.fillRect(130, y, w, 52); T(t, 158, y + 35, 24, C.onInk, 6, w - 40, 1); };
+      tag(C.kicker, 560); tag(C.place, 624); }],
+    ['s1', 360, 440, function (x, P) { P(1, 0, 0, 360, 440); }],
+    ['s2', 360, 440, function (x, P) { P(2, 0, 0, 360, 440); }],
+    ['s3', 360, 440, function (x, P) { P(3, 0, 0, 360, 440); }]]; },
+  editorial: function () { return [
+    ['hero', 600, 700, function (x, P, T, C) { x.fillStyle = C.blush; x.fillRect(0, 150, 600, 550); P(0, 56, 0, 488, 620); x.fillStyle = C.acc; x.fillRect(560, 40, 40, 150); }],
+    ['trio', 1200, 480, function (x, P, T, C) { x.fillStyle = C.blush; x.fillRect(0, 250, 1200, 230); [0, 1, 2].forEach(function (i) { var a = 56 + i * 370; P(i + 1, a, 0, 348, 420); x.font = '300 84px Georgia, serif'; x.fillStyle = '#ffffff'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 12; x.fillText('0' + (i + 1), a + 18, 400); x.shadowBlur = 0; }); }]]; },
+  announce: function () { return []; },
+  gallery: function () { return [
+    ['mosaic', 1200, 1040, function (x, P, T, C) { P(0, 0, 0, 700, 420); x.fillStyle = C.acc; x.fillRect(714, 0, 486, 130); P(1, 714, 144, 486, 276); P(2, 0, 434, 390, 300); P(3, 404, 434, 390, 300); P(4, 808, 434, 392, 300); x.fillStyle = C.ink; x.fillRect(0, 748, 300, 292); P(5, 314, 748, 886, 292); }]]; }
+};
+function mailArtColors(m) {
+  var st = mailStyle(mailLook(m)), e = mailEvData(byId('ed_events', m.event_id) || S.ev);
+  return { acc: st.fill, ink: st.text, onInk: mailOn(st.text), gray: mailMix(st.text, 0.66), blush: mailMix(st.fill, 0.66), ph: mailMix(st.text, 0.86), kicker: String(e.when || '').toUpperCase(), place: String(e.where || '').toUpperCase() };
+}
+function mailArtKey(m) { var C = mailArtColors(m); return [m.template, C.acc, C.ink, C.kicker, C.place].concat((m.fields.photos || []).slice(0, 6)).join('|'); }
+function mailArtNow(m) { return S.mailArt && S.mailArt.key === mailArtKey(m) ? S.mailArt.map : null; }
+function mailArt(m) {
+  var spec = (MAIL_ART[m.template] || function () { return []; })(), key = mailArtKey(m), C = mailArtColors(m), ph = (m.fields.photos || []).slice(0, 6);
+  if (S.mailArt && S.mailArt.key === key) return Promise.resolve(S.mailArt.map);
+  return Promise.all(ph.map(function (u) { return new Promise(function (ok) { var im = new Image(); if (!/^data:/.test(u)) im.crossOrigin = 'anonymous'; im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = u; }); })).then(function (ims) {
+    var map = {};
+    spec.forEach(function (a) {
+      var c = document.createElement('canvas'); c.width = a[1]; c.height = a[2]; var x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, a[1], a[2]);
+      var P = function (i, rx, ry, rw, rh) {
+        var im = ims[i];
+        if (!im) { x.fillStyle = C.ph; x.fillRect(rx, ry, rw, rh); x.fillStyle = mailMix(C.ink, 0.45); x.font = 'bold ' + Math.round(Math.min(rw, rh) / 9) + 'px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Photo ' + (i + 1), rx + rw / 2, ry + rh / 2); x.textAlign = 'left'; x.textBaseline = 'alphabetic'; return; }
+        var s = Math.max(rw / im.width, rh / im.height), sw = rw / s, sh = rh / s; x.drawImage(im, (im.width - sw) / 2, (im.height - sh) * 0.35, sw, sh, rx, ry, rw, rh);
+      };
+      var T = function (t, tx, ty, size, color, gap, maxW, lines) {
+        if (!t) return; x.font = 'bold ' + size + 'px Helvetica, Arial, sans-serif'; x.fillStyle = color; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+        var wd = function (s) { var w = 0; for (var i = 0; i < s.length; i++) w += x.measureText(s[i]).width + gap; return w; };
+        var out = [], cur = ''; String(t).split(' ').forEach(function (w) { var nx = cur ? cur + ' ' + w : w; if (cur && wd(nx) > maxW) { out.push(cur); cur = w; } else cur = nx; }); if (cur) out.push(cur);
+        out.slice(0, lines || 3).forEach(function (ln, k) { var px = tx; for (var i = 0; i < ln.length; i++) { if (px - tx > maxW) break; x.fillText(ln[i], px, ty + k * size * 1.5); px += x.measureText(ln[i]).width + gap; } });
+      };
+      a[3](x, P, T, C);
+      try { map[a[0]] = c.toDataURL('image/jpeg', 0.86); } catch (er) { map[a[0]] = ''; }
+    });
+    S.mailArt = { key: key, map: map }; return map;
+  });
+}
+function mailHostArt(m) {
+  m._art = null; if (!MAIL_PRO[m.template]) return Promise.resolve();
+  var key = mailArtKey(m);
+  return mailArt(m).then(function (map) {
+    if (DB.mode !== 'cloud') { m._art = map; return; }
+    if (S.mailArtUrl && S.mailArtUrl.key === key) { m._art = S.mailArtUrl.map; return; }
+    var out = {};
+    return Object.keys(map).reduce(function (p, id) { return p.then(function () { if (!map[id]) return; return fetch(map[id]).then(function (r) { return r.blob(); }).then(function (b) { return DB.upload(org().id + '/art-' + uuid() + '.jpg', b); }).then(function (u) { out[id] = u; }); }); }, Promise.resolve()).then(function () { S.mailArtUrl = { key: key, map: out }; m._art = out; });
+  });
+}
+// The rows of a designed email. K carries the colors, fonts and shared pieces from mailHtml.
+function mailPro(tpl, d, K) {
+  var o = d.org || {}, e = d.ev || {}, s = d.secs || [], acc = K.acc, ink = K.ink, onAcc = K.onAcc, onInk = K.onInk, muted = '#5E6570', E = mailEsc;
+  var S_ = function (i) { return s[i] || { t: '', x: '' }; };
+  var W = function (html, pad, bg, extra) { return '<tr><td' + (bg ? ' bgcolor="' + bg + '"' : '') + ' style="padding:' + pad + (bg ? ';background:' + bg : '') + (extra || '') + '">' + html + '</td></tr>'; };
+  var A = function (id, alt) { var u = (d.art || {})[id]; return u ? '<img src="' + E(u) + '" alt="' + E(alt || '') + '" width="600" style="width:100%;height:auto;display:block;border:0">' : ''; };
+  var cap = function (t, px, col, ls, al, mb) { return t ? '<div style="' + K.sans + 'font-size:' + px + 'px;line-height:1.3;font-weight:bold;letter-spacing:' + ls + 'px;text-transform:uppercase;color:' + col + ';text-align:' + (al || 'center') + ';margin:0 0 ' + (mb === undefined ? 8 : mb) + 'px">' + E(t) + '</div>' : ''; };
+  var ser = function (t, px, col, al, extra) { return t ? '<div style="' + K.serif + 'font-size:' + px + 'px;line-height:1.2;color:' + col + ';text-align:' + (al || 'center') + ';margin:0 0 10px;' + (extra || 'font-weight:bold') + '">' + E(t) + '</div>' : ''; };
+  var p = function (t, col, al, px) { return String(t || '').split(/\n\s*\n|\n/).map(function (q) { return q.trim(); }).filter(Boolean).map(function (q) { return '<p style="margin:0 0 12px;' + K.sans + 'font-size:' + (px || 15) + 'px;line-height:1.6;color:' + (col || muted) + ';text-align:' + (al || 'center') + '">' + E(q) + '</p>'; }).join(''); };
+  var cols = function (cells, gap, valign) { var n = cells.length, g = gap === undefined ? 14 : gap; return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' + cells.map(function (c, i) { var gp = g >= 18 ? 4 : 3, cw = Math.floor((100 - gp * (n - 1)) / n * 10) / 10; return (i ? '<td width="' + gp + '%" style="width:' + gp + '%;font-size:0;line-height:0">&nbsp;</td>' : '') + '<td width="' + cw + '%" valign="' + (valign || 'top') + '" style="width:' + cw + '%">' + c + '</td>'; }).join('') + '</tr></table>'; };
+  var brand = function (col, h) { return K.logoImg(h || 40) || cap(o.name, 13, col, 3, 'center', 0); };
+  var num = function (n, bg, fg, ring) { return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 8px"><tr><td align="center" valign="middle" width="38" height="38" ' + (bg ? 'bgcolor="' + bg + '" ' : '') + 'style="width:38px;height:38px;border-radius:19px;' + (ring ? 'border:2px solid ' + ring + ';' : '') + K.sans + 'font-size:17px;font-weight:bold;color:' + fg + '">' + n + '</td></tr></table>'; };
+  var ruled = function (t) { var ln = '<td style="border-top:2px solid ' + ink + ';font-size:0;line-height:0" width="22%">&nbsp;</td>'; return t ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr>' + ln + '<td align="center" style="padding:0 10px;' + K.sans + 'font-size:20px;letter-spacing:4px;text-transform:uppercase;color:' + ink + '">' + E(t) + '</td>' + ln + '</tr></table>' : ''; };
+  var full = function (id, alt) { var a = A(id, alt); return a ? '<tr><td style="padding:0;font-size:0;line-height:0">' + a + '</td></tr>' : ''; };
+  var act = function (pad, dark) { var x = K.details() + K.btn(dark); return x ? W(x, pad || '8px 28px 28px') : ''; };
+  var head = d.headline || e.title, r = '';
+  if (tpl === 'spotlight') {
+    r = W(brand(onAcc), '16px 24px', acc, ';text-align:center') + full('hero', e.when) +
+      W(cap(head, 26, ink, 7, 'center', 14) + p(d.message), '8px 28px 6px') + W(A('wide'), '8px 28px 18px') + (S_(0).x ? W(p(S_(0).x), '0 28px 4px') : '') +
+      (S_(1).t ? W('<div style="' + K.sans + 'font-size:22px;font-weight:bold;font-style:italic;letter-spacing:3px;text-transform:uppercase;color:' + ink + ';text-align:center">' + E(S_(1).t) + '</div>', '16px 28px 16px') : '') +
+      W(cols([2, 3].map(function (i) { return A(i === 2 ? 'c1' : 'c2') + '<div style="background:#F3F3F3;padding:14px 10px 6px">' + cap(S_(i).t, 14, ink, 2) + p(S_(i).x, muted, 'center', 13) + '</div>'; })), '0 28px 26px') +
+      W(cols(['<div style="padding-top:6px">' + cap(S_(4).t, 15, ink, 4, 'right', 10) + p(S_(4).x, muted, 'right', 13) + '</div>', A('side')]), '0 28px 24px') + act() +
+      W(cap(o.name, 12, onInk, 3, 'center', 0), '22px 24px', ink);
+  } else if (tpl === 'bold') {
+    r = W('<div style="' + K.serif + 'font-size:38px;line-height:1.05;font-weight:bold;text-transform:uppercase;color:' + K.accText + '">' + E(head) + '</div>' + cap(e.when, 18, ink, 1, 'left', 0), '28px 28px 18px') + full('hero') +
+      W(cap(S_(0).t, 24, onInk, 1, 'center', 10) + p(S_(0).x, onInk), '26px 30px 16px', ink) + (S_(1).t ? W(cap(S_(1).t, 19, onAcc, 1, 'center', 0), '16px 24px', acc) : '') +
+      W(cols([2, 3].map(function (i) { return A(i === 2 ? 'p1' : 'p2') + '<div style="padding:12px 2px 0">' + cap(S_(i).t, 14, ink, 1) + p(S_(i).x, muted, 'center', 13) + '</div>'; }), 20), '26px 30px 8px') +
+      W('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' + [4, 5, 6].map(function (i, k) { return (k ? '<td width="3%" style="font-size:0">&nbsp;</td>' : '') + '<td width="31%" valign="top" bgcolor="' + acc + '" style="padding:16px 6px 12px;background:' + acc + '">' + num(k + 1, '', onAcc, onAcc) + cap(S_(i).t, 12, onAcc, 1, 'center', 0) + '</td>'; }).join('') + '</tr></table>', '8px 30px 22px') + act() +
+      W('&nbsp;', '0', ink, ';height:12px;line-height:12px;font-size:0');
+  } else if (tpl === 'framed') {
+    r = W(brand(onAcc), '14px 24px', acc, ';text-align:center') + W(ruled(S_(0).t) + p(S_(0).x, muted, 'center', 14), '28px 28px 8px') + full('main', [e.when, e.where].filter(Boolean).join(', ')) +
+      W(ruled(S_(1).t) + p(S_(1).x, muted, 'center', 14), '14px 28px 8px') +
+      W(cols([2, 3, 4].map(function (i, k) { return num(k + 1, acc, onAcc) + A('s' + (k + 1)) + '<div style="padding:10px 0 0">' + cap(S_(i).t, 12, ink, 2, 'center', 4) + p(S_(i).x, muted, 'center', 12) + '</div>'; }), 12), '6px 24px 12px') + act('8px 28px 22px', true) +
+      W('<div style="border-top:5px dotted ' + acc + ';font-size:0;line-height:0">&nbsp;</div>', '0 28px 26px');
+  } else if (tpl === 'editorial') {
+    var lite = 'font-weight:normal;letter-spacing:1.5px;text-transform:uppercase';
+    r = W(cap(o.name, 11, onInk, 3, 'center', 0), '11px 24px', ink) + W(ser(head, 28, ink, 'center', lite) + '<div style="' + K.sans + 'font-size:13px;color:' + ink + ';text-align:center"><span style="border-bottom:1px solid ' + ink + ';padding-bottom:2px">' + E([e.when, e.time].filter(Boolean).join(' · ')) + '</span></div>', '28px 28px 22px') +
+      W(cols([A('hero'), ser(S_(0).t, 25, ink, 'left', 'font-weight:normal') + p(S_(0).x, muted, 'left', 13)], 18, 'middle'), '0 28px 10px') +
+      W(ser(S_(1).t, 17, ink, 'center', lite) + p(S_(1).x, muted, 'center', 13), '24px 34px 12px') + full('trio') +
+      W([2, 3, 4].map(function (i) { return S_(i).t ? '<div style="padding:16px 8px;border-bottom:3px solid ' + K.blush + ';' + K.serif + 'font-size:14px;letter-spacing:2px;text-transform:uppercase;color:' + muted + ';text-align:center">' + E(S_(i).t) + '</div>' : ''; }).join(''), '4px 0 0') + act('24px 28px 26px') +
+      W(ser(S_(5).t, 25, onInk, 'center', lite) + p(S_(5).x, onInk, 'center', 14), '30px 32px 20px', ink);
+  } else if (tpl === 'announce') {
+    r = W(K.logoBand(64), '34px 32px', acc, ';text-align:center') +
+      W(cap(e.when, 13, K.accText, 3, 'center', 12) + ser(head, 36, ink) + '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:14px auto 18px"><tr><td width="64" height="4" bgcolor="' + acc + '" style="font-size:0;line-height:0">&nbsp;</td></tr></table>' + p(d.message, K.bodyCol, 'center', 16), '34px 34px 12px') +
+      W(cols([0, 1, 2].map(function (i) { return num(i + 1, acc, onAcc) + cap(S_(i).t, 13, ink, 2, 'center', 6) + p(S_(i).x, muted, 'center', 13); }), 12), '24px 22px 12px', K.tint) + act('24px 28px 28px') +
+      (S_(3).t ? W(ser(S_(3).t, 20, onInk, 'center', 'font-weight:bold;margin:0'), '26px 32px 16px', ink) : '');
+  } else {
+    r = W(brand(ink, 44), '22px 24px', '', ';text-align:center') + full('mosaic', 'Photos') +
+      W(cap(e.when, 12, K.accText, 3, 'center', 12) + ser(head, 30, ink) + p(d.message), '30px 34px 4px') + W(cap(S_(0).t, 14, ink, 3, 'center', 10) + p(S_(0).x, muted, 'center', 14), '14px 34px 4px') + act() +
+      (S_(1).t ? W(cap(S_(1).t, 13, onInk, 2, 'center', 0), '22px 24px', ink) : '');
+  }
+  return r;
+}

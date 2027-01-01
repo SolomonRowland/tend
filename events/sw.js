@@ -1,5 +1,5 @@
 /* Table & Task: keep the app shell available offline. Data comes from the network; the app keeps its own copy for no-signal use. */
-var CACHE = 'tent-table-v116';
+var CACHE = 'tent-table-v117';
 var SHELL = ['./', './index.html', './qrcode.js', './data.js', './mail.js', './core.js', './forms.js', './ministry.js', './event.js', './extras.js', './actions.js', './app.js', './board.js', './jspdf.js', './supabase.js', './icon.svg', './fonts/great-vibes.woff2', './fonts/inter.woff2', './fonts/source-serif-4.woff2', './manifest.webmanifest'];
 // Installing a new version fetches every file fresh (never from the browser's own cache), so the set always matches.
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
