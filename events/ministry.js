@@ -20,7 +20,7 @@ function viewAuth() {
     var sent = S.otpPhone;
     return intro + '<form data-form="auth-phone" class="fgrid">' +
       (sent ? '<div class="fld"><p class="small" style="margin:0">We texted a 6-digit code to <b>' + esc(prettyPhone(S.otpPhone)) + '</b>.</p></div><div class="fld"><label for="a_code">Code</label><input class="inp otp" id="a_code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" required autofocus></div>'
-        : '<div class="fld"><label for="a_phone">Your Mobile Number</label><input class="inp" id="a_phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-0123" required autofocus></div>') +
+        : '<div class="fld"><label for="a_phone">Your Mobile Number</label><input class="inp" id="a_phone" name="phone" type="tel" data-raw inputmode="tel" autocomplete="tel" placeholder="(555) 555-0123" required autofocus></div>') +
       '<div class="fld"><button class="btn block' + (S.busy ? ' saving' : '') + '" type="submit"' + (S.busy ? ' disabled' : '') + '>' + (sent ? 'Sign In' : 'Text Me A Code') + '</button></div></form>' +
       (sent ? '<p class="small muted"><a href="#" data-a="otp-resend">Send it again</a> · <a href="#" data-a="otp-change">Use a different number</a></p>' : '<p class="small muted">New or returning, it’s the same: we text you a code and you’re in. Message and data rates may apply.</p>') +
       (S.authMsg ? '<div class="err" role="alert">' + esc(S.authMsg) + '</div>' : '') +
@@ -323,7 +323,7 @@ function importSheet() {
   }, function () {
     var im = S.imp, fresh = im.rows.filter(function (r) { return !impDup(r); }), oid = org().id, n = 0;
     var rowFor = function (r) {
-      var ty = im.as === 'file' ? typeOf(r.type) || 'other' : im.as, base = { org_id: oid, phone: r.phone.slice(0, 40), email: r.email.slice(0, 120), address: r.address.slice(0, 300), notes: r.notes.slice(0, 2000) };
+      var ty = im.as === 'file' ? typeOf(r.type) || 'other' : im.as, base = { org_id: oid, phone: fmtPhone(r.phone).slice(0, 40), email: r.email.slice(0, 120), address: r.address.slice(0, 300), notes: r.notes.slice(0, 2000) };
       if (ty === 'vendor') return ['ed_vendors', Object.assign(base, { name: (r.organization || r.name).slice(0, 120), contact_name: r.organization ? r.name.slice(0, 80) : '', category: '', website: '' })];
       if (ty === 'other') return ['ed_contacts', Object.assign(base, { name: r.name.slice(0, 120), organization: r.organization.slice(0, 120), role: r.title.slice(0, 80), website: '' })];
       return ['ed_people', Object.assign(base, { name: r.name.slice(0, 120), title: r.title.slice(0, 80), status: 'current', groups: [{ team: 'Team Member', speaker: 'Speaker', volunteer: 'Volunteer', guest: 'Guest' }[ty]] })];
@@ -703,14 +703,15 @@ function settingsBody(sec) {
       (S.acct.role === 'owner' ? '<div class="card"><b>Restore From A Backup</b><p class="small muted notenote">Pick a backup .zip this app made. Every record in it is put back the way it was that day, including ones deleted since. Records added after the backup stay as they are.</p>' +
         '<div class="btnrow"><label class="btn sm plain filebtn">Choose Backup File<input type="file" accept=".zip,.json,application/zip,application/json" data-change="restore-file" hidden></label></div></div>' : '');
   if (sec === 'plan') h += planSection();
+  if (sec === 'leave') h += leaveSection();
   if (sec === 'help') h += helpSection();
   if (sec === 'version') h += versionSection();
   return h;
 }
 // Settings is a short menu; each part opens on its own page (side by side with the menu on a computer).
 var SETSECS = [
-  ['Ministry', [['ministry', 'Ministry Profile', 'logo'], ['policy', 'Policies And Bylaws', 'book'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box'], ['plan', 'Subscription', 'heart']]],
   ['Profile', [['me', 'My Profile', 'user'], ['notify', 'Notifications', 'bell'], ['calendar', 'Calendar', 'cal'], ['look', 'Appearance', 'moon']]],
+  ['Ministry', [['ministry', 'Ministry Profile', 'logo'], ['policy', 'Policies And Bylaws', 'book'], ['team', 'Team And Access', 'users'], ['backup', 'Back Up Your Data', 'box'], ['plan', 'Subscription', 'heart']]],
   ['Help', [['help', 'Help Center', 'book']]],
   ['App', [['version', 'Version History', 'list']]]];
 /* Settings > Subscription. Shows the two plans side by side. Nothing is sold or limited yet: during testing every
@@ -721,18 +722,70 @@ var PLANS = [
   { key: 'ministry', name: 'Ministry', price: '$12', per: 'a month', alt: 'or $99 a year', lead: 'For a ministry that runs events all year.', best: true,
     has: ['Everything in Free', 'Unlimited events', '10 logins with access levels', 'Ministry area: Board, Giving, Budget and Equipment', 'Designed emails to your contacts', 'Backups and Restore From A Backup'] }
 ];
+// Leaving and deleting sit on their own page: read what each means, tap the button, then confirm once more.
+function leaveSection() {
+  var a = S.acct, owner = a.role === 'owner', alone = (a.members || []).length <= 1, on = esc(org().name || 'this ministry');
+  var li = function (xs) { return '<ul class="planloss">' + xs.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'; };
+  return secHead('Leave Or Delete Account') +
+    '<p class="small muted secnote">Nothing on this page happens with one tap. Each button asks you to confirm first.</p>' +
+    '<div class="card leavecard"><h4>Leave This Ministry</h4>' + li(owner ?
+      ['You are the owner of ' + on + ', and a ministry always needs its owner.', 'To step away, delete your account below once the other logins are removed, or write to hello@tableandtask.com to hand the ministry to someone else.'] :
+      ['You lose access to ' + on + ': its events, people, money and prayer requests.', 'Nothing is deleted. Everything you added stays for the rest of the team, and your contact stays in People.', 'Your login still exists. You can start your own ministry with it, or join again with a new invite from the owner or an admin.']) +
+      (owner ? '' : '<button class="btn plain leavebtn" data-a="leave-org">Leave This Ministry</button>') + '</div>' +
+    '<div class="card leavecard"><h4>Delete My Account</h4>' + li(owner && !alone ?
+      ['You are the owner and other people still have logins here. Remove them in Team And Access first.', 'After that, deleting your account also deletes ' + on + ' and everything in it.'] :
+      alone ? ['Your login is removed for good.', 'You are the only login, so ' + on + ' and everything in it is deleted too: events, contacts, giving, minutes and files.', 'This cannot be undone. Download a backup first if you want a copy.'] :
+      ['Your login is removed for good. You would need a new invite and a new sign-up to come back.', 'The ministry’s events and people stay for the others.', 'This cannot be undone.']) +
+      (owner && !alone ? '<button class="btn plain leavebtn" data-a="set-sec" data-id="team">Open Team And Access</button>' : '<button class="btn plain leavebtn" data-a="delete-account">Delete My Account</button>') + '</div>';
+}
+function confirmSheet(title, lead, points, yes, fn) {
+  openSheet('<h3>' + esc(title) + '</h3><p class="lead">' + esc(lead) + '</p><ul class="planloss">' + points.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+    '<div class="acts askacts"><button class="btn plain" data-a="close">Cancel</button><span class="grow"></span><button class="btn danger" data-save data-a="sheet-save">' + esc(yes) + '</button></div>',
+    function () { S.sheet = null; renderLayer(); var p = fn(); if (p && p.catch) p.catch(function () {}); });
+}
+function planNow() { return org() && org().plan === 'free' ? 'free' : 'ministry'; }
 function planSection() {
+  var cur = planNow(), owner = isOwner();
   return secHead('Subscription') +
-    '<div class="card plannote"><b>You have everything during testing.</b><p class="small muted">Table & Task is free while it is being tested, and every feature below is turned on for ' + esc(org().name || 'your ministry') + '. The plans are not on sale yet, and nothing on this screen charges you.</p></div>' +
+    '<div class="card plannote"><b>' + (cur === 'free' ? 'You are on the Free plan.' : 'You are on the Ministry plan, free during testing.') + '</b><p class="small muted">Table & Task is not charging anyone yet, so nothing on this screen bills you. ' + (cur === 'free' ? 'While testing, every feature stays turned on so nothing gets in your way.' : 'Every feature below is turned on for ' + esc(org().name || 'your ministry') + '.') + '</p></div>' +
     '<div class="plans">' + PLANS.map(function (p) {
-      return '<div class="plan' + (p.best ? ' best' : '') + '">' + (p.best ? '<span class="plantag">Yours During Testing</span>' : '') +
+      var mine = p.key === cur, btn = '';
+      if (mine) btn = '<span class="planbtn now">' + IC.check + ' Your Plan</span>';
+      else if (!owner) btn = '<span class="planbtn note">Only the owner can change the plan</span>';
+      else if (p.key === 'ministry') btn = '<button class="btn planbtn" data-a="plan-up">Upgrade</button>';
+      return '<div class="plan' + (mine ? ' best' : '') + '">' + (mine ? '<span class="plantag">Current Plan</span>' : '') +
         '<div class="planname">' + esc(p.name) + '</div>' +
         '<div class="planprice"><b>' + esc(p.price) + '</b><span>' + esc(p.per) + '</span></div>' +
         '<div class="planalt">' + esc(p.alt || '\u00a0') + '</div>' +
         '<p class="planlead">' + esc(p.lead) + '</p>' +
-        '<ul class="planlist">' + p.has.map(function (x, i) { return '<li' + (p.best && i === 0 ? ' class="all"' : '') + '>' + IC.check + '<span>' + esc(x) + '</span></li>'; }).join('') + '</ul></div>';
+        '<ul class="planlist">' + p.has.map(function (x, i) { return '<li' + (p.key === 'ministry' && i === 0 ? ' class="all"' : '') + '>' + IC.check + '<span>' + esc(x) + '</span></li>'; }).join('') + '</ul>' + btn + '</div>';
     }).join('') + '</div>' +
+    (cur === 'ministry' && owner ? '<div class="plancancel"><button class="btn plain" data-a="plan-cancel">Cancel Subscription</button><p class="small muted">One tap and one confirmation. No phone call, no email, no survey.</p></div>' : '') +
     '<p class="small muted secnote">Prices are planned and may change before plans go on sale. Questions: <a href="mailto:hello@tableandtask.com">hello@tableandtask.com</a></p>';
+}
+// What moving to Free means for this ministry, in its own numbers. Nothing is deleted.
+function planLoss() {
+  var act = events().filter(function (e) { return (e.ends_on || e.starts_on || '9') >= TODAY && e.status !== 'archived'; }).length, mem = (S.acct.members || []).length, out = [];
+  out.push(act > 1 ? 'You have ' + act + ' active events. Free keeps one open. You pick which one, and the other ' + (act - 1) + ' are set aside until you upgrade again.' : 'Free keeps one active event open at a time.');
+  out.push(mem > 3 ? 'You have ' + mem + ' logins. Free allows 3, so ' + (mem - 3) + ' would lose access until you upgrade again.' : 'Free allows 3 logins.');
+  out.push('The Ministry area (Board, Giving, Budget and Equipment), designed emails and backups are turned off.');
+  out.push('Nothing is deleted. Your events, contacts, minutes and records are kept, and they come back the moment you upgrade.');
+  return out;
+}
+function planSet(plan, msg) {
+  return busy(DB.updateOrg(org().id, { plan: plan }), msg).then(function () { org().plan = plan; saveSnap(); render(); }, function (e) { toast(/plan|schema cache|column/i.test(String(e && e.message)) ? 'Run schema.sql again first. Changing plans is new in this version.' : errMsg(e)); });
+}
+function planCancel() {
+  if (!isOwner()) { toast('Only the owner can change the plan'); return; }
+  openSheet('<h3>Cancel Your Subscription?</h3><p class="lead">You would move to the Free plan. Here is what changes.</p><ul class="planloss">' + planLoss().map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><p class="small muted">Plans are not on sale yet, so you are not being charged and there is nothing to refund. During testing every feature stays on either way.</p>' +
+    '<div class="acts askacts"><button class="btn plain" data-a="close">Keep My Plan</button><span class="grow"></span><button class="btn danger" data-save data-a="sheet-save">Yes, Cancel</button></div>',
+    function () { S.sheet = null; renderLayer(); return planSet('free', 'Subscription canceled. You are on Free.'); });
+}
+function planUp() {
+  if (!isOwner()) { toast('Only the owner can change the plan'); return; }
+  openSheet('<h3>Upgrade To Ministry?</h3><p class="lead">Unlimited events, 10 logins, the Ministry area, designed emails and backups.</p><p class="small muted">$12 a month or $99 a year once plans go on sale. Today it is free and nothing is charged. You can cancel any time from this same screen.</p>' +
+    '<div class="acts askacts"><button class="btn plain" data-a="close">Not Now</button><span class="grow"></span><button class="btn" data-save data-a="sheet-save">Upgrade</button></div>',
+    function () { S.sheet = null; renderLayer(); return planSet('ministry', 'You are on the Ministry plan'); });
 }
 function setSub(k) {
   var a = S.acct, o = a.org, me = myMember(), p = prefs(), lastBk = +lget('ed.backup.at') || 0;
@@ -744,9 +797,9 @@ function setSub(k) {
   if (k === 'policy') { var pd = policyOf().docs.length; return pd ? plural(pd, 'policy', 'policies') + ' · board meeting rules' : 'Bylaws, policies and board meeting rules'; }
   if (k === 'team') return (a.members.length === 1 ? '1 person' : a.members.length + ' people') + ' · invites and roles';
   if (k === 'backup') return lastBk ? 'Last backup ' + esc(new Date(lastBk).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : 'No backup from this device yet';
-  if (k === 'plan') return 'Free during testing · see the plans';
+  if (k === 'plan') return (planNow() === 'free' ? 'Free plan' : 'Ministry plan') + ' · upgrade or cancel';
   if (k === 'help') return 'How-to guides with pictures';
-  if (k === 'version') return esc(APP_VER) + ' · see what changed';
+  if (k === 'version') return esc(APP_VER) + ' · update the app and see what changed';
   return '';
 }
 function settingsMenu(cur) {
@@ -754,13 +807,12 @@ function settingsMenu(cur) {
   return SETSECS.map(function (g) { return canAdmin() || g[0] !== 'Ministry' ? g : [g[0], g[1].filter(function (x) { return x[0] === 'ministry' || x[0] === 'policy'; })]; }).map(function (g) {
     return '<div class="setgrp"><h4 class="setgh">' + esc(g[0]) + '</h4><div class="list">' + g[1].map(function (x) {
       return row({ act: 'set-sec', id: x[0], cls: cur === x[0] ? 'on' : '', lead: '<span class="avatar ic tone-red">' + IC[x[2]] + '</span>', title: esc(x[1]), sub: setSub(x[0]) });
-    }).join('') + (g[0] === 'App' ? '<div class="row updrow"><span class="avatar ic tone-red">' + IC.down + '</span><div class="main"><div class="t">Update App</div><div class="s">Get the newest version now</div></div><button class="btn sm" data-a="update-app">Update</button></div>' : '') + '</div></div>';
+    }).join('') + '</div></div>';
   }).join('') +
   '<div class="setgrp"><h4 class="setgh">Account</h4><div class="list">' +
     (DB.mode === 'demo' ? row({ act: 'reset-demo', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.box + '</span>', title: 'Reset The Demo', sub: 'Put the sample ministry back the way it started' }) : '') +
     row({ act: 'signout', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.back + '</span>', title: 'Sign Out', sub: esc(S.user.email || '') }) +
-    row({ act: 'leave-org', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Leave This Ministry</span>', sub: 'You’ll lose access to its events and people' }) +
-    row({ act: 'delete-account', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Delete My Account</span>', sub: 'Remove your login for good' }) + '</div></div>' +
+    row({ act: 'set-sec', id: 'leave', cls: cur === 'leave' ? 'on' : '', lead: '<span class="avatar ic tone-slate">' + IC.user + '</span>', title: 'Leave Or Delete Account', sub: 'See what each one means before anything happens' }) + '</div></div>' +
   '<p class="small muted center setfoot">Table & Task · ' + esc(APP_VER) + '<br><a href="https://tableandtask.com/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="https://tableandtask.com/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="mailto:hello@tableandtask.com">hello@tableandtask.com</a></p>';
 }
 function viewSettings() {
@@ -809,19 +861,25 @@ function editProfile(fields, base, title, fn) {
    Contact types (Worship, Prayer, Speaker and so on) are labels only. */
 var LEVELS = [['Owner', 'One per ministry. Everything, plus setting access levels, removing admins and unlocking approved minutes.', 'home', 'red'],
   ['Admin', 'Everything a team login can do, plus money (giving, offerings, expenses and budget), deleting events, inviting and removing people, renaming the ministry and choosing board members.', 'gear', 'red'],
-  ['Board', 'What their own level allows, plus the Board tab: meetings, votes, recordings and minutes. Not ministry settings, access levels or backups. Set by linking a login to a board seat.', 'board', 'plum'],
+  ['Board', 'What their own level allows, plus the Board tab: meetings, votes, recordings and minutes. Not ministry settings, access levels or backups. Set on the invite, or by linking a login to a board seat.', 'board', 'plum'],
   ['Team', 'Every login is on the Team: events, people, to-dos and equipment. No giving, budget or event money, no deleting events, and no board minutes, ministry settings or backups.', 'users', 'green']];
+// One record per person: a login shows its contact's name, email and phone, and a tap opens that contact.
+function memContact(m) { var r = m && m.prefs && m.prefs.contact_ref; return r && r !== 'none' ? refContact(r) : null; }
+function memName(m) { var c = memContact(m); return (c && c.name) || m.name || m.email || 'Team Login'; }
+function inviteWho(i) { var c = i.person_id ? refContact('ed_people:' + i.person_id) : null; return (c && c.name) || i.person_name || 'New Person'; }
+function inviteLevel(i) { return (i.role === 'admin' ? 'Admin' : 'Team') + (i.board ? ' · Board' : ''); }
 function accessSection(a, owner) {
   var openEv = events().filter(function (e) { return e.is_open && (e.ends_on || e.starts_on || '9') >= TODAY; }), cal = calRow();
   var admin = owner || a.role === 'admin', bd = function (m) { return T('ed_board').some(function (b) { return b.user_id === m.user_id && b.active !== false; }); };
   var h = secHead('Who Can See Your Workspace', admin && a.members.length < 10 ? addBtn('Invite', 'invite') : '', a.members.length + ' of 10') +
-    '<p class="small muted secnote">Only these logins can open your events, contacts, money and prayer requests.' + (owner ? ' Tap a name to change its access level.' : '') + '</p>' +
+    '<p class="small muted secnote">Only these logins can open your events, contacts, money and prayer requests. Each login is one contact in People, so a name, email or phone changed there shows here too.' + (admin ? ' Tap a name for its contact' + (owner ? ' and access level.' : '.') : '') + '</p>' +
     '<div class="list">' + a.members.map(function (m) {
-      var self = m.user_id === S.user.id, since = m.joined_at ? 'Joined ' + new Date(m.joined_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      return row({ act: owner && !self ? 'member-role' : '', id: m.user_id, lead: avatar(m.name || m.email), title: esc(m.name || m.email) + (self ? ' <span class="muted small">(You)</span>' : ''), sub: esc([m.email, m.phone, since].filter(Boolean).join(' · ')), right: (bd(m) ? pill('Board', '') : '') + pill(m.role === 'owner' ? 'Owner' : m.role === 'admin' ? 'Admin' : 'Team', m.role === 'member' ? '' : 'red') + (!self && !owner && admin && m.role === 'member' ? '<button class="iconbtn sm" data-a="remove-member" data-id="' + esc(m.user_id) + '" aria-label="Remove ' + esc(m.name || m.email) + '">' + IC.close + '</button>' : '') });
+      var self = m.user_id === S.user.id, c = memContact(m), since = m.joined_at ? 'Joined ' + new Date(m.joined_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+      var nm = memName(m), em = (c && c.email) || m.email, ph = (c && c.phone) || m.phone;
+      return row({ act: admin ? 'member-role' : '', id: m.user_id, lead: avatar(nm), title: esc(nm) + (self ? ' <span class="muted small">(You)</span>' : ''), sub: esc([em, fmtPhone(ph), since].filter(Boolean).join(' · ')) + '<span class="pills">' + pill(m.role === 'owner' ? 'Owner' : m.role === 'admin' ? 'Admin' : 'Team', m.role === 'member' ? '' : 'red') + (bd(m) ? pill('Board', '') : '') + '</span>' });
     }).join('') + '</div>' +
-    (a.invites.length ? '<div class="grouplbl">Invite Links Not Used Yet · ' + a.invites.length + '</div><p class="small muted">Anyone with one of these links can join. Cancel any you didn’t mean to share.</p><div class="list">' + a.invites.map(function (i) {
-      return '<div class="row"><div class="main"><div class="t">Invite Link</div><div class="urlbox">' + esc(inviteUrl(i.code)) + '</div></div><button class="link" data-a="copy" data-v="' + esc(inviteUrl(i.code)) + '">Copy</button>' + (admin ? '<button class="link" data-a="cancel-invite" data-id="' + esc(i.code) + '">Cancel</button>' : '') + '</div>';
+    (a.invites.length ? '<div class="grouplbl">Invites Not Used Yet · ' + a.invites.length + '</div><p class="small muted">Each link works once, for the person and access shown. Cancel any you didn’t mean to send.</p><div class="list">' + a.invites.map(function (i) {
+      return '<div class="row invrow"><div class="main"><div class="t">' + esc(inviteWho(i)) + ' <span class="pills">' + pill(i.role === 'admin' ? 'Admin' : 'Team', i.role === 'admin' ? 'red' : '') + (i.board ? pill('Board', '') : '') + '</span></div><div class="urlbox">' + esc(inviteUrl(i.code)) + '</div></div><button class="link" data-a="copy" data-v="' + esc(inviteUrl(i.code)) + '">Copy</button>' + (admin ? '<button class="link" data-a="cancel-invite" data-id="' + esc(i.code) + '">Cancel</button>' : '') + '</div>';
     }).join('') + '</div>' : '') +
     '<div class="grouplbl">Access Levels</div><div class="list levels">' + LEVELS.map(function (l) { return row({ lead: '<span class="avatar ic tone-' + l[3] + '">' + IC[l[2]] + '</span>', title: l[0], sub: l[1] }); }).join('') + '</div>' +
     '<p class="small muted">Worship, Prayer, Speaker, Volunteer, Guest, Vendor and Other are labels on a contact. They sort your People list and give no access. A contact only gets in with a login listed above.</p>' +
@@ -849,5 +907,66 @@ function calSheet() {
       '<div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Done</button></div>';
   });
   if (c && url && !S.calStatus) fetch(url, { method: 'GET' }).then(function (r) { S.calStatus = r.ok ? 'ok' : 'bad'; }, function () { S.calStatus = 'bad'; }).then(function () { if (S.sheet) redrawSheet(); });
+}
+/* Invite: the owner or an admin picks the person and their access. The person who joins never picks it.
+   The person is a contact first (an existing one, or a new one checked against email and phone), so there is one record. */
+function inviteSheet() {
+  var taken = {}; (S.acct.members || []).forEach(function (m) { var r = m.prefs && m.prefs.contact_ref; if (r) taken[r] = 1; });
+  (S.acct.invites || []).forEach(function (i) { if (i.person_id) taken['ed_people:' + i.person_id] = 1; });
+  var cs = allContacts().filter(function (c) { return c.t === 'ed_people' && c.status !== 'previous' && !taken[refOf(c)]; }).sort(function (x, y) { return x.name.localeCompare(y.name); });
+  openSheet(function () {
+    return '<h3>Invite Someone</h3><p class="lead">You choose who it is for and what they can do. The link works once, for that person only.</p><div class="fgrid">' +
+      '<div class="fld full"><label for="iv_who">Who</label><select class="inp" id="iv_who"><option value="">Someone New</option>' + cs.map(function (c) { return '<option value="' + esc(c.r.id) + '">' + esc(c.name) + '</option>'; }).join('') + '</select><span class="hint">Pick a contact you already have, or add someone new below.</span></div>' +
+      '<div class="fld full ivnew"><label for="iv_name">Name</label><input class="inp" id="iv_name" maxlength="120" autocomplete="off" placeholder="First and last name"></div>' +
+      '<div class="fld ivnew"><label for="iv_email">Email</label><input class="inp" id="iv_email" type="email" maxlength="120" autocomplete="off" placeholder="name@example.com"></div>' +
+      '<div class="fld ivnew"><label for="iv_phone">Phone</label><input class="inp" id="iv_phone" type="tel" maxlength="20" autocomplete="off" placeholder="(555) 555-0100"></div>' +
+      '<div class="fld full"><label for="iv_role">Access</label><select class="inp" id="iv_role"><option value="member">Team: events, people, to-dos and equipment</option><option value="admin">Admin: everything, including money and inviting people</option></select></div>' +
+      '<div class="fld full"><label class="cbx"><input type="checkbox" id="iv_board"><span>Also A Board Member</span></label><span class="hint">Adds the Board tab: meetings, votes and minutes. They get a board seat when they join.</span></div>' +
+      '</div>' + sheetFoot(false, 'Create Invite');
+  }, function () {
+    var pid = $('#iv_who').value, role = $('#iv_role').value, board = $('#iv_board').checked, mk;
+    if (pid) mk = Promise.resolve(pid);
+    else {
+      var v = { name: $('#iv_name').value.trim(), email: $('#iv_email').value.trim(), phone: fmtPhone($('#iv_phone').value) };
+      if (!v.name) return sheetErr('Add their name, or pick a contact.');
+      if (!v.email && !v.phone) return sheetErr('Add an email or a phone number, so there is only one record of them.');
+      if (badContact($('#layer .sheet'))) return;
+      var d = dupOf('ed_people', v);
+      if (d && d.c.t === 'ed_people') { if (taken[refOf(d.c)]) return sheetErr(d.c.name + ' has the same ' + d.what + ' and already has a login or an invite.'); mk = Promise.resolve(d.c.r.id); }
+      else mk = DB.save('ed_people', { org_id: org().id, name: v.name, title: '', groups: [board ? 'Board' : 'Team Member'], status: 'current', phone: v.phone, email: v.email, address: '', notes: '' }).then(function (r) { T('ed_people').push(r); return r.id; });
+    }
+    return mk.then(function (id) {
+      return DB.rpc('ed_create_invite', { oid: org().id, p_role: role, p_person: id, p_board: board }).then(function (code) {
+        var c = refContact('ed_people:' + id), inv = { code: code, org_id: org().id, role: role, board: board, person_id: id, person_name: c ? c.name : '' };
+        S.acct.invites.push(inv); closeSheet(); render(); inviteDone(inv);
+      });
+    }).catch(function (e) { sheetErr(/ed_create_invite|schema cache|not find|p_role/i.test(String(e && e.message)) ? 'Run schema.sql again first. Invites with a role are new in this version.' : errMsg(e)); });
+  });
+  setTimeout(inviteSync, 0);
+}
+function inviteSync() { var w = $('#iv_who'); if (!w) return; [].forEach.call(document.querySelectorAll('#layer .ivnew'), function (el) { el.hidden = !!w.value; }); }
+function inviteDone(i) {
+  var url = inviteUrl(i.code), c = i.person_id ? refContact('ed_people:' + i.person_id) : null, first = inviteWho(i).split(' ')[0];
+  var text = 'Hi ' + first + ', here is your link to join ' + org().name + ' on Table & Task. It works once and is only for you: ' + url;
+  openSheet(function () {
+    return '<h3>Invite Ready</h3><p class="lead">Send this link to ' + esc(inviteWho(i)) + '. They join as ' + esc(inviteLevel(i)) + '. It works once and lasts 7 days.</p><div class="urlbox">' + esc(url) + '</div>' +
+      '<div class="acts invacts"><button class="btn plain" data-a="close">Done</button><span class="grow"></span>' +
+      (c && c.email ? '<a class="btn plain" href="mailto:' + esc(c.email) + '?subject=' + encodeURIComponent('Your invite to ' + org().name) + '&body=' + encodeURIComponent(text) + '">Email</a>' : '') +
+      (c && c.phone ? '<a class="btn plain" href="sms:' + esc(digits(c.phone)) + '?&body=' + encodeURIComponent(text) + '">Text</a>' : '') +
+      '<button class="btn" data-a="copy" data-v="' + esc(url) + '">Copy Link</button></div>';
+  });
+}
+// The login you are signed in with is one contact too. Linked once: by email or phone, else a new contact.
+function linkMe() {
+  var me = myMember(), p = me.prefs || {}; if (!me.user_id || !org() || p.contact_ref === 'none' || window.ED_DEMO) return;
+  if (p.contact_ref && refContact(p.contact_ref)) return;
+  if (linkMe.busy) return; linkMe.busy = 1;
+  var em = keyEmail(me.email || (S.user && S.user.email)), ph = keyPhone(me.phone), hit = null;
+  allContacts().some(function (c) { if (c.t === 'ed_people' && ((em && keyEmail(c.email) === em) || (ph && keyPhone(c.phone) === ph))) hit = c.r; return !!hit; });
+  var nm = String(me.name || '').trim();
+  if (!hit && nm) allContacts().some(function (c) { if (c.t === 'ed_people' && c.name.toLowerCase() === nm.toLowerCase()) hit = c.r; return !!hit; });
+  var mk = hit ? Promise.resolve(hit) : (nm || em) ? DB.save('ed_people', { org_id: org().id, name: nm || em.split('@')[0], title: '', groups: ['Team Member'], status: 'current', phone: fmtPhone(me.phone || ''), email: me.email || (S.user && S.user.email) || '', address: '', notes: '' }).then(function (r) { T('ed_people').push(r); return r; }) : null;
+  if (!mk) { linkMe.busy = 0; return; }
+  mk.then(function (r) { var np = Object.assign({}, p, { contact_ref: 'ed_people:' + r.id }); return DB.updateMe(org().id, { prefs: np }).then(function () { me.prefs = np; linkMe.busy = 0; if (S.tab === 'settings' && !S.sheet) render(); }); }).catch(function () { linkMe.busy = 0; });
 }
 function inviteUrl(code) { return location.origin + location.pathname + '?join=' + code; }

@@ -140,7 +140,7 @@ function splitNames(s) { return String(s || '').split(/\s*,\s*/).filter(Boolean)
 function taskPeople(t) { var n = refNames(t.assignee_refs); return n.concat(splitNames(t.owner).filter(function (x) { return n.indexOf(x) < 0; })); }
 function refPill(ref) { var c = refContact(ref); return c ? pill(ctypeOne(c.types[0]), 'tone-' + CTYPE_TONE[c.types[0]]) : ''; }
 // The one contact row: name on top, what they do and how to reach them underneath, type on the right.
-function contactSub(detail, phone, email) { var d = detail.filter(Boolean), c = phone || email; return esc(d.join(' · ')) + (c ? (d.length ? ' · ' : '') + '<span class="nw">' + esc(c) + '</span>' : ''); }
+function contactSub(detail, phone, email) { var d = detail.filter(Boolean), c = fmtPhone(phone) || email; return esc(d.join(' · ')) + (c ? (d.length ? ' · ' : '') + '<span class="nw">' + esc(c) + '</span>' : ''); }
 function contactRow(c) {
   return row({ act: 'dir-open', id: c.r.id, t: c.t, lead: avatar(c.name, ptype(ptypesOf(c)[0])[4]), title: esc(c.name) + (c.status === 'previous' ? ' ' + pill('Previous') : ''), sub: contactSub(c.detail, c.phone, c.email), right: pill(ptype(ptypesOf(c)[0])[2], 'tone-' + ptype(ptypesOf(c)[0])[4]) });
 }
@@ -330,7 +330,7 @@ function loadAcct() {
     if (!a) { S.warm = false; S.acct = null; S.db = {}; S.ev = null; S.loading = false; render(); return; }
     S.acct = a;
     return loadAll().then(function () {
-      S.loading = false; S.offline = 0; S.warm = false; saveSnap();
+      S.loading = false; S.offline = 0; S.warm = false; saveSnap(); if (window.linkMe) linkMe();
       if (!warm) { route(); render(); return; }
       // the saved copy is already on screen: swap in the fresh data without moving the person or redrawing under a form
       if (evId) S.ev = byId('ed_events', evId) || null;
@@ -561,6 +561,38 @@ function redrawSheet() { if (!S.sheet) return; var sh = $('#layer .sheet'); if (
 function sheetX() { return S.sheet && S.sheet.cls === 'searchsheet' ? '' : '<div class="sheetxw"><button type="button" class="sheetx" data-a="close" aria-label="Close">' + IC.close + '</button></div>'; }
 function sheetErr(m) { S.sheet.err = m; refreshSheetErr(); }
 /* Money boxes: anything that isn't a plain amount of zero or more is refused with a message, instead of being saved as $0. */
+/* Phone numbers are kept one way, (555) 555-0100, and an email has to look like an email.
+   A number typed with a country code other than 1 (it starts with +) is left as typed. */
+function fmtPhone(p) {
+  var s = String(p || '').trim(); if (!s) return '';
+  if (s.charAt(0) === '+' && !/^\+1/.test(s.replace(/[^+\d]/g, ''))) return s;
+  var d = s.replace(/\D/g, ''); if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1);
+  return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : s;
+}
+function okPhone(p) { var s = String(p || '').trim(); if (!s) return true; if (s.charAt(0) === '+' && !/^\+1/.test(s.replace(/[^+\d]/g, ''))) return s.replace(/\D/g, '').length >= 8; return /^\(\d{3}\) \d{3}-\d{4}$/.test(fmtPhone(s)); }
+function okEmail(e) { var s = String(e || '').trim(); return !s || (s.length <= 254 && /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(s) && s.indexOf('..') < 0); }
+// the first phone or email box in a form that is filled in wrong, as a sentence to show; '' when all are fine
+function badContact(root) {
+  var out = ''; if (!root) return out;
+  $$('input[type="tel"], input[type="email"]', root).forEach(function (el) {
+    if (out || el.disabled || !el.value.trim()) return;
+    var tel = el.type === 'tel', ok = tel ? okPhone(el.value) : okEmail(el.value); if (ok) return;
+    var lab = el.id && root.querySelector('label[for="' + el.id + '"]'), name = lab ? lab.textContent.trim() : tel ? 'Phone' : 'Email';
+    out = tel ? name + ' needs all 10 digits, like (555) 555-0100.' : name + ' doesn’t look like an email address. Check it, like name@example.com.';
+  });
+  return out;
+}
+// shape a phone number while it is typed, as long as the person is typing at the end of the box
+function livePhone(el, ev) {
+  if (ev && /^delete/.test(ev.inputType || '')) return;
+  var v = el.value; if (v.charAt(0) === '+' || el.selectionStart !== v.length) return;
+  var d = v.replace(/\D/g, ''); if (d.length === 11 && d.charAt(0) === '1') d = d.slice(1);
+  if (d.length > 10 || !d.length) return;
+  var f = d.length < 4 ? d : d.length < 7 ? '(' + d.slice(0, 3) + ') ' + d.slice(3) : '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
+  if (f !== v) el.value = f;
+}
+document.addEventListener('input', function (ev) { var t = ev.target; if (t && t.tagName === 'INPUT' && t.type === 'tel' && !t.hasAttribute('data-raw')) livePhone(t, ev); });
+document.addEventListener('focusout', function (ev) { var t = ev.target; if (t && t.tagName === 'INPUT' && t.type === 'tel' && !t.hasAttribute('data-raw') && t.value) { var f = fmtPhone(t.value); if (f !== t.value) t.value = f; } });
 function badMoney() {
   var out = '';
   $$('#layer .sheet input[inputmode="decimal"]').forEach(function (el) {

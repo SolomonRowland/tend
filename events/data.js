@@ -54,7 +54,7 @@ function CloudDB() {
         return Promise.all([
           q(sb.from('ed_orgs').select('*').eq('id', oid).single()),
           q(sb.from('ed_members').select('org_id, user_id, email, name, role, phone, prefs').eq('org_id', oid).order('joined_at')),
-          role === 'owner' || role === 'admin' ? q(sb.from('ed_invites').select('code, org_id, expires_at').eq('org_id', oid)) : Promise.resolve([])
+          role === 'owner' || role === 'admin' ? q(sb.from('ed_invites').select('*').eq('org_id', oid)) : Promise.resolve([])
         ]).then(function (r) { return { org: r[0], role: role, members: r[1], invites: r[2] }; });
       });
     },
@@ -143,7 +143,7 @@ function DemoDB() {
   }
   var RPC = {
     ed_create_org: function (a) { var id = uuid(); T('ed_orgs').push({ id: id, name: a.p_name || 'Our Ministry' }); T('ed_members').push({ org_id: id, user_id: D.me.id, email: D.me.email, name: a.p_display, role: 'owner' }); return id; },
-    ed_create_invite: function (a) { if (T('ed_members').filter(function (m) { return m.org_id === a.oid; }).length >= 10) throw new Error('This account already has 10 people'); var c = token(); T('ed_invites').push({ code: c, org_id: a.oid }); return c; },
+    ed_create_invite: function (a) { if (T('ed_members').filter(function (m) { return m.org_id === a.oid; }).length >= 10) throw new Error('This account already has 10 people'); var c = token(), pp = T('ed_people').find(function (p) { return p.id === a.p_person; }); T('ed_invites').push({ code: c, org_id: a.oid, role: a.p_role || 'member', board: !!a.p_board, person_id: a.p_person || null, person_name: pp ? pp.name : '' }); return c; },
     ed_accept_invite: function () { throw new Error('Invites work once the app is connected to your database.'); },
     ed_set_role: function (a) { T('ed_members').forEach(function (m) { if (m.org_id === a.oid && m.user_id === a.uid && m.role !== 'owner') m.role = a.p_role; }); return null; },
     ed_remove_member: function (a) { D.t.ed_members = T('ed_members').filter(function (m) { return !(m.org_id === a.oid && m.user_id === a.uid); }); return null; },

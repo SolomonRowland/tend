@@ -12,6 +12,7 @@ document.addEventListener('click', function (ev) {
   fn(t, id);
 });
 document.addEventListener('change', function (ev) {
+  if (ev.target && ev.target.id === 'iv_who') inviteSync();
   var t = ev.target; if (t && t.name === 'groups' && S.sheet && S.sheet.reflow && t.closest('.typeline')) S.sheet.reflow();
 });
 document.addEventListener('input', function (ev) {
@@ -94,7 +95,7 @@ var A = {
   },
   'rec-edit': function () { if (!S.sheet) return; S.sheet.viewMode = false; redrawSheet(); var el = $('#layer .sheet'); if (el) el.scrollTop = 0; },
   'sheet-save': function () {
-    var bad = badMoney(); if (bad) { sheetErr(bad); return; }
+    var bad = badMoney() || badContact($('#layer .sheet')); if (bad) { sheetErr(bad); return; }
     var sh = S.sheet; if (!sh || !sh.save || sh.saving || S.busy) return;
     var p = sh.save(); if (!p || !p.then) return;
     var mark = function (on) { $$('#layer .sheet [data-a="sheet-save"]').forEach(function (b) { b.disabled = on; b.classList.toggle('saving', on); }); };
@@ -280,12 +281,22 @@ var A = {
   'pub-unsign': function (t, tok) { ask('Cancel this sign-up?', 'Cancel Sign-Up', function () { return DB.rpc('ed_unsign', { p_token: tok }).then(function () { lset('ed.tok.' + S.pubSlug, JSON.stringify(S.mine.map(function (m) { return m.token; }).filter(function (x) { return x !== tok; }))); toast('Cancelled'); return loadPublic(); }, function (e) { toast(errMsg(e)); }); }); },
   'card-again': function () { S.cardDone = false; render(); },
   // account
-  invite: function () { busy(DB.rpc('ed_create_invite', { oid: org().id })).then(function (code) { S.acct.invites.push({ code: code, org_id: org().id }); render(); copyText(inviteUrl(code)); }).catch(function () {}); },
+  'plan-up': function () { planUp(); }, 'plan-cancel': function () { planCancel(); },
+  invite: function () { if (!canAdmin()) { toast('Only the owner or an admin can invite people'); return; } inviteSheet(); },
   'cancel-invite': function (t, id) { DB.cancelInvite(id).then(function () { S.acct.invites = S.acct.invites.filter(function (i) { return i.code !== id; }); render(); }); },
   'member-role': function (t, id) {
-    var m = S.acct.members.find(function (x) { return x.user_id === id; }); if (!m || m.role === 'owner') return;
-    openSheet(function () { return '<h3>' + esc(m.name || m.email) + '</h3><p class="lead">Pick an access level.</p><div class="list">' + [['admin', 'Admin', LEVELS[1][1]], ['member', 'Team', LEVELS[3][1]]].map(function (o) { return row({ act: 'member-set', id: id + '|' + o[0], lead: '<span class="avatar ic tone-' + (m.role === o[0] ? 'red' : 'slate') + '">' + (m.role === o[0] ? IC.check : IC.user) + '</span>', title: o[1] + (m.role === o[0] ? ' <span class="muted small">(Now)</span>' : ''), sub: o[2] }); }).join('') + '' + row({ act: 'remove-member', id: id, lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Remove From The Ministry</span>', sub: 'This login can no longer open your workspace.' }) + '</div><p class="small muted">To put this person on the board, link their login to a board seat under Ministry, Board.</p><div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button></div>'; });
+    var m = S.acct.members.find(function (x) { return x.user_id === id; }); if (!m) return;
+    var owner = S.acct.role === 'owner', self = id === S.user.id, c = memContact(m), nm = memName(m);
+    var canLevel = owner && m.role !== 'owner', canRemove = !self && m.role !== 'owner' && (owner || m.role === 'member');
+    openSheet(function () {
+      return '<h3>' + esc(nm) + '</h3><p class="lead">' + (m.role === 'owner' ? 'Owner. The owner cannot be removed or changed by anyone else.' : canLevel ? 'Their contact and access level.' : 'Their contact.') + '</p><div class="list">' +
+        (c ? row({ act: 'member-contact', id: c.r.id, lead: avatar(c.name), title: 'Open Contact', sub: esc([c.email, fmtPhone(c.phone)].filter(Boolean).join(' · ') || 'Name, email, phone and notes live here') }) : self ? row({ act: 'pick-me', id: 'x', lead: '<span class="avatar ic tone-slate">' + IC.user + '</span>', title: 'Pick Your Contact', sub: 'Link this login to your record in People.' }) : row({ lead: '<span class="avatar ic tone-slate">' + IC.user + '</span>', title: 'No Contact Linked Yet', sub: 'It links on its own the next time they open the app.' })) +
+        (canLevel ? [['admin', 'Admin', LEVELS[1][1]], ['member', 'Team', LEVELS[3][1]]].map(function (o) { return row({ act: 'member-set', id: id + '|' + o[0], lead: '<span class="avatar ic tone-' + (m.role === o[0] ? 'red' : 'slate') + '">' + (m.role === o[0] ? IC.check : IC.user) + '</span>', title: o[1] + (m.role === o[0] ? ' <span class="muted small">(Now)</span>' : ''), sub: o[2] }); }).join('') : '') +
+        (canRemove ? row({ act: 'remove-member', id: id, lead: '<span class="avatar ic tone-slate">' + IC.close + '</span>', title: '<span class="danger">Remove From The Ministry</span>', sub: 'This login can no longer open your workspace. Their contact stays in People.' }) : '') +
+        '</div>' + (canLevel ? '<p class="small muted">To put this person on the board, link their login to a board seat under Ministry, Board.</p>' : '') + '<div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Close</button></div>';
+    });
   },
+  'member-contact': function (t, id) { closeSheet(); var el = document.createElement('i'); el.setAttribute('data-t', 'ed_people'); A['dir-open'](el, id); },
   'member-set': function (t, id) {
     var p = id.split('|'), m = S.acct.members.find(function (x) { return x.user_id === p[0]; }); closeSheet(); if (!m || m.role === p[1]) return;
     busy(DB.rpc('ed_set_role', { oid: org().id, uid: p[0], p_role: p[1] }), p[1] === 'admin' ? 'Now an admin' : 'Now a team login').then(function () { m.role = p[1]; render(); }, function (e) { toast(/ed_set_role|schema cache|not find/i.test(String(e && e.message)) ? 'Run schema.sql again first. Admin is new in this version.' : errMsg(e)); });
@@ -295,12 +306,20 @@ var A = {
     if (DB.mode !== 'cloud') { toast('The demo has no account to delete'); return; }
     var owner = S.acct.role === 'owner', alone = (S.acct.members || []).length <= 1;
     if (owner && !alone) { ask('Remove the other logins first', 'OK', function () {}, 'You are the owner. Remove the other people in Team And Access, then delete your account. The ministry and everything in it is deleted with the last login.'); return; }
-    ask('Delete your account for good?', 'Delete My Account', function () {
-      return busy(DB.rpc('ed_delete_account', {}), '').then(function () { try { localStorage.removeItem(snapKey()); localStorage.removeItem('ed.snap.last'); } catch (e) {} return DB.signOut().catch(function () {}); })
-        .then(function () { S.user = null; S.acct = null; S.db = {}; S.ev = null; S.authMsg = 'Your account was deleted.'; render(); });
-    }, alone ? 'Your login is removed, and because you are the only one here, ' + org().name + ' and everything in it is deleted too. This can’t be undone. Download a backup first if you want a copy.' : 'Your login is removed from ' + org().name + '. The ministry’s events and people stay for the others. This can’t be undone.');
+    confirmSheet('Please Confirm: Delete Your Account', 'This is the last step. Tap Delete My Account only if you are sure.',
+      alone ? ['Your login is removed for good.', org().name + ' and everything in it is deleted too, because you are the only login.', 'This cannot be undone.'] : ['Your login is removed from ' + org().name + ' for good.', 'The ministry’s events and people stay for the others.', 'This cannot be undone.'],
+      'Delete My Account', function () {
+        return busy(DB.rpc('ed_delete_account', {}), '').then(function () { try { localStorage.removeItem(snapKey()); localStorage.removeItem('ed.snap.last'); } catch (e) {} return DB.signOut().catch(function () {}); })
+          .then(function () { S.user = null; S.acct = null; S.db = {}; S.ev = null; S.authMsg = 'Your account was deleted.'; render(); });
+      });
   },
-  'leave-org': function () { ask('Leave ' + org().name + '?', 'Leave', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: S.user.id })).then(function () { S.acct = null; S.db = {}; render(); }); }, 'You’ll lose access to its events and people.'); },
+  'leave-org': function () {
+    if (S.acct.role === 'owner') { toast('The owner cannot leave. See Delete My Account.'); return; }
+    if (DB.mode !== 'cloud') { toast('The demo has no ministry to leave'); return; }
+    confirmSheet('Please Confirm: Leave ' + org().name, 'This is the last step. Tap Leave Ministry only if you are sure.',
+      ['You lose access to its events, people, money and prayer requests right away.', 'Nothing is deleted. Your work stays for the rest of the team.', 'To come back you need a new invite from the owner or an admin.'],
+      'Leave Ministry', function () { return busy(DB.rpc('ed_remove_member', { oid: org().id, uid: S.user.id })).then(function () { try { localStorage.removeItem(snapKey()); localStorage.removeItem('ed.snap.last'); } catch (e) {} S.acct = null; S.db = {}; S.ev = null; render(); }); });
+  },
   'open-settings': function (t) { if (S.tab !== 'settings') S.prevTab = S.tab; S.tab = 'settings'; S.setSec = (t && t.getAttribute && t.getAttribute('data-v')) || null; closeSheet(); render(); window.scrollTo(0, 0); },
   'set-sec': function (t, id) { S.setSec = id; render(); if (!isDesk()) window.scrollTo(0, 0); },
   'set-back': function () { S.setSec = null; render(); window.scrollTo(0, 0); },
@@ -334,6 +353,7 @@ document.addEventListener('submit', function (ev) {
   var f = ev.target, k = f.getAttribute('data-form'); if (!k) return; ev.preventDefault();
   if (S.busy) return; // already sending this form
   var v = {}; new FormData(f).forEach(function (val, key) { if (key === 'r') (v.r = v.r || []).push(val); else v[key] = String(val).trim(); });
+  if (k !== 'auth-phone') { var badc = badContact(f); if (badc) { toast(badc); return; } if (v.phone) v.phone = fmtPhone(v.phone); }
   S.formKeep = { k: k, v: Object.assign({}, v) }; // so a redraw (an error, a busy state) never erases what someone typed
   if (k === 'auth') {
     S.authMsg = ''; S.busy = true; render();

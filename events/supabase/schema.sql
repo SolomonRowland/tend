@@ -1,4 +1,4 @@
--- Table & Task database (version 32).
+-- Table & Task database (version 33).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -588,20 +588,48 @@ begin
   return oid;
 end $$;
 
-create or replace function public.ed_create_invite(oid uuid) returns text
+-- version 33: the plan a ministry is on. Nothing is charged or limited yet; the owner can move between Free and Ministry.
+alter table public.ed_orgs add column if not exists plan text not null default 'ministry';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ed_orgs_plan_chk') then
+    alter table public.ed_orgs add constraint ed_orgs_plan_chk check (plan in ('free', 'ministry'));
+  end if;
+end $$;
+
+-- version 33: an invite carries the access the owner or an admin chose, and the contact it is for.
+-- The person who joins never picks their own access. Their login is tied to one contact in People, so there is
+-- one record of them: the invite's contact, or a contact with the same email or phone, or a new one.
+alter table public.ed_invites add column if not exists role text not null default 'member';
+alter table public.ed_invites add column if not exists board boolean not null default false;
+alter table public.ed_invites add column if not exists person_id uuid references public.ed_people (id) on delete set null;
+alter table public.ed_invites add column if not exists person_name text not null default '';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ed_invites_v33_chk') then
+    alter table public.ed_invites add constraint ed_invites_v33_chk check (role in ('admin', 'member') and length(person_name) <= 120);
+  end if;
+end $$;
+
+drop function if exists public.ed_create_invite(uuid);
+create or replace function public.ed_create_invite(oid uuid, p_role text default 'member', p_person uuid default null, p_board boolean default false) returns text
 language plpgsql security definer set search_path = public as $$
-declare c text;
+declare c text; pn text := '';
 begin
   if not public.ed_is_admin(oid) then raise exception 'Only the owner or an admin can invite people'; end if;
+  if coalesce(p_role, 'member') not in ('admin', 'member') then raise exception 'Pick Admin or Team'; end if;
   if (select count(*) from public.ed_members where org_id = oid) >= 10 then raise exception 'This account already has 10 people'; end if;
+  if p_person is not null then
+    select name into pn from public.ed_people where id = p_person and org_id = oid;
+    if pn is null then raise exception 'That contact is not in this ministry'; end if;
+  end if;
   c := replace(gen_random_uuid()::text, '-', '');
-  insert into public.ed_invites (code, org_id, created_by) values (c, oid, auth.uid());
+  insert into public.ed_invites (code, org_id, created_by, role, board, person_id, person_name)
+    values (c, oid, auth.uid(), coalesce(p_role, 'member'), coalesce(p_board, false), p_person, coalesce(pn, ''));
   return c;
 end $$;
 
 create or replace function public.ed_accept_invite(p_code text, p_display text) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare inv public.ed_invites; existing uuid;
+declare inv public.ed_invites; existing uuid; em text; ph text; pid uuid; pr public.ed_people; nm text; seat uuid;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
   select * into inv from public.ed_invites where code = trim(p_code) and expires_at > now();
@@ -611,9 +639,34 @@ begin
     raise exception 'This login already belongs to another ministry. Sign up with a different email to join this one.';
   end if;
   if (select count(*) from public.ed_members where org_id = inv.org_id) >= 10 then raise exception 'This account already has 10 people'; end if;
-  insert into public.ed_members (org_id, user_id, email, name, role, phone)
-    values (inv.org_id, auth.uid(), nullif(auth.jwt() ->> 'email', ''), nullif(ed_clip(p_display, 80), ''), 'member', public.ed_login_phone())
+  em := lower(coalesce(nullif(auth.jwt() ->> 'email', ''), '')); ph := coalesce(public.ed_login_phone(), '');
+  -- the one contact for this person: the invite's, else one with the same email, else the same phone, else a new one
+  pid := inv.person_id;
+  if pid is not null and not exists (select 1 from public.ed_people where id = pid and org_id = inv.org_id) then pid := null; end if;
+  if pid is null and em <> '' then select id into pid from public.ed_people where org_id = inv.org_id and lower(trim(email)) = em order by created_at limit 1; end if;
+  if pid is null and length(regexp_replace(ph, '\D', '', 'g')) >= 10 then
+    select id into pid from public.ed_people where org_id = inv.org_id and right(regexp_replace(phone, '\D', '', 'g'), 10) = right(regexp_replace(ph, '\D', '', 'g'), 10) order by created_at limit 1;
+  end if;
+  nm := coalesce(nullif(ed_clip(p_display, 80), ''), nullif(inv.person_name, ''), nullif(split_part(em, '@', 1), ''), 'New Team Member');
+  if pid is null then
+    insert into public.ed_people (org_id, name, title, groups, status, phone, email)
+      values (inv.org_id, nm, '', array['Team Member']::text[], 'current', ph, em) returning id into pid;
+  end if;
+  select * into pr from public.ed_people where id = pid;
+  update public.ed_people set email = case when trim(email) = '' then em else email end, phone = case when trim(phone) = '' then ph else phone end,
+    groups = case when inv.board and not ('Board' = any(groups)) then array_append(groups, 'Board') else groups end, status = 'current' where id = pid;
+  insert into public.ed_members (org_id, user_id, email, name, role, phone, prefs)
+    values (inv.org_id, auth.uid(), nullif(em, ''), pr.name, inv.role, coalesce(nullif(pr.phone, ''), ph), jsonb_build_object('contact_ref', 'ed_people:' || pid::text))
     on conflict (org_id, user_id) do nothing;
+  if inv.board then
+    select id into seat from public.ed_board where org_id = inv.org_id and contact = 'ed_people:' || pid::text limit 1;
+    if seat is null then
+      insert into public.ed_board (org_id, user_id, name, title, active, sort, contact)
+        values (inv.org_id, auth.uid(), pr.name, coalesce(nullif(left(pr.title, 60), ''), 'Director'), true, coalesce((select max(sort) + 1 from public.ed_board where org_id = inv.org_id), 0), 'ed_people:' || pid::text);
+    else
+      update public.ed_board set user_id = auth.uid(), active = true where id = seat and not exists (select 1 from public.ed_board b where b.org_id = inv.org_id and b.user_id = auth.uid() and b.id <> seat);
+    end if;
+  end if;
   delete from public.ed_invites where code = inv.code;
   return inv.org_id;
 end $$;
@@ -903,12 +956,12 @@ grant select, insert, update, delete on public.ed_people, public.ed_vendors, pub
   public.ed_signups, public.ed_offerings, public.ed_expenses, public.ed_cards to authenticated;
 
 revoke all on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_is_admin(uuid), public.ed_set_role(uuid, uuid, text), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
-  public.ed_create_org(text, text), public.ed_create_invite(uuid), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
+  public.ed_create_org(text, text), public.ed_create_invite(uuid, text, uuid, boolean), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
   public.ed_renew_event(uuid, date, date, jsonb), public.ed_copy_event(uuid, text, date),
   public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean), public.ed_unsign(text), public.ed_mine(text[]),
   public.ed_connect(text, text, text, text, text[], text), public.ed_checkin(text, text) from public;
 grant execute on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_is_admin(uuid), public.ed_set_role(uuid, uuid, text), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
-  public.ed_create_org(text, text), public.ed_create_invite(uuid), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
+  public.ed_create_org(text, text), public.ed_create_invite(uuid, text, uuid, boolean), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
   public.ed_renew_event(uuid, date, date, jsonb), public.ed_copy_event(uuid, text, date) to authenticated;
 grant execute on function public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean), public.ed_unsign(text),
   public.ed_mine(text[]), public.ed_connect(text, text, text, text, text[], text), public.ed_checkin(text, text) to anon, authenticated;

@@ -88,6 +88,7 @@ function readForm(fields, base) {
     else { var el = root.querySelector('[name="' + f.k + '"]'); if (!el) return; v = f.type === 'check' ? el.checked : el.value.trim(); }
     if (f.type === 'money') v = v === '' ? 0 : Math.round(Math.max(0, num(v)) * 100) / 100;
     if (f.type === 'int') v = v === '' ? null : Math.round(num(v));
+    if (f.type === 'tel') v = fmtPhone(v);
     if ((f.type === 'date' || f.type === 'time') && v === '') v = null;
     setPath(out, f.k, v);
   });
