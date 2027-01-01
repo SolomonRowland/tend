@@ -1386,6 +1386,23 @@ a.wherea small{color:var(--red-ink);font-weight:600}
 .tpl-art.t-week i:first-child{height:16px}.tpl-art.t-week i:nth-child(2){height:9px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--edge);background:#fff}
 .tpl-art.t-confirm i:first-child{height:14px;width:14px;border-radius:50%;margin:6px auto 4px}
 .tpl-art.t-update i:first-child{height:3px;margin:12px -5px 5px}
+.tpl-art.t-custom{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px 5px 5px;align-content:start}
+.tpl-art.t-custom i{height:14px;margin:0;border-radius:2px;background:var(--red)}
+.tpl-art.t-custom i:nth-child(2){background:var(--ink);opacity:.8}
+.tpl-art.t-custom i:nth-child(3){grid-column:1/-1;height:18px;background:var(--well);box-shadow:inset 0 0 0 1px var(--edge)}
+.mailparts{display:grid;gap:6px}
+.mpart{display:flex;align-items:center;gap:6px;min-width:0}
+.mpart-t{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--edge);text-align:left;color:var(--muted)}
+.mpart.on .mpart-t{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--red)}
+.mpart-t b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.mpart-t .box{flex:0 0 auto;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--kd9cfcf);color:#fff}
+.mpart.on .mpart-t .box{background:var(--red);box-shadow:none}
+.mpart-t .box svg{width:14px;height:14px}
+.mpart-m{flex:0 0 auto;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--card);box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
+.mpart-m svg{width:18px;height:18px}
+.mpart-m[disabled]{opacity:.35}
+.mpart-m.up svg{transform:rotate(180deg)}
+.collageprev{display:block;width:100%;max-width:240px;height:auto;margin-top:10px;border-radius:10px}
 .mergenote{margin:12px 0 8px}.consentnote{margin:0 0 10px}
 .planloss{margin:0 0 12px;padding-left:20px;display:grid;gap:8px;font-size:14.5px;line-height:1.45}
 .ivnew[hidden]{display:none}.invrow .pills{display:inline-flex;gap:4px;vertical-align:middle}.invacts{flex-wrap:wrap;gap:8px}

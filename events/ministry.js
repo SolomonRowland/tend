@@ -740,7 +740,7 @@ var PLANS = [
   { key: 'free', name: 'Free', price: '$0', per: 'always', lead: 'For one event at a time.',
     has: ['One active event at a time', '3 logins', 'Every event tab: Plan, Contacts, Prayer and Money', 'Volunteer sign-up, RSVP, connection card and check-in pages', 'Printable sheets and QR codes', 'Help Center'] },
   { key: 'ministry', name: 'Ministry', price: '$12', per: 'a month', alt: 'or $99 a year', lead: 'For a ministry that runs events all year.', best: true,
-    has: ['Everything in Free', 'Unlimited events', '10 logins with access levels', 'Ministry area: Board, Giving, Budget and Equipment', 'Designed emails to your contacts', 'Backups and Restore From A Backup'] }
+    has: ['Everything in Free', 'Unlimited events', '10 logins with access levels', 'Ministry area: Board, Giving, Budget and Equipment', 'Ten email designs, plus Build Your Own with a photo collage', 'Backups and Restore From A Backup'] }
 ];
 // Leaving and deleting sit on their own page: read what each means, tap the button, then confirm once more.
 function leaveSection() {

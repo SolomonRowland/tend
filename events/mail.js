@@ -12,10 +12,56 @@ var MAIL_TPL = [
   ['volunteer', 'Volunteer Call', 'Lists the spots still open with a sign-up button.'],
   ['week', 'Event Week', 'The schedule day by day, plus what to know before coming.'],
   ['confirm', 'You’re Registered', 'A confirmation for people who signed up, with a link to change it.'],
-  ['update', 'Ministry Update', 'A newsletter from the ministry. Leaves out the event details.']
+  ['update', 'Ministry Update', 'A newsletter from the ministry. Leaves out the event details.'],
+  ['custom', 'Build Your Own', 'Your own layout: choose the parts and their order, and add a collage of up to six photos.']
 ];
 /* The look of an email: logo on or off, a heading font, a fill color (bands and buttons) and a text color.
    Fonts are ones every mail app already has, because an email cannot load its own. */
+var MAIL_PARTS = [['headline', 'Headline'], ['message', 'Message'], ['collage', 'Photo Collage'], ['details', 'Date And Place'], ['note', 'Closing Note'], ['button', 'Buttons']];
+var MAIL_COLLAGE = [['grid', 'Even Grid'], ['hero', 'One Large, Rest Below'], ['side', 'One Large, Rest Beside'], ['stack', 'One Per Row']];
+var MAIL_TOPS = [['band', 'Color Band With Logo'], ['plain', 'Logo On White'], ['none', 'No Top']];
+function mailMaxPhotos(m) { return m && m.template === 'custom' ? 6 : 3; }
+// The order of the parts in a Build Your Own email. A part that is switched off keeps its place with a dash in front.
+function mailParts(f) {
+  var out = [], seen = {};
+  ((f || {}).parts || []).forEach(function (p) { var k = String(p).replace(/^-/, ''); if (!seen[k] && MAIL_PARTS.some(function (x) { return x[0] === k; })) { seen[k] = 1; out.push([k, String(p).charAt(0) !== '-']); } });
+  MAIL_PARTS.forEach(function (x) { if (!seen[x[0]]) out.push([x[0], x[0] !== 'note']); });
+  return out;
+}
+function mailPartsSave(f, list) { f.parts = list.map(function (p) { return (p[1] ? '' : '-') + p[0]; }); }
+/* Where each photo sits in the collage, on a canvas 1072 wide: [x, y, w, h] for each photo, and the total height. */
+function mailCollageRects(layout, n) {
+  var W = 1072, g = 12, out = [], y = 0;
+  var row = function (k, ratio) { var w = (W - g * (k - 1)) / k, h = Math.round(w * ratio); for (var i = 0; i < k; i++) out.push([Math.round(i * (w + g)), y, Math.round(w), h]); y += h + g; };
+  var rows = function (k) { ({ 0: [], 1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [2, 3], 6: [3, 3] }[k] || []).forEach(function (c) { row(c, c === 1 ? 0.6 : c === 2 ? 0.75 : 0.9); }); };
+  n = Math.max(0, Math.min(6, n));
+  if (layout === 'stack') { for (var i = 0; i < n; i++) row(1, 0.62); }
+  else if (layout === 'hero' && n > 1) { row(1, 0.6); rows(n - 1); }
+  else if (layout === 'side' && n > 2) {
+    var k = n === 4 ? 3 : 2, bw = Math.round((W - g) * 0.64), sw = W - g - bw, H = Math.round(bw * 0.86), sh = (H - g * (k - 1)) / k;
+    out.push([0, 0, bw, H]); for (var j = 0; j < k; j++) out.push([bw + g, Math.round(j * (sh + g)), sw, Math.round(sh)]);
+    y = H + g; rows(n - 1 - k);
+  } else rows(n);
+  return { w: W, h: Math.max(1, y - g), rects: out };
+}
+function mailCollageKey(m) { return (m.fields.collage || 'grid') + '|' + (m.fields.photos || []).join('|'); }
+// Email programs can't be trusted to crop photos, so the collage is drawn once as a single picture.
+function mailCollage(m) {
+  var ph = (m.fields.photos || []).slice(0, 6), key = mailCollageKey(m);
+  if (m.template !== 'custom' || !ph.length) { return Promise.resolve(''); }
+  if (S.mailCol && S.mailCol.key === key) return Promise.resolve(S.mailCol.data);
+  return Promise.all(ph.map(function (u) { return new Promise(function (ok, no) { var im = new Image(); if (!/^data:/.test(u)) im.crossOrigin = 'anonymous'; im.onload = function () { ok(im); }; im.onerror = function () { no(new Error('photo')); }; im.src = u; }); })).then(function (ims) {
+    var L = mailCollageRects(m.fields.collage || 'grid', ims.length), c = document.createElement('canvas'); c.width = L.w; c.height = L.h;
+    var x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, L.w, L.h);
+    var rr = function (a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); };
+    L.rects.forEach(function (r, i) {
+      var im = ims[i], s = Math.max(r[2] / im.width, r[3] / im.height), sw = r[2] / s, sh = r[3] / s;
+      x.save(); rr(r[0], r[1], r[2], r[3], 18); x.clip(); x.drawImage(im, (im.width - sw) / 2, (im.height - sh) * 0.4, sw, sh, r[0], r[1], r[2], r[3]); x.restore();
+    });
+    var data = c.toDataURL('image/jpeg', 0.86); S.mailCol = { key: key, data: data, h: L.h }; return data;
+  }).catch(function () { S.mailCol = { key: key, data: '' }; return ''; });
+}
+function mailCollageNow(m) { return S.mailCol && S.mailCol.key === mailCollageKey(m) ? S.mailCol.data : ''; }
 var MAIL_FONTS = [['classic', 'Classic', 'Georgia,Times New Roman,serif'], ['modern', 'Modern', '-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif'], ['elegant', 'Elegant', 'Palatino Linotype,Book Antiqua,Palatino,Georgia,serif'], ['friendly', 'Friendly', 'Trebuchet MS,Verdana,Arial,sans-serif'], ['strong', 'Strong', 'Arial Black,Arial,Helvetica,sans-serif']];
 function mailHex(v, def) { return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : def; }
 function mailLum(hex) { var c = [1, 3, 5].map(function (i) { var x = parseInt(hex.substr(i, 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
@@ -38,7 +84,7 @@ function mailParas(s, style) { return String(s || '').split(/\n\s*\n|\n/).map(fu
 /* d: { org:{name,logo,address,email,phone,website}, ev:{title,when,time,where,address,start}, headline, message, button, url, photos:[url] }
    Left in for the sender to fill per person: {{first_name}}, {{guest}} (added to links), {{unsub_url}}. */
 function mailHtml(tpl, d) {
-  var o = d.org || {}, e = d.ev || {}, ph = (d.photos || []).filter(Boolean).slice(0, 3);
+  var o = d.org || {}, e = d.ev || {}, ph = (d.photos || []).filter(Boolean).slice(0, tpl === 'custom' ? 6 : 3);
   var st = mailStyle(d.style), acc = st.fill, ink = st.text, onAcc = mailOn(acc), onInk = mailOn(ink), tint = mailMix(acc, 0.93), accText = mailContrast(acc, '#ffffff') >= 3 ? acc : ink, soft = mailMix(acc, onAcc === '#ffffff' ? 0.8 : 0.0), bodyCol = d.style && d.style.text ? ink : '#2B3037';
   if (onAcc !== '#ffffff') soft = ink;
   var sans = 'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;', serif = 'font-family:' + MAIL_FONTS.find(function (f) { return f[0] === st.font; })[2] + ';';
@@ -102,6 +148,18 @@ function mailHtml(tpl, d) {
   } else if (tpl === 'update') {
     top = '<tr><td style="padding:26px 32px 18px;border-bottom:4px solid ' + acc + '"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle">' + (logo(44) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + ink + '">' + mailEsc(o.name) + '</span>') + '</td><td valign="middle" align="right" style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + accText + '">' + mailEsc(d.month || '') + '</td></tr></table></td></tr>';
     inner = h1(null, 30) + (ph[0] ? '<div style="margin:4px 0 20px">' + img(ph[0], 536) + '</div>' : '') + mailParas(d.message, body) + photoRow(ph.slice(1)) + btn();
+  } else if (tpl === 'custom') {
+    var lg = logo(52) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + ink + '">' + mailEsc(o.name) + '</span>';
+    top = d.top === 'none' ? '' : d.top === 'plain' ? '<tr><td align="center" style="padding:26px 32px 0">' + lg + '</td></tr>' : '<tr><td align="center" bgcolor="' + acc + '" style="padding:26px 32px;background:' + acc + '">' + logo(52, true) + '</td></tr>';
+    var part = {
+      headline: function () { return d.headline ? '<div style="text-align:center">' + h1(null, 30) + '</div>' : ''; },
+      message: function () { return mailParas(d.message, body); },
+      collage: function () { return !ph.length ? '' : d.collage ? '<div style="margin:4px 0 20px"><img src="' + mailEsc(d.collage) + '" alt="Photos" width="536" style="width:100%;max-width:536px;height:auto;display:block;border:0"></div>' : ph.map(function (u) { return '<div style="margin:4px 0 10px">' + img(u, 536) + '</div>'; }).join('') + '<div style="height:10px;line-height:10px;font-size:0">&nbsp;</div>'; },
+      details: function () { return details(); },
+      note: function () { return d.note ? mailParas(d.note, body) : ''; },
+      button: function () { var b = btn(); return b ? '<div style="margin:0 0 18px">' + b + '</div>' : ''; }
+    };
+    inner = (d.parts || []).filter(function (p) { return p[1] && part[p[0]]; }).map(function (p) { return part[p[0]](); }).join('');
   } else {
     top = '<tr><td align="center" bgcolor="' + acc + '" style="padding:26px 32px;background:' + acc + '">' + logo(52, true) + '</td></tr>';
     inner = '<div style="text-align:center">' + eyebrow('You’re Invited') + h1(null, 32) + '</div>' + details() + mailParas(d.message, body) + photoRow(ph) + btn();
@@ -215,6 +273,7 @@ function mailRead() {
   m.fields.message = root.querySelector('#ml_message').value.trim(); m.fields.button = root.querySelector('#ml_button').value.trim();
   m.fields.link = root.querySelector('#ml_link').value;
   var g = function (id) { return root.querySelector(id); };
+  if (g('#ml_top')) { m.fields.top = g('#ml_top').value; m.fields.collage = g('#ml_collage').value; m.fields.note = g('#ml_note').value.trim(); }
   if (g('#ml_button2')) { m.fields.button2 = g('#ml_button2').value.trim(); m.fields.link2 = g('#ml_link2').value; m.fields.qr = g('#ml_qr').checked; }
   if (g('#ml_font')) { var def = mailStyle({}); var st = { logo: g('#ml_logo').checked, font: g('#ml_font').value, fill: mailHex(g('#ml_fill').value, def.fill), text: mailHex(g('#ml_text').value, def.text) };
     var out = {}; if (!st.logo) out.logo = false; if (st.font !== def.font) out.font = st.font; if (st.fill.toLowerCase() !== def.fill.toLowerCase()) out.fill = st.fill; if (st.text.toLowerCase() !== def.text.toLowerCase()) out.text = st.text; m.fields.style = out; }
@@ -233,7 +292,7 @@ function mailData(m, forSend) {
   var e = byId('ed_events', m.event_id) || S.ev, o = org() || {};
   return { org: { name: o.name, logo: forSend && m._logo ? m._logo : o.logo, address: o.address, email: o.email, phone: o.phone, website: o.website }, ev: mailEvData(e),
     subject: m.subject, headline: m.fields.headline, message: m.fields.message, button: m.fields.button, url: mailLink(e, m.fields.link || 'r'), photos: m.fields.photos || [],
-    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: m.fields.style || {}, month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
+    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: m.fields.style || {}, parts: mailParts(m.fields), top: m.fields.top || 'band', note: m.fields.note || '', collage: m.template === 'custom' ? (forSend && m._collage ? m._collage : mailCollageNow(m)) : '', month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
 }
 function mailPreviewHtml(m) {
   var me = myMember(), first = String(me.name || 'Friend').split(' ')[0];
@@ -289,6 +348,11 @@ function mailSheet() {
     '<div class="fld half"><label for="ml_button2">Second Button Says</label><input class="inp" id="ml_button2" maxlength="40" value="' + esc(m.fields.button2 || '') + '" placeholder="Sign Up To Serve"></div>' +
     '<div class="fld half"><label for="ml_link2">Second Button Opens</label><select class="inp" id="ml_link2"><option value="">No Second Button</option>' + MAIL_LINKS.map(function (l) { return '<option value="' + l[0] + '"' + (m.fields.link2 === l[0] ? ' selected' : '') + '>' + esc(l[1]) + '</option>'; }).join('') + '</select></div>' +
     '<div class="fld"><label class="cbx"><input type="checkbox" id="ml_qr"' + (m.fields.qr ? ' checked' : '') + '><span>Add A QR Code For Each Button</span></label><span class="hint">Good for an email that gets printed or shown on a screen. People scan it to open the same page.</span></div>' +
+    (m.template === 'custom' ? '<fieldset class="fld"><legend>Parts And Their Order</legend><div class="mailparts">' + mailParts(m.fields).map(function (p, i, a) { var nm = MAIL_PARTS.find(function (x) { return x[0] === p[0]; })[1];
+      return '<div class="mpart' + (p[1] ? ' on' : '') + '"><button type="button" class="mpart-t" data-a="mail-part" data-id="' + p[0] + '" role="switch" aria-checked="' + p[1] + '"><span class="box" aria-hidden="true">' + (p[1] ? IC.check : '') + '</span><b>' + nm + '</b></button><button type="button" class="mpart-m up" data-a="mail-part-mv" data-id="' + p[0] + ':-1" aria-label="Move ' + nm + ' up"' + (i ? '' : ' disabled') + '>' + IC.down + '</button><button type="button" class="mpart-m" data-a="mail-part-mv" data-id="' + p[0] + ':1" aria-label="Move ' + nm + ' down"' + (i < a.length - 1 ? '' : ' disabled') + '>' + IC.down + '</button></div>'; }).join('') + '</div><span class="hint">Tick the parts you want. The arrows change the order they appear in.</span></fieldset>' +
+      '<div class="fld"><label for="ml_note">Closing Note</label><textarea class="inp" id="ml_note" rows="3" maxlength="2000" placeholder="A last word, a verse, or how to reach you.">' + esc(m.fields.note || '') + '</textarea></div>' +
+      '<div class="fld half"><label for="ml_top">Top Of The Email</label><select class="inp" id="ml_top" data-mail-redraw>' + MAIL_TOPS.map(function (l) { return '<option value="' + l[0] + '"' + ((m.fields.top || 'band') === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld half"><label for="ml_collage">Collage Arrangement</label><select class="inp" id="ml_collage" data-mail-redraw>' + MAIL_COLLAGE.map(function (l) { return '<option value="' + l[0] + '"' + ((m.fields.collage || 'grid') === l[0] ? ' selected' : '') + '>' + l[1] + '</option>'; }).join('') + '</select></div>' : '') +
     (function () { var st = mailStyle(m.fields.style), warn = mailStyleWarn(m.fields.style); return '<fieldset class="fld maillook"><legend>Look</legend><div class="lookgrid">' +
       '<label class="cbx"><input type="checkbox" id="ml_logo"' + (st.logo ? ' checked' : '') + '><span>Show Our Logo</span></label>' +
       '<div><label for="ml_font">Heading Font</label><select class="inp" id="ml_font">' + MAIL_FONTS.map(function (f) { return '<option value="' + f[0] + '"' + (st.font === f[0] ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select></div>' +
@@ -296,14 +360,15 @@ function mailSheet() {
       '<div><label for="ml_text">Text Color</label><input class="inp colorinp" type="color" id="ml_text" value="' + esc(st.text) + '"></div></div>' +
       (warn ? '<p class="mailnote" role="status">' + esc(warn) + '</p>' : '') +
       '<span class="hint">Fill is the color of the top band and the buttons. Words on it turn light or dark on their own so they stay readable. <button type="button" class="link inline" data-a="mail-look-reset">Back To Our Colors</button></span></fieldset>'; })() +
-    '<fieldset class="fld"><legend>Photos (Up To 3)</legend><div class="mailphotos">' + ph.map(function (u, i) { return '<span class="mph"><img src="' + esc(u) + '" alt="Photo ' + (i + 1) + '"><button type="button" class="mph-x" data-a="mail-photo-x" data-id="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + IC.close + '</button></span>'; }).join('') +
-      (ph.length < 3 ? '<label class="mph add">' + IC.plus + '<span>Add</span><input type="file" accept="image/*" data-mail-photo hidden></label>' : '') + '</div><span class="hint">Last year’s photos work well. The first one is the large photo in Photo Story.</span></fieldset>' +
+    '<fieldset class="fld"><legend>Photos (Up To ' + mailMaxPhotos(m) + ')</legend><div class="mailphotos">' + ph.slice(0, mailMaxPhotos(m)).map(function (u, i) { return '<span class="mph"><img src="' + esc(u) + '" alt="Photo ' + (i + 1) + '"><button type="button" class="mph-x" data-a="mail-photo-x" data-id="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + IC.close + '</button></span>'; }).join('') +
+      (ph.length < mailMaxPhotos(m) ? '<label class="mph add">' + IC.plus + '<span>Add</span><input type="file" accept="image/*" data-mail-photo hidden></label>' : '') + '</div>' + (m.template === 'custom' && mailCollageNow(m) ? '<img class="collageprev" src="' + mailCollageNow(m) + '" alt="How the collage will look">' : '') + '<span class="hint">' + (m.template === 'custom' ? 'Up to six photos, arranged as one collage. The first photo is the large one.' : 'Last year’s photos work well. The first one is the large photo in Photo Story.') + '</span></fieldset>' +
     '<div class="fld"><label>Send To</label><button type="button" class="sendto" data-a="mail-view" data-id="pick"><span class="st-main"><b>' + (picked.length ? esc(plural(picked.length, 'person', 'people')) : 'Choose who gets this') + '</b><span>' + (picked.length ? esc(picked.slice(0, 3).map(function (r) { return r.name; }).join(', ') + (picked.length > 3 ? ' and ' + (picked.length - 3) + ' more' : '')) : 'Pick one person, a few, a whole group, or everyone.') + '</span></span>' + IC.down + '</button></div></div>' +
     (S.mailNote ? '<p class="mailnote" role="status">' + esc(S.mailNote) + '</p>' : '') +
     '<div class="acts mailacts">' + (m.id ? '<button class="btn ghost" data-a="mail-del">Delete</button>' : '') + '<span class="grow"></span><button class="btn plain" data-a="mail-view" data-id="preview">Preview</button><button class="btn plain" data-a="mail-test">Send Me A Test</button><button class="btn" data-save data-a="mail-send">Send…</button></div>' +
     '<p class="small muted" style="margin-top:8px"><button class="link inline" data-a="mail-save">Save as a draft</button> to finish later.</p>';
 }
-function mailOpen(m) { S.mail = m; S.mailView = m.status === 'sent' ? 'sent' : 'edit'; S.mailNote = ''; var pool0 = mailPool(byId('ed_events', m.event_id) || S.ev); S.mailSel = mailSelLoad(m, pool0); S.mailWide = pool0.some(function (r) { return S.mailSel[r.email] && !mailCore(r); }); openSheet(mailSheet, null); }
+function mailOpen(m) { S.mail = m; S.mailView = m.status === 'sent' ? 'sent' : 'edit'; S.mailNote = ''; var pool0 = mailPool(byId('ed_events', m.event_id) || S.ev); S.mailSel = mailSelLoad(m, pool0); S.mailWide = pool0.some(function (r) { return S.mailSel[r.email] && !mailCore(r); }); openSheet(mailSheet, null); mailCollageDraw(); }
+function mailCollageDraw() { var m = S.mail; if (!m || m.template !== 'custom' || !(m.fields.photos || []).length || mailCollageNow(m)) return Promise.resolve(); return mailCollage(m).then(function () { if (S.mail === m && S.sheet) redrawSheet(); }); }
 function mailNew(tpl) {
   var e = S.ev, d = mailDefaults(tpl || 'invite', e);
   return { id: null, org_id: org().id, event_id: e.id, template: tpl || 'invite', subject: d.subject, fields: { headline: d.headline, message: d.message, button: d.button, link: d.link, photos: [], to: [] }, audience: '', status: 'draft' };
@@ -326,7 +391,16 @@ function mailSaveDraft(quiet) {
   return DB.save('ed_mailings', mailRow(m)).then(function (r) { put('ed_mailings', r); m.id = r.id; if (!quiet) toast('Draft saved'); return r; });
 }
 // Emails can't show pictures that live inside the app, so the logo (and photos) are put where an email can load them.
-function mailHosted(m) { return mailHostLogo(m).then(function () { return mailHostQr(m); }); }
+function mailHosted(m) { return mailHostLogo(m).then(function () { return mailHostQr(m); }).then(function () { return mailHostCollage(m); }); }
+function mailHostCollage(m) {
+  m._collage = ''; if (m.template !== 'custom' || !(m.fields.photos || []).length || !mailParts(m.fields).some(function (p) { return p[0] === 'collage' && p[1]; })) return Promise.resolve();
+  var key = mailCollageKey(m);
+  return mailCollage(m).then(function (data) {
+    if (!data) return; if (DB.mode !== 'cloud') { m._collage = data; return; }
+    if (S.mailColUrl && S.mailColUrl.key === key) { m._collage = S.mailColUrl.url; return; }
+    return fetch(data).then(function (r) { return r.blob(); }).then(function (b) { return DB.upload(org().id + '/collage-' + uuid() + '.jpg', b); }).then(function (u) { S.mailColUrl = { key: key, url: u }; m._collage = u; });
+  });
+}
 function mailHostQr(m) {
   m._qr = {}; if (!m.fields.qr) return Promise.resolve();
   var e = byId('ed_events', m.event_id) || S.ev, ks = [m.fields.button ? m.fields.link || 'r' : '', m.fields.button2 ? m.fields.link2 : ''].filter(function (k, i, a) { return k && a.indexOf(k) === i; });
@@ -358,7 +432,7 @@ var MAIL_ACTIONS = {
     // keep anything the person rewrote; swap only the words that were still the starting text
     if (m.subject === was.subject) m.subject = now.subject;
     ['headline', 'message', 'button', 'link'].forEach(function (k) { if (m.fields[k] === was[k]) m.fields[k] = now[k]; });
-    m.template = id; redrawSheet();
+    m.template = id; redrawSheet(); mailCollageDraw();
   },
   'mail-view': function (t, id) { mailRead(); S.mailView = id === 'edit' && S.mail.status === 'sent' ? 'sent' : id; S.sheet.err = ''; redrawSheet(); },
   'mail-pick-all': function () { var pool = mailShown(mailPool(byId('ed_events', S.mail.event_id) || S.ev)), all = pool.every(function (r) { return S.mailSel[r.email]; }); pool.forEach(function (r) { if (all) delete S.mailSel[r.email]; else S.mailSel[r.email] = 1; }); redrawSheet(); },
@@ -372,7 +446,9 @@ var MAIL_ACTIONS = {
     var g = mailShown(mailPool(byId('ed_events', S.mail.event_id) || S.ev)).filter(function (r) { return r.tags.indexOf(tag) >= 0; }), on = g.every(function (r) { return S.mailSel[r.email]; });
     g.forEach(function (r) { if (on) delete S.mailSel[r.email]; else S.mailSel[r.email] = 1; }); redrawSheet();
   },
-  'mail-photo-x': function (t, id) { mailRead(); S.mail.fields.photos.splice(+id, 1); redrawSheet(); },
+  'mail-photo-x': function (t, id) { mailRead(); S.mail.fields.photos.splice(+id, 1); redrawSheet(); mailCollageDraw(); },
+  'mail-part': function (t, id) { mailRead(); var l = mailParts(S.mail.fields); l.forEach(function (p) { if (p[0] === id) p[1] = !p[1]; }); mailPartsSave(S.mail.fields, l); redrawSheet(); },
+  'mail-part-mv': function (t, id) { mailRead(); var a = String(id).split(':'), l = mailParts(S.mail.fields), i = l.findIndex(function (p) { return p[0] === a[0]; }), j = i + (+a[1]); if (i < 0 || j < 0 || j >= l.length) return; var x = l[i]; l[i] = l[j]; l[j] = x; mailPartsSave(S.mail.fields, l); redrawSheet(); },
   'mail-save': function () { mailRead(); busy(mailSaveDraft(true), 'Draft saved').then(function () { render(); }).catch(function () {}); },
   'mail-del': function () {
     var m = S.mail; if (!m.id) { closeSheet(); return; }
@@ -410,6 +486,7 @@ var MAIL_ACTIONS = {
 };
 function total0(m) { return (((m || {}).fields || {}).stats || {}).sent || 0; }
 
+document.addEventListener('change', function (ev) { var t = ev.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-mail-redraw') || !S.mail) return; mailRead(); redrawSheet(); mailCollageDraw(); });
 // Adding a photo: shrink it on the phone first, then (when signed in) put it where an email can load it.
 document.addEventListener('change', function (ev) {
   var t = ev.target; if (!t || !t.hasAttribute || !t.hasAttribute('data-mail-photo') || !t.files || !t.files[0] || !S.mail) return;
@@ -422,7 +499,7 @@ document.addEventListener('change', function (ev) {
       var max = 1200, s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      var done = function (url) { S.mail.fields.photos = (S.mail.fields.photos || []).concat([url]).slice(0, 3); mailBusy(false, ''); };
+      var done = function (url) { S.mail.fields.photos = (S.mail.fields.photos || []).concat([url]).slice(0, mailMaxPhotos(S.mail)); mailBusy(false, ''); mailCollageDraw(); };
       if (DB.mode !== 'cloud') { done(c.toDataURL('image/jpeg', 0.8)); return; }
       mailBusy(true, 'Adding photo…');
       c.toBlob(function (b) { DB.upload(org().id + '/' + uuid() + '.jpg', b).then(done, function (e) { mailBusy(false, ''); sheetErr('That photo didn’t upload. ' + errMsg(e)); }); }, 'image/jpeg', 0.82);
