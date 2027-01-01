@@ -90,32 +90,74 @@ function goalCard(e) {
   return '<button class="goal' + (short ? '' : ' met') + '" data-a="set-goal"><div class="g-top"><div><div class="g-k">Volunteer Goal</div><div class="g-v"><b>' + n + '</b> of ' + g + '</div></div><div class="g-side">' + (short ? '<b>' + short + '</b> still needed' : 'Goal met') + '</div></div><div class="cd-bar"><i style="width:' + pct + '%"></i></div></button>';
 }
 function attendingView(e) {
-  var its = evRows('ed_items').filter(function (i) { return i.kind === 'attend'; }), f = fill('attend'), people = 0, here = 0;
-  its.forEach(function (i) { signups(i.id).forEach(function (s) { people += 1; if (s.checked_in_at) here += (s.party || 1); }); });
-  return shareBar('r') + (its.length ? '<div class="stats three">' + stat('Coming', f.have) + stat('RSVPs', people) + stat('Checked In', here) + '</div>' : '') +
+  var its = evRows('ed_items').filter(function (i) { return i.kind === 'attend'; }), yes = 0, maybe = 0, no = 0;
+  its.forEach(function (i) { signups(i.id).forEach(function (s) { var a = ansOf(s), n = s.party || 1; if (a === 'yes') yes += n; else if (a === 'maybe') maybe += n; else no += 1; }); });
+  return shareBar('r') + (its.length ? '<div class="stats three">' + stat('Coming', yes, true) + stat('Maybe', maybe) + stat('Not Coming', no) + '</div>' : '') +
     signupBlock('attend', 'Who’s Coming', 'Add Service') +
     (its.length ? '' : '<p class="small muted">Add each service or night people can RSVP for, with how many seats you have. Guests RSVP with the link above.</p>');
 }
+/* Front door check-in. A greeter types a name or phone number, confirms how many came, and taps Check In.
+   Someone who is not on the list is added as a walk-up, and lands on their one contact like any other sign-up. */
 function checkinView(e) {
   var its0 = evRows('ed_items').filter(function (i) { return i.kind === 'attend' || i.kind === 'serve'; }), days = [];
   its0.forEach(function (i) { var d = i.on_date || ''; if (days.indexOf(d) < 0) days.push(d); }); days.sort();
   if (!days.length) return '<div class="empty card">Add RSVP services under Guests, or volunteer spots under Volunteers, then check people in here.</div>';
   var day = S.sub.ciDay != null && days.indexOf(S.sub.ciDay) >= 0 ? S.sub.ciDay : (days.indexOf(TODAY) >= 0 ? TODAY : days.find(function (d) { return d >= TODAY; }) || days[0]);
   S.sub.ciDay = day;
-  var its = its0.filter(function (i) { return (i.on_date || '') === day; }), all = 0, here = 0;
+  var its = its0.filter(function (i) { return (i.on_date || '') === day; }), all = 0, here = 0, q = String(S.ciQ || '').toLowerCase().trim(), qd = q.replace(/\D/g, ''), shown = 0;
+  var hit = function (s) { return !q || s.name.toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && String(s.phone || '').replace(/\D/g, '').indexOf(qd) >= 0) || String(s.email || '').toLowerCase().indexOf(q) >= 0; };
   function block(kind, label) {
     var list = its.filter(function (i) { return i.kind === kind; }); if (!list.length) return '';
-    return secHead(label) + list.map(function (i) {
+    var out = list.map(function (i) {
       var su = signups(i.id).slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
-      su.forEach(function (s) { var n = kind === 'attend' ? (s.party || 1) : 1; all += n; if (s.checked_in_at) here += n; });
-      return '<div class="grouplbl">' + esc(i.title) + '</div>' + listBox(su.map(function (s) {
-        return '<div class="row">' + ck(!!s.checked_in_at, 'checkin', s.id, 'Checked in') + '<div class="main"><div class="t">' + esc(s.name) + '</div><div class="s">' + esc([kind === 'attend' && (s.party || 1) > 1 ? 'Party of ' + s.party : '', s.phone || s.email].filter(Boolean).join(' · ')) + '</div></div>' + (kind === 'attend' && num(i.fee) > 0 && !s.paid ? '<button class="link" data-a="pay-signup" data-id="' + s.id + '">Owes ' + money(num(i.fee) * (s.party || 1)) + '</button>' : '') + (s.checked_in_at ? pill('Here', 'green') : '') + '</div>';
+      su.forEach(function (s) { var n = kind === 'attend' ? (s.party || 1) : 1; if (kind !== 'attend' || ansOf(s) === 'yes' || s.checked_in_at) all += n; if (s.checked_in_at) here += n; });
+      var vis = su.filter(hit); shown += vis.length; if (q && !vis.length) return '';
+      return '<div class="grouplbl">' + esc(i.title) + '</div>' + listBox(vis.map(function (s) {
+        var att = kind === 'attend', a = ansOf(s);
+        return '<div class="row">' + ck(!!s.checked_in_at, att && !s.checked_in_at ? 'checkin-ask' : 'checkin', s.id, 'Checked in') + '<button class="main" data-a="' + (att ? 'checkin-ask' : 'checkin') + '" data-id="' + s.id + '"><div class="t">' + esc(s.name) + (att && a !== 'yes' && !s.checked_in_at ? ' ' + pill(a === 'maybe' ? 'Maybe' : 'Said No', a === 'maybe' ? 'amber' : '') : '') + '</div><div class="s">' + esc([att ? 'Party of ' + (s.party || 1) : '', fmtPhone(s.phone) || s.email].filter(Boolean).join(' · ')) + '</div></button>' + (att && num(i.fee) > 0 && !s.paid ? '<button class="link" data-a="pay-signup" data-id="' + s.id + '">Owes ' + money(num(i.fee) * (s.party || 1)) + '</button>' : '') + (s.checked_in_at ? pill('Here', 'green') : '') + '</div>';
       }), 'No one yet.');
     }).join('');
+    return out ? secHead(label) + out : '';
   }
-  var body = block('attend', 'Guests') + block('serve', 'Volunteers');
-  return '<div class="toolbar"><label class="sr" for="ci_day">Day</label><select class="inp sm" id="ci_day" data-change="ci-day">' + days.map(function (d) { return '<option value="' + d + '"' + (d === day ? ' selected' : '') + '>' + esc(d ? fmtLong(d) : 'No Date') + '</option>'; }).join('') + '</select></div>' +
-    '<div class="stats">' + stat('Expected', all) + stat('Checked In', here, true) + stat('Not Here Yet', Math.max(0, all - here)) + '</div>' + body;
+  var body = block('attend', 'Guests') + block('serve', 'Volunteers'), canWalk = its.some(function (i) { return i.kind === 'attend'; });
+  return '<div class="toolbar ci-tools"><label class="search">' + IC.search + '<input id="ci_q" type="search" placeholder="Name or phone number" value="' + esc(S.ciQ || '') + '" data-input="ci-q" aria-label="Find someone" autocomplete="off"></label>' +
+    '<div class="filters"><label class="sr" for="ci_day">Day</label><select class="inp sm" id="ci_day" data-change="ci-day">' + days.map(function (d) { return '<option value="' + d + '"' + (d === day ? ' selected' : '') + '>' + esc(d ? fmtLong(d) : 'No Date') + '</option>'; }).join('') + '</select>' +
+    (canWalk ? '<button class="btn sm" data-a="walkup">' + IC.plus + ' Add Walk-Up</button>' : '') + '</div></div>' +
+    '<div class="stats">' + stat('Expected', all) + stat('Checked In', here, true) + stat('Not Here Yet', Math.max(0, all - here)) + '</div>' +
+    (q && !shown ? '<div class="empty card">No one matches “' + esc(S.ciQ) + '”.' + (canWalk ? ' <button class="link" data-a="walkup">Add them as a walk-up</button>' : '') + '</div>' : body);
+}
+// Confirm how many actually came, then check the party in.
+function checkinAsk(id) {
+  var s = byId('ed_signups', id); if (!s) return;
+  if (s.checked_in_at) { toast(s.name + ' is already checked in. Tap the check mark to undo.'); return; }
+  var it = byId('ed_items', s.item_id), said = s.party || 1;
+  openSheet(function () {
+    return '<h3>' + esc(s.name) + '</h3><p class="lead">' + esc([it ? it.title : '', ansOf(s) === 'maybe' ? 'Answered maybe' : ansOf(s) === 'no' ? 'Answered no' : '', fmtPhone(s.phone)].filter(Boolean).join(' · ')) + '</p>' +
+      '<div class="fgrid"><div class="fld full"><label for="ci_party">How Many Are Here?</label><div class="partyrow"><button type="button" class="btn plain" data-a="ci-step" data-v="-1" aria-label="One fewer">−</button><input class="inp" id="ci_party" type="number" inputmode="numeric" min="1" max="50" value="' + said + '"><button type="button" class="btn plain" data-a="ci-step" data-v="1" aria-label="One more">+</button></div><span class="hint">They said ' + said + ' when they signed up. Change it if that is different today.</span></div></div>' +
+      '<div class="acts"><span class="grow"></span><button class="btn plain" data-a="close">Cancel</button><button class="btn" data-save data-a="sheet-save">Check In</button></div>';
+  }, function () {
+    var n = Math.max(1, Math.min(50, parseInt($('#ci_party').value, 10) || 1)), v = Object.assign({}, s, { party: n, checked_in_at: new Date().toISOString() });
+    return busy(DB.save('ed_signups', v), s.name + ' checked in').then(function (x) { put('ed_signups', x && x.id ? x : v); S.ciQ = ''; closeSheet(); render(); buzz(); });
+  });
+}
+function walkupSheet() {
+  var day = S.sub.ciDay || '', its = evRows('ed_items').filter(function (i) { return i.kind === 'attend' && (i.on_date || '') === day; }); if (!its.length) return;
+  var q = String(S.ciQ || '').trim(), isNum = /^[\d\s().+-]{7,}$/.test(q);
+  openSheet(function () {
+    return '<h3>Add A Walk-Up</h3><p class="lead">For someone who is here and not on the list. They are checked in right away.</p><div class="fgrid">' +
+      (its.length > 1 ? '<div class="fld full"><label for="wu_item">Service</label><select class="inp" id="wu_item">' + its.map(function (i) { return '<option value="' + i.id + '">' + esc(i.title + (i.time_label ? ' · ' + i.time_label : '')) + '</option>'; }).join('') + '</select></div>' : '') +
+      '<div class="fld full"><label for="wu_name">Name</label><input class="inp" id="wu_name" maxlength="80" autocomplete="off" value="' + esc(isNum ? '' : q) + '"></div>' +
+      '<div class="fld"><label for="wu_phone">Phone</label><input class="inp" id="wu_phone" type="tel" maxlength="20" autocomplete="off" value="' + esc(isNum ? fmtPhone(q) : '') + '" placeholder="(555) 555-0100"></div>' +
+      '<div class="fld"><label for="wu_party">How Many Are Here?</label><input class="inp" id="wu_party" type="number" inputmode="numeric" min="1" max="50" value="1"></div>' +
+      '<div class="fld full"><label for="wu_email">Email <span class="muted">(optional)</span></label><input class="inp" id="wu_email" type="email" maxlength="120" autocomplete="off"></div>' +
+      '<div class="fld full"><label class="cbx"><input type="checkbox" id="wu_ok"><span>They would like to hear about future events</span></label><span class="hint">Ask first. Leave it unticked if they say no or you did not ask.</span></div>' +
+      '</div>' + sheetFoot(false, 'Check In');
+  }, function () {
+    var name = $('#wu_name').value.trim(), it = its.length > 1 ? byId('ed_items', $('#wu_item').value) : its[0];
+    if (!name) { sheetErr('Add their name.'); return; }
+    var v = { event_id: S.ev.id, item_id: it.id, name: name, phone: fmtPhone($('#wu_phone').value), email: $('#wu_email').value.trim().toLowerCase(), note: 'Walk-up', party: Math.max(1, Math.min(50, parseInt($('#wu_party').value, 10) || 1)), consent: $('#wu_ok').checked, answer: 'yes', checked_in_at: new Date().toISOString() };
+    return busy(DB.save('ed_signups', v), name + ' checked in').then(function (x) { put('ed_signups', x); S.ciQ = ''; closeSheet(); render(); buzz(); if (DB.mode === 'cloud' && (v.phone || v.email)) DB.list('ed_people', 'org_id', org().id).then(function (p) { S.db.ed_people = p; }, function () {}); });
+  });
 }
 function setlistsView() {
   var sets = evRows('ed_setlists').sort(function (a, b) { return String(a.on_date || '').localeCompare(String(b.on_date || '')); });
@@ -386,7 +428,7 @@ function debriefCard0(e, over) {
     '<div class="card notes">' + (e.debrief ? esc(e.debrief) : '<span class="muted">What worked, what didn’t, what to change. These stay with the event when you choose Start Next Year.</span>') + '</div>';
 }
 function signups(itemId) { return T('ed_signups').filter(function (s) { return s.item_id === itemId; }); }
-function taken(i) { return signups(i.id).reduce(function (n, s) { return n + (i.kind === 'attend' ? (s.party || 1) : 1); }, 0); }
+function taken(i) { return signups(i.id).reduce(function (n, s) { return n + (i.kind === 'attend' ? (ansOf(s) === 'yes' ? (s.party || 1) : 0) : 1); }, 0); }
 function fill(kind) { var need = 0, have = 0; evRows('ed_items').filter(function (i) { return i.kind === kind; }).forEach(function (i) { need += i.needed; have += Math.min(i.needed, taken(i)); }); return { need: need, have: have }; }
 
 /* ---------- calendar */
@@ -439,7 +481,7 @@ function signupBlock(kind, title, addLabel) {
           (gaps.length ? '<div class="bgwarn">' + IC.warn + '<span><b>Not cleared:</b> ' + gaps.map(function (g) { return '<button class="link inline" data-a="' + (g.p ? 'dir-edit" data-t="ed_people" data-id="' + g.p.id : 'bg-add" data-id="' + g.s.id) + '">' + esc(g.s.name) + '</button> (' + esc(g.why) + ')'; }).join(', ') + '</span></div>' : '') +
           (su.length && (S.openSlots || {})[i.id] ? '<div class="list inner">' + su.map(function (s) {
             var owes = att && num(i.fee) > 0, inDir = personForSignup(s);
-            return '<div class="row"><button class="main" data-a="edit-signup" data-id="' + s.id + '"><div class="t">' + esc(s.name) + (s.checked_in_at ? ' ' + pill('Here', 'green') : '') + (owes ? ' ' + pill(s.paid ? 'Paid' : 'Owes ' + money(num(i.fee) * (s.party || 1)), s.paid ? 'green' : 'amber') : '') + '</div><div class="s">' + esc([att && (s.party || 1) > 1 ? 'Party of ' + s.party : '', s.phone, s.email, s.note, inDir ? 'In Contacts' : '', s.consent ? 'Okay to contact' : ''].filter(Boolean).join(' · ')) + '</div></button>' +
+            return '<div class="row"><button class="main" data-a="edit-signup" data-id="' + s.id + '"><div class="t">' + esc(s.name) + (att && ansOf(s) !== 'yes' ? ' ' + pill(ansOf(s) === 'maybe' ? 'Maybe' : 'Not Coming', ansOf(s) === 'maybe' ? 'amber' : '') : '') + (s.checked_in_at ? ' ' + pill('Here', 'green') : '') + (owes ? ' ' + pill(s.paid ? 'Paid' : 'Owes ' + money(num(i.fee) * (s.party || 1)), s.paid ? 'green' : 'amber') : '') + '</div><div class="s">' + esc([att && (s.party || 1) > 1 ? 'Party of ' + s.party : '', s.phone, s.email, s.note, inDir ? 'In Contacts' : '', s.consent ? 'Okay to contact' : ''].filter(Boolean).join(' · ')) + '</div></button>' +
               (owes && !s.paid ? '<button class="link" data-a="pay-signup" data-id="' + s.id + '">Mark Paid</button>' : '') + (s.phone ? '<button class="link" data-a="text-from" data-v="' + esc(s.phone) + '" data-id="' + esc(s.name) + '">Text</button>' : '') + '<button class="link quiet" data-a="del-signup" data-id="' + s.id + '">Remove</button></div>';
           }).join('') + '</div>' : '') + '<div class="slot-foot">' + (su.length ? '<button class="btn sm plain" data-a="slot-open" data-id="' + i.id + '">' + ((S.openSlots || {})[i.id] ? 'Hide Names' : 'Show ' + plural(su.length, att ? 'RSVP' : 'Name')) + '</button>' : '') + (open > 0 ? '<button class="btn sm ghost" data-a="add-signup" data-id="' + i.id + '">' + IC.plus + (att ? ' Add RSVP' : i.kind === 'meal' ? ' Add Dish' : ' Add Volunteer') + '</button>' : '') + '</div>' + '</div>';
       }).join('');

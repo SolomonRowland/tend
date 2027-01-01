@@ -1,4 +1,4 @@
--- Table & Task database (version 34).
+-- Table & Task database (version 35).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -791,7 +791,7 @@ begin
       select jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'title', i.title, 'on_date', i.on_date,
         'time_label', i.time_label, 'needed', i.needed, 'notes', i.notes, 'needs_check', i.needs_check, 'fee', i.fee,
         'taken', coalesce((select case when i.kind = 'attend' then sum(s.party) else count(*) end
-                           from public.ed_signups s where s.item_id = i.id), 0),
+                           from public.ed_signups s where s.item_id = i.id and coalesce(to_jsonb(s) ->> 'answer', 'yes') = 'yes'), 0),
         'names', case when i.kind = 'attend' then '[]'::jsonb else coalesce((select jsonb_agg(split_part(s.name, ' ', 1) order by s.created_at)
                            from public.ed_signups s where s.item_id = i.id), '[]'::jsonb) end)
         order by i.on_date nulls first, i.sort, i.created_at)
@@ -802,9 +802,17 @@ end $$;
 
 drop function if exists public.ed_sign(text, uuid, text, text, text, text);
 drop function if exists public.ed_sign(text, uuid, text, text, text, text, int);
-create or replace function public.ed_sign(p_slug text, p_item uuid, p_name text, p_phone text, p_email text, p_note text, p_party int default 1, p_consent boolean default false)
+-- version 35: an RSVP carries an answer (yes, maybe or no). Only a yes holds a seat.
+alter table public.ed_signups add column if not exists answer text not null default 'yes';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'ed_signups_answer_chk') then
+    alter table public.ed_signups add constraint ed_signups_answer_chk check (answer in ('yes', 'maybe', 'no'));
+  end if;
+end $$;
+drop function if exists public.ed_sign(text, uuid, text, text, text, text, int, boolean);
+create or replace function public.ed_sign(p_slug text, p_item uuid, p_name text, p_phone text, p_email text, p_note text, p_party int default 1, p_consent boolean default false, p_answer text default 'yes')
 returns text language plpgsql security definer set search_path = public as $$
-declare ev public.ed_events; it public.ed_items; taken int; tok text; pty int;
+declare ev public.ed_events; it public.ed_items; taken int; tok text; pty int; ans text;
   nm text := ed_clip(p_name, 80); ph text := ed_clip(p_phone, 40); em text := lower(ed_clip(p_email, 120));
 begin
   select * into ev from public.ed_events where slug = lower(trim(p_slug));
@@ -814,6 +822,7 @@ begin
   if it.id is null then raise exception 'That spot was removed. Refresh the page.'; end if;
   if nm = '' then raise exception 'Please add your name.'; end if;
   if ph = '' and em = '' then raise exception 'Please add a phone number or email so the team can reach you.'; end if;
+  ans := case when it.kind = 'attend' and lower(coalesce(p_answer, 'yes')) in ('maybe', 'no') then lower(p_answer) else 'yes' end;
   if exists (select 1 from public.ed_signups where item_id = it.id and lower(name) = lower(nm)
              and ((ph <> '' and phone = ph) or (em <> '' and email = em))) then
     raise exception 'You are already signed up for this one.';
@@ -822,14 +831,14 @@ begin
     raise exception 'Lots of sign-ups are coming in. Please try again in a minute.';
   end if;
   pty := case when it.kind = 'attend' then least(greatest(coalesce(p_party, 1), 1), 50) else 1 end;
-  select coalesce(sum(party), 0) into taken from public.ed_signups where item_id = it.id;
+  select coalesce(sum(party), 0) into taken from public.ed_signups where item_id = it.id and answer = 'yes';
   if it.kind <> 'attend' then select count(*) into taken from public.ed_signups where item_id = it.id; end if;
-  if taken + pty > it.needed then
+  if ans = 'yes' and taken + pty > it.needed then
     if it.kind = 'attend' and taken < it.needed then raise exception 'Only % seats are left for this one.', it.needed - taken; end if;
     raise exception 'That one just filled up. Please pick another.';
   end if;
-  insert into public.ed_signups (event_id, item_id, name, phone, email, note, party, consent)
-    values (ev.id, it.id, nm, ph, em, ed_clip(p_note, 300), pty, coalesce(p_consent, false)) returning token into tok;
+  insert into public.ed_signups (event_id, item_id, name, phone, email, note, party, consent, answer)
+    values (ev.id, it.id, nm, ph, em, ed_clip(p_note, 300), pty, coalesce(p_consent, false), ans) returning token into tok;
   return tok;
 end $$;
 
@@ -958,12 +967,12 @@ grant select, insert, update, delete on public.ed_people, public.ed_vendors, pub
 revoke all on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_is_admin(uuid), public.ed_set_role(uuid, uuid, text), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
   public.ed_create_org(text, text), public.ed_create_invite(uuid, text, uuid, boolean), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
   public.ed_renew_event(uuid, date, date, jsonb), public.ed_copy_event(uuid, text, date),
-  public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean), public.ed_unsign(text), public.ed_mine(text[]),
+  public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean, text), public.ed_unsign(text), public.ed_mine(text[]),
   public.ed_connect(text, text, text, text, text[], text), public.ed_checkin(text, text) from public;
 grant execute on function public.ed_is_member(uuid), public.ed_is_owner(uuid), public.ed_is_admin(uuid), public.ed_set_role(uuid, uuid, text), public.ed_can_event(uuid), public.ed_same_org(uuid, text, uuid),
   public.ed_create_org(text, text), public.ed_create_invite(uuid, text, uuid, boolean), public.ed_accept_invite(text, text), public.ed_remove_member(uuid, uuid),
   public.ed_renew_event(uuid, date, date, jsonb), public.ed_copy_event(uuid, text, date) to authenticated;
-grant execute on function public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean), public.ed_unsign(text),
+grant execute on function public.ed_public(text), public.ed_sign(text, uuid, text, text, text, text, int, boolean, text), public.ed_unsign(text),
   public.ed_mine(text[]), public.ed_connect(text, text, text, text, text[], text), public.ed_checkin(text, text) to anon, authenticated;
 
 -- ============================================================ version 9: prayer

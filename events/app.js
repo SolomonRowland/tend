@@ -18,6 +18,7 @@ document.addEventListener('change', function (ev) {
 document.addEventListener('input', function (ev) {
   if (S.sheet && S.sheet.save && ev.target.closest && ev.target.closest('#layer .sheet') && !ev.target.matches('[type=search]')) S.sheet.dirty = true;
   var k = ev.target.getAttribute('data-input');
+  if (k === 'ci-q') { S.ciQ = ev.target.value; var cp = ev.target.selectionStart; render(); var ce = $('#ci_q'); if (ce) { ce.focus(); try { ce.setSelectionRange(cp, cp); } catch (e) {} } }
   if (k === 'dir-q') { S.dirQ = ev.target.value; var pos = ev.target.selectionStart; render(); var el = $('#dir_q'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } }
   if (k === 'help-q') { var hq = ev.target.value.trim().toLowerCase(), anyH = false, root = ev.target.closest('main, .sheet') || document;
     $$('.helpgrp', root).forEach(function (g) { var vis = 0; $$('.helprow', g).forEach(function (r) { var hit = !hq || hq.split(/\s+/).every(function (w) { return r.getAttribute('data-name').indexOf(w) >= 0; }); r.hidden = !hit; if (hit) vis++; }); g.hidden = !vis && !!hq && !!g.querySelector('.helprow'); if (vis) anyH = true; });
@@ -219,6 +220,9 @@ var A = {
   'del-signup': function (t, id) { var s = byId('ed_signups', id); ask('Remove ' + s.name + ' from this spot?', 'Remove', function () { return remove('ed_signups', id, 'Removed').then(render); }); },
   'edit-signup': function (t, id) { var s = byId('ed_signups', id), it = s && byId('ed_items', s.item_id); if (!it) return; editRow('ed_signups', s, suFields(it), { title: it.kind === 'attend' ? 'RSVP' : 'Sign-Up', sub: it.title, del: false, view: true }); },
   'pay-signup': function (t, id) { toggle('ed_signups', id, 'paid'); },
+  'checkin-ask': function (t, id) { checkinAsk(id); },
+  walkup: function () { walkupSheet(); },
+  'ci-step': function (t) { var el = $('#ci_party'); if (el) el.value = Math.max(1, Math.min(50, (parseInt(el.value, 10) || 1) + (+t.getAttribute('data-v')))); },
   checkin: function (t, id) { toggle('ed_signups', id, 'checked_in_at', function (r) { return r.checked_in_at ? null : new Date().toISOString(); }); },
   'vols-to-dir': function (t, kind) {
     kind = kind === 'attend' ? 'attend' : 'serve';
@@ -273,9 +277,9 @@ var A = {
     openSheet(function () { return '<h3>' + (it.kind === 'attend' ? 'RSVP' : 'Sign Up') + '</h3><p class="lead">' + esc(it.title + (it.on_date ? ' · ' + fmtLong(it.on_date) : '') + (it.time_label ? ' · ' + it.time_label : '')) + '</p>' + (feeLine(it) ? '<p class="feenote">' + esc(feeLine(it)) + '</p>' : '') + formBody(f, pre) + '<p class="small muted">Add a phone or email so the team can reach you' + (it.kind === 'attend' ? '. ' : ' and send you a reminder the day before. ') + (it.kind === 'attend' ? 'Your name is not shown to others.' : 'Only your first name is shown to others.') + '</p>' + sheetFoot(false, 'Sign Me Up'); },
       function () {
         var v = readForm(f, {});
-        return busy(DB.rpc('ed_sign', { p_slug: S.pubSlug, p_item: id, p_name: v.name, p_phone: v.phone, p_email: v.email, p_note: v.note, p_party: it.kind === 'attend' ? Math.max(1, Math.min(50, v.party || 1)) : 1, p_consent: !!v.consent })).then(function (tok) {
+        return busy(DB.rpc('ed_sign', { p_slug: S.pubSlug, p_item: id, p_name: v.name, p_phone: v.phone, p_email: v.email, p_note: v.note, p_party: it.kind === 'attend' ? Math.max(1, Math.min(50, v.party || 1)) : 1, p_consent: !!v.consent, p_answer: it.kind === 'attend' ? (v.answer || 'yes') : 'yes' })).then(function (tok) {
           lset('ed.guest', JSON.stringify({ name: v.name, phone: v.phone, email: v.email }));
-          lset('ed.tok.' + S.pubSlug, JSON.stringify(S.mine.map(function (m) { return m.token; }).concat([tok]))); closeSheet(); toast(it.kind === 'attend' ? (feeLine(it, v.party) ? 'You’re on the list. ' + feeLine(it, v.party) : 'You’re on the list. See you there!') : 'You’re signed up. Thank you!'); return loadPublic();
+          lset('ed.tok.' + S.pubSlug, JSON.stringify(S.mine.map(function (m) { return m.token; }).concat([tok]))); closeSheet(); toast(it.kind === 'attend' && v.answer === 'no' ? 'Thanks for letting us know.' : it.kind === 'attend' && v.answer === 'maybe' ? 'Got it. We hope you can make it!' : it.kind === 'attend' ? (feeLine(it, v.party) ? 'You’re on the list. ' + feeLine(it, v.party) : 'You’re on the list. See you there!') : 'You’re signed up. Thank you!'); return loadPublic();
         });
       });
   },

@@ -74,7 +74,7 @@ window.ED_HELP = {
       intro: 'Guests RSVP with a link, check in at the door, and anyone who fills out a connection card gets followed up.',
       steps: [
         ['Add the services', 'In the event, tap <b>Contacts</b>, then <b>Guests</b>. Add each night or service people can come to, with how many seats you have.', 'guests-list'],
-        ['Check people in', 'On the day, open <b>Check-In</b>. Pick the day and tick each person as they arrive. Or share the Self Check-In link so people check themselves in by phone number.', 'guests-checkin'],
+        ['Check people in', 'On the day, open <b>Check-In</b> and pick the day. Type a name or phone number, tap the person, set how many came, and tap <b>Check In</b>. Someone who is not on the list: tap <b>Add Walk-Up</b>, enter a name and phone, and tick the box only if they want to hear about future events. Or share the Self Check-In link so people check themselves in by phone number.', 'guests-checkin'],
         ['Connection cards', 'Cards people fill out come into <b>Follow-Up</b>. Mark each one Contacted or Connected, and see who prayed for salvation or wants a visit.', 'guests-cards']
       ],
       see: ['volunteers', 'share']

@@ -54,8 +54,11 @@ function personForSignup(s) {
     T('ed_people').find(function (p) { return p.name.trim().toLowerCase().replace(/\s+/g, ' ') === n; }) || null;
 }
 // The fields on an RSVP or sign-up. Guests see the consent box; the team also sees "paid" when there's a fee.
+var RSVP_ANS = [['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']];
+function ansOf(s) { return s && (s.answer === 'maybe' || s.answer === 'no') ? s.answer : 'yes'; }
 function suFields(it, pub) {
   var f = it.kind === 'attend' ? F.rsvp.slice() : F.signup.map(function (x) { return pub && x.k === 'note' ? Object.assign({}, x, { label: it.kind === 'meal' ? 'What Are You Bringing?' : 'Anything We Should Know?' }) : x; });
+  if (it.kind === 'attend') f.splice(1, 0, { k: 'answer', label: pub ? 'Will You Be There?' : 'Answer', type: 'select', opts: RSVP_ANS, half: true, def: 'yes', viewDef: 'Yes' });
   f.push({ k: 'consent', type: 'check', label: pub ? 'It’s okay to contact me about this and future events' : 'Okay to contact about future events' });
   if (!pub && it.kind === 'attend' && num(it.fee) > 0) f.push({ k: 'paid', type: 'check', label: 'Registration fee paid (' + money(num(it.fee)) + ' each)' });
   return f;

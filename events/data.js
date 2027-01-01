@@ -138,7 +138,7 @@ function DemoDB() {
     var org = T('ed_orgs').find(function (o) { return o.id === ev.org_id; }) || {};
     return { event: { slug: ev.slug, title: ev.title, starts_on: ev.starts_on, ends_on: ev.ends_on, time_label: ev.time_label, place: ev.place, address: ev.address, about: ev.about, contact_line: ev.contact_line, giving_link: ev.giving_link, volunteer_goal: ev.volunteer_goal || 0, volunteer_count: T('ed_signups').filter(function (s) { var i = T('ed_items').find(function (x) { return x.id === s.item_id; }); return i && i.event_id === ev.id && i.kind === 'serve'; }).length + T('ed_event_people').filter(function (p) { return p.event_id === ev.id && p.team === 'volunteer'; }).length, is_open: ev.is_open, sections: ev.sections || [], sessions: ev.sessions || [], ministry: org.name, logo: org.logo || '' },
       items: T('ed_items').filter(function (i) { return i.event_id === ev.id; }).sort(function (a, b) { return String(a.on_date || '').localeCompare(String(b.on_date || '')) || a.sort - b.sort; }).map(function (i) {
-        return { id: i.id, kind: i.kind, title: i.title, on_date: i.on_date, time_label: i.time_label, needed: i.needed, notes: i.notes, needs_check: !!i.needs_check, fee: i.fee || 0, taken: T('ed_signups').filter(function (s) { return s.item_id === i.id; }).reduce(function (n, s) { return n + (i.kind === 'attend' ? (s.party || 1) : 1); }, 0), names: i.kind === 'attend' ? [] : T('ed_signups').filter(function (s) { return s.item_id === i.id; }).map(function (s) { return s.name.split(' ')[0]; }) };
+        return { id: i.id, kind: i.kind, title: i.title, on_date: i.on_date, time_label: i.time_label, needed: i.needed, notes: i.notes, needs_check: !!i.needs_check, fee: i.fee || 0, taken: T('ed_signups').filter(function (s) { return s.item_id === i.id; }).reduce(function (n, s) { return n + (i.kind === 'attend' ? ((s.answer || 'yes') === 'yes' ? (s.party || 1) : 0) : 1); }, 0), names: i.kind === 'attend' ? [] : T('ed_signups').filter(function (s) { return s.item_id === i.id; }).map(function (s) { return s.name.split(' ')[0]; }) };
       }) };
   }
   var RPC = {
@@ -170,9 +170,10 @@ function DemoDB() {
       if (!String(a.p_name || '').trim()) throw new Error('Please add your name.');
       if (!String(a.p_phone || '').trim() && !String(a.p_email || '').trim()) throw new Error('Please add a phone number or email so the team can reach you.');
       var pty = it.kind === 'attend' ? Math.min(50, Math.max(1, parseInt(a.p_party, 10) || 1)) : 1;
-      var taken = T('ed_signups').filter(function (s) { return s.item_id === it.id; }).reduce(function (n, s) { return n + (it.kind === 'attend' ? (s.party || 1) : 1); }, 0);
-      if (taken + pty > it.needed) throw new Error(it.kind === 'attend' && taken < it.needed ? 'Only ' + (it.needed - taken) + ' seats are left for this one.' : 'That one just filled up. Please pick another.');
-      return put('ed_signups', { event_id: it.event_id, item_id: it.id, name: a.p_name.trim(), phone: a.p_phone || '', email: a.p_email || '', note: a.p_note || '', party: pty, consent: !!a.p_consent, paid: false, checked_in_at: null }).token;
+      var ans = it.kind === 'attend' && (a.p_answer === 'maybe' || a.p_answer === 'no') ? a.p_answer : 'yes';
+      var taken = T('ed_signups').filter(function (s) { return s.item_id === it.id && (it.kind !== 'attend' || (s.answer || 'yes') === 'yes'); }).reduce(function (n, s) { return n + (it.kind === 'attend' ? (s.party || 1) : 1); }, 0);
+      if (ans === 'yes' && taken + pty > it.needed) throw new Error(it.kind === 'attend' && taken < it.needed ? 'Only ' + (it.needed - taken) + ' seats are left for this one.' : 'That one just filled up. Please pick another.');
+      return put('ed_signups', { event_id: it.event_id, item_id: it.id, name: a.p_name.trim(), phone: a.p_phone || '', email: a.p_email || '', note: a.p_note || '', party: pty, consent: !!a.p_consent, answer: ans, paid: false, checked_in_at: null }).token;
     },
     ed_unsign: function (a) { D.t.ed_signups = T('ed_signups').filter(function (s) { return s.token !== a.p_token; }); return null; },
     ed_mine: function (a) { return T('ed_signups').filter(function (s) { return a.p_tokens.indexOf(s.token) >= 0; }).map(function (s) { return { token: s.token, item_id: s.item_id, name: s.name }; }); },
