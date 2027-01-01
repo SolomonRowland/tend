@@ -12,7 +12,7 @@ var EVENT_TABLES = ['ed_event_people', 'ed_event_vendors', 'ed_event_contacts', 
   'ed_agenda', 'ed_setlists', 'ed_items', 'ed_signups', 'ed_offerings', 'ed_expenses', 'ed_cards', 'ed_prayer'];
 // Rows that go away with their parent (the database does this with "on delete cascade").
 var CASCADE = {
-  ed_events: EVENT_TABLES.map(function (t) { return [t, 'event_id']; }).concat([['ed_mailings', 'event_id']]),
+  ed_events: EVENT_TABLES.map(function (t) { return [t, 'event_id']; }).concat([['ed_mailings', 'event_id'], ['ed_testimonies', 'event_id']]),
   ed_people: [['ed_event_people', 'person_id']], ed_vendors: [['ed_event_vendors', 'vendor_id']],
   ed_contacts: [['ed_event_contacts', 'contact_id']], ed_equipment: [['ed_event_equipment', 'equipment_id']],
   ed_items: [['ed_signups', 'item_id']],
@@ -187,6 +187,13 @@ function DemoDB() {
       });
       if (!out.length) throw new Error('We couldn’t find a sign-up for today with that number. Please see someone at the welcome table.');
       return out;
+    },
+    ed_testify: function (a) {
+      var ev = T('ed_events').find(function (e) { return e.slug === a.p_slug; }); if (!ev) throw new Error('This event was not found.');
+      if (!String(a.p_body || '').trim()) throw new Error('Please write your testimony.');
+      var nm = a.p_anonymous ? '' : String(a.p_name || '').trim();
+      put('ed_testimonies', { org_id: ev.org_id, event_id: ev.id, name: nm, anonymous: !!a.p_anonymous || !nm, body: String(a.p_body).trim().slice(0, 4000), share: a.p_share ? 'yes' : 'no', status: 'new' });
+      return null;
     },
     ed_connect: function (a) {
       var ev = T('ed_events').find(function (e) { return e.slug === a.p_slug; }); if (!ev) throw new Error('This event was not found.');
@@ -483,6 +490,12 @@ function demoSeed() {
    ['Elena Lopez', '', ['I’d like someone to pray with me'], 'Healing for my mom, Rosa.', 'new', ''],
    ['Kevin Grant', '(555) 900-1004', ['I gave my life to Jesus', 'I’d like to be baptized'], '', 'connected', 'Pastor James']
   ].forEach(function (c, k) { add('ed_cards', { event_id: outreach.id, name: c[0], phone: c[1], email: '', responses: c[2], prayer: c[3], status: c[4], follow_up_by: c[5], follow_up_ref: P[c[5]] ? 'ed_people:' + P[c[5]].id : '', follow_up_on: c[4] === 'connected' ? null : addDays(today, k ? 3 : -2), notes: '' }); });
+
+  [['Maria Santos', false, 'I came on the second night carrying a lot of worry about my job. During prayer I felt a peace I have not had in months. Two weeks later I was offered a new position. God heard me.', 'yes', 'approved'],
+   ['', true, 'My husband and I had not prayed together in years. We held hands that night and have prayed together every morning since.', 'yes', 'approved'],
+   ['Daniel Brooks', false, 'I gave my life to Jesus at the park. I did not plan to. I am so glad I stayed for lunch.', 'yes', 'new'],
+   ['', true, 'Please keep this between us. I am three months sober and the prayer team has not stopped checking on me.', 'no', 'new']
+  ].forEach(function (x, k) { add('ed_testimonies', { org_id: O, event_id: outreach.id, name: x[0], anonymous: x[1], body: x[2], share: x[3], status: x[4], created_at: new Date(Date.now() - (k + 2) * 86400000).toISOString() }); });
 
   var y = new Date().getFullYear();
   add('ed_budget', { org_id: O, year: y, name: 'Annual Tent Revival', planned: 9000, event_id: R, notes: '' });

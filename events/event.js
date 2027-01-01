@@ -62,10 +62,12 @@ function guestsView(e) {
   var kinds = [];
   if (on('guests')) kinds.push(['attending', 'Attending'], ['checkin', 'Check-In']);
   if (on('followup')) kinds.push(['followup', 'Follow-Up']);
+  kinds.push(['testimonies', 'Testimonies']);
   var st = subTabs('guestsub', kinds, kinds[0][0]);
-  var top = kinds.length > 1 ? st.html.replace('class="subtabs"', 'class="subtabs mini"') : '';
+  var top = kinds.length > 1 ? st.html.replace('class="subtabs"', 'class="subtabs mini' + (kinds.length > 3 ? ' wide' : '') + '"') : '';
   if (st.cur === 'checkin') return top + checkinView(e);
   if (st.cur === 'followup') return top + wsFollowup(e);
+  if (st.cur === 'testimonies') return top + wsTestimonies(e);
   return top + attendingView(e);
 }
 function volunteersView(e) {
@@ -667,10 +669,43 @@ function wsFollowup(e) {
     }), st.cur === 'new' ? 'No new cards. You’re caught up.' : 'Nothing here.');
 }
 
+/* ---------- testimonies */
+function tmName(x) { return x.anonymous || !x.name ? 'Anonymous' : x.name; }
+function tmRows(e) { return T('ed_testimonies').filter(function (x) { return x.event_id === (e || S.ev).id; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); }); }
+// Testimonies that can go in an email: the person said yes, and someone here approved it. Any event in the ministry counts.
+function tmReady() { return T('ed_testimonies').filter(function (x) { return x.share === 'yes' && x.status === 'approved'; }).sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); }); }
+function wsTestimonies(e) {
+  var all = tmRows(e), c = function (s) { return all.filter(function (x) { return x.status === s; }).length; };
+  var st = subTabs('tmsub', [['new', 'New', c('new')], ['approved', 'Approved', c('approved')], ['hidden', 'Hidden', c('hidden')], ['all', 'All', all.length]], 'new');
+  var list = st.cur === 'all' ? all : all.filter(function (x) { return x.status === st.cur; });
+  return (S.noTestimonies ? '<div class="err soft">Testimonies need the newest database setup. Run schema.sql again to turn them on.</div>' : '') + shareBar('t') + st.html +
+    listBox(list.map(function (x) {
+      return row({ act: 'tm-open', id: x.id, lead: avatar(tmName(x)), title: esc(tmName(x)), sub: esc(x.body.length > 120 ? x.body.slice(0, 120).trim() + '…' : x.body) + '<br>' + (x.share === 'yes' ? '<span class="tag">Okay To Share</span>' : '<span class="tag">Keep Private</span>'),
+        right: pill({ new: 'New', approved: 'Approved', hidden: 'Hidden' }[x.status], { new: 'red', approved: 'green', hidden: 'amber' }[x.status]) });
+    }), st.cur === 'new' ? 'No new testimonies. Share the link above in an email or a text to invite them.' : 'Nothing here.');
+}
+function tmSheet(id) {
+  var x = byId('ed_testimonies', id); if (!x) return;
+  openSheet(function () {
+    var y = byId('ed_testimonies', id) || x;
+    return '<h3>' + esc(tmName(y)) + '</h3><p class="lead">' + esc(fmtDay(String(y.created_at || '').slice(0, 10))) + ' · ' + (y.share === 'yes' ? 'Said yes to sharing' : 'Asked to keep this with the team') + '</p>' +
+      '<div class="card tmbody">' + esc(y.body).replace(/\n/g, '<br>') + '</div>' +
+      (y.share === 'yes' ? '<p class="small muted">' + (y.status === 'approved' ? 'Approved. You can tick it in any email to include it.' : 'Approve it to make it available in your emails.') + '</p>' : '<p class="small muted">This one was shared in confidence, so it cannot be added to an email.</p>') +
+      '<div class="acts"><button class="btn ghost" data-a="tm-del" data-id="' + y.id + '">Delete</button><span class="grow"></span>' +
+      (y.status !== 'hidden' ? '<button class="btn plain" data-a="tm-set" data-id="' + y.id + ':hidden">Hide</button>' : '<button class="btn plain" data-a="tm-set" data-id="' + y.id + ':new">Unhide</button>') +
+      (y.share === 'yes' && y.status !== 'approved' ? '<button class="btn" data-a="tm-set" data-id="' + y.id + ':approved">Approve</button>' : '<button class="btn" data-a="close">Done</button>') + '</div>';
+  }, null);
+}
+function tmSet(id, status) {
+  var x = byId('ed_testimonies', id); if (!x) return;
+  if (status === 'approved' && x.share !== 'yes') { toast('This one was shared in confidence'); return; }
+  var nx = Object.assign({}, x, { status: status });
+  busy(DB.save('ed_testimonies', nx), { approved: 'Approved', hidden: 'Hidden', new: 'Back in New' }[status]).then(function (r) { put('ed_testimonies', r && r.id ? r : nx); closeSheet(); render(); }, function () {});
+}
 /* ---------- share */
 function pubUrl(kind) { var base = location.href.split('#')[0].split('?')[0]; return base + (DB.mode === 'demo' && !window.ED_DEMO ? '?demo' : '') + '#/' + kind + '/' + S.ev.slug; }
 function qrSvg(text) { try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch (e) { return ''; } }
-var SHARE = { k: ['Self Check-In', 'Volunteers and guests check themselves in with the phone number they signed up with.', 'Scan To Check In'], v: ['Volunteer Sign-Up', 'People pick a spot to serve or a dish to bring.', 'Scan To Serve Or Bring Food'], r: ['Guest RSVP', 'Guests let you know they’re coming and how many.', 'Scan To RSVP'], c: ['Connection Card', 'Guests fill it out on their phone during the altar call or after service.', 'Scan To Fill Out A Connection Card'] };
+var SHARE = { t: ['Share A Testimony', 'People tell what God did, with their name or anonymously.', 'Scan To Share Your Testimony'], k: ['Self Check-In', 'Volunteers and guests check themselves in with the phone number they signed up with.', 'Scan To Check In'], v: ['Volunteer Sign-Up', 'People pick a spot to serve or a dish to bring.', 'Scan To Serve Or Bring Food'], r: ['Guest RSVP', 'Guests let you know they’re coming and how many.', 'Scan To RSVP'], c: ['Connection Card', 'Guests fill it out on their phone during the altar call or after service.', 'Scan To Fill Out A Connection Card'] };
 function shareBar(k) {
   var url = pubUrl(k);
   return '<div class="sharebar"><button class="sb-qr" data-a="show-qr" data-id="' + k + '" aria-label="Show QR Code">' + qrSvg(url) + '</button><div class="main"><b>' + esc(SHARE[k][0]) + '</b><span>' + (S.ev.is_open ? 'No account needed.' : 'Sign-ups are closed.') + '</span></div>' +

@@ -404,9 +404,9 @@ function loadAll(again) {
     return Promise.all([DB.list('ed_meetings', 'org_id', oid), DB.list('ed_meeting_items', 'org_id', oid)]).then(function (x) { D.ed_meetings = x[0]; D.ed_meeting_items = x[1]; });
   }).catch(function () {});
   // mailings, the calendar, the to-do list and ministry offerings: an older database may lack one, which just leaves it empty
-  return Promise.all([main, soft('ed_mailings'), soft('ed_cal'), soft('ed_todos'), soft('ed_gifts'), board]).then(function (r) {
+  return Promise.all([main, soft('ed_mailings'), soft('ed_cal'), soft('ed_todos'), soft('ed_gifts'), board, soft('ed_testimonies')]).then(function (r) {
     if (DBW !== w0 && !again) return loadAll(true);
-    S.db = D; S.noTodos = !r[3] && DB.mode === 'cloud'; S.noGifts = !r[4] && DB.mode === 'cloud';
+    S.db = D; S.noTodos = !r[3] && DB.mode === 'cloud'; S.noGifts = !r[4] && DB.mode === 'cloud'; S.noTestimonies = !r[6] && DB.mode === 'cloud';
     if (r[2]) setTimeout(calSync, 1500);
   });
 }
@@ -423,7 +423,7 @@ function refreshEvent() {
 function route() {
   var un = /^#\/u\/([0-9a-f-]{36})/.exec(location.hash || '');
   if (un) { S.pubMode = 'u'; S.unsub = { id: un[1] }; render(); return DB.rpc('ed_unsubscribe', { p_rcpt: un[1] }).then(function (n) { S.unsub.done = true; S.unsub.org = n || ''; render(); }, function (e) { S.unsub.err = errMsg(e); render(); }); }
-  var m = /^#\/(e|c|v|r|k)\/([a-z0-9-]+)/.exec(location.hash || '');
+  var m = /^#\/(e|c|v|r|k|t)\/([a-z0-9-]+)/.exec(location.hash || '');
   var gm = m && /\/g\/([0-9a-f-]{36})/.exec(location.hash);
   if (gm) DB.rpc('ed_guest', { p_rcpt: gm[1] }).then(function (g) { if (g) S.guest = g; }, function () {});
   if (m) { S.pubMode = m[1]; S.pubSlug = m[2]; S.cardDone = false; render(); return loadPublic(); }
@@ -517,7 +517,7 @@ function render() {
   var h;
   if (S.tab === 'todo') S.tab = 'mine';
   if (S.acct && !canAdmin()) { if (S.tab === 'giving') S.tab = 'mine'; if (S.tab === 'directory' && S.dirTab === 'budget') S.dirTab = 'equipment'; if (S.ev && S.evTab === 'money') S.evTab = 'overview'; }
-  if (S.pubMode) h = S.pubMode === 'u' ? viewUnsub() : S.pubMode === 'c' ? viewCard() : S.pubMode === 'k' ? viewSelfCheckin() : viewPublic();
+  if (S.pubMode) h = S.pubMode === 'u' ? viewUnsub() : S.pubMode === 'c' ? viewCard() : S.pubMode === 't' ? viewTestify() : S.pubMode === 'k' ? viewSelfCheckin() : viewPublic();
   else if (S.loading) h = '<div class="auth loading" role="status"><div class="logo">' + IC.logo + '</div><p class="muted">Loading your ministry…</p></div>';
   else if (!S.user) h = viewAuth();
   else if (!S.acct) h = viewSetup();

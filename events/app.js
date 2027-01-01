@@ -260,7 +260,7 @@ var A = {
   'slot-open': function (t, id) { S.openSlots = S.openSlots || {}; S.openSlots[id] = !S.openSlots[id]; render(); },
   'ci-again': function () { S.ciDone = null; S.cardErr = ''; render(); },
   'pub-go': function (t, id) { openPub(id, S.pubSlug); },
-  'leave-pub': function () { S.ciDone = null; if (/^#\/(e|c|v|r|k)\//.test(location.hash)) { try { history.pushState(null, '', location.pathname + location.search); } catch (e) {} } S.pubMode = ''; S.pub = null; S.cardDone = false; if (!S.user && !window.ED_DEMO) boot(); else if (S.pubFromEv && byId('ed_events', S.pubFromEv)) { var back = S.pubFromEv, tab = S.evTab, sub = S.sub; S.pubFromEv = null; openEvent(back); S.evTab = tab; S.sub = sub; render(); } else render(); },
+  'leave-pub': function () { S.ciDone = null; if (/^#\/(e|c|v|r|k|t)\//.test(location.hash)) { try { history.pushState(null, '', location.pathname + location.search); } catch (e) {} } S.pubMode = ''; S.pub = null; S.cardDone = false; if (!S.user && !window.ED_DEMO) boot(); else if (S.pubFromEv && byId('ed_events', S.pubFromEv)) { var back = S.pubFromEv, tab = S.evTab, sub = S.sub; S.pubFromEv = null; openEvent(back); S.evTab = tab; S.sub = sub; render(); } else render(); },
   'out-copy': function (t, id) { copyText(outOf(t.getAttribute('data-v'), id).text, 'Copied. Paste it into a text or email.'); },
   'out-share': function (t, id) { var x = outOf(t.getAttribute('data-v'), id); try { navigator.share({ title: x.title, text: x.text }).catch(function () {}); } catch (er) { copyText(x.text, 'Copied'); } },
   'out-print': function (t, id) { if (window.ED_DEMO) { toast('Printing works in the app, not in this demo'); return; } if (t.getAttribute('data-v') === 'qr') A['print-qr'](t, id); else printHtml(outOf(t.getAttribute('data-v'), id).html); },
@@ -285,6 +285,9 @@ var A = {
   },
   'pub-unsign': function (t, tok) { ask('Cancel this sign-up?', 'Cancel Sign-Up', function () { return DB.rpc('ed_unsign', { p_token: tok }).then(function () { lset('ed.tok.' + S.pubSlug, JSON.stringify(S.mine.map(function (m) { return m.token; }).filter(function (x) { return x !== tok; }))); toast('Cancelled'); return loadPublic(); }, function (e) { toast(errMsg(e)); }); }); },
   'card-again': function () { S.cardDone = false; render(); },
+  'tm-open': function (t, id) { tmSheet(id); },
+  'tm-set': function (t, id) { var a = String(id).split(':'); tmSet(a[0], a[1]); },
+  'tm-del': function (t, id) { var x = byId('ed_testimonies', id); if (!x) return; ask('Delete this testimony?', 'Delete', function () { return DB.remove('ed_testimonies', id).then(function () { drop('ed_testimonies', id); closeSheet(); render(); }); }); },
   // account
   'merge-people': function (t, id) { var p = id.split('|'); closeSheet(); mergePeople(p[0], p[1]); },
   'plan-up': function () { planUp(); }, 'plan-cancel': function () { planCancel(); },
@@ -391,6 +394,12 @@ document.addEventListener('submit', function (ev) {
     if (digits(v.phone).replace(/^\+?1/, '').length < 7) { S.cardErr = 'Enter the phone number you signed up with.'; render(); return; }
     S.busy = true; render();
     DB.rpc('ed_checkin', { p_slug: S.pubSlug, p_phone: v.phone }).then(function (r) { S.busy = false; S.ciDone = r || []; render(); window.scrollTo(0, 0); }, function (e) { S.busy = false; S.cardErr = errMsg(e); render(); });
+  } else if (k === 'testify') {
+    S.cardErr = '';
+    if (!String(v.body || '').trim()) { S.cardErr = 'Please write your testimony.'; render(); return; }
+    if (v.share !== 'yes' && v.share !== 'no') { S.cardErr = 'Choose whether we may share your testimony.'; render(); return; }
+    S.tmKeep = v; S.busy = true; render();
+    DB.rpc('ed_testify', { p_slug: S.pubSlug, p_name: v.name || '', p_anonymous: !!v.anon, p_body: v.body, p_share: v.share === 'yes' }).then(function () { S.busy = false; S.tmKeep = null; S.cardDone = true; render(); window.scrollTo(0, 0); }, function (e) { S.busy = false; S.cardErr = /ed_testify|schema cache|does not exist/i.test(String(e && e.message)) ? 'This page is not ready yet. Please tell the person who sent you the link.' : errMsg(e); render(); });
   } else if (k === 'card') {
     S.cardErr = '';
     if (!v.phone && !v.email) { S.cardErr = 'Add a phone number or email so we can reach you.'; render(); return; }

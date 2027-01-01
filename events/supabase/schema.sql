@@ -1,4 +1,4 @@
--- Table & Task database (version 36).
+-- Table & Task database (version 37).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -1640,3 +1640,46 @@ grant execute on all functions in schema public to service_role;
 
 -- Tell the API to pick up new tables and columns right away, so the app never sees a stale copy.
 notify pgrst, 'reload schema';
+
+-- ============================================================ version 37: testimonies
+-- People share what God did from a public page. They choose a name or stay anonymous, and say whether it may be shared.
+-- Nothing is shared until someone in the ministry approves it.
+create table if not exists public.ed_testimonies (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.ed_orgs (id) on delete cascade,
+  event_id uuid references public.ed_events (id) on delete cascade,
+  name text not null default '' check (length(name) <= 80),
+  anonymous boolean not null default false,
+  body text not null check (length(body) between 1 and 4000),
+  share text not null default 'no' check (share in ('yes', 'no')),
+  status text not null default 'new' check (status in ('new', 'approved', 'hidden')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists ed_testimonies_org_idx on public.ed_testimonies (org_id);
+create index if not exists ed_testimonies_event_idx on public.ed_testimonies (event_id);
+drop trigger if exists ed_testimonies_touch on public.ed_testimonies;
+create trigger ed_testimonies_touch before update on public.ed_testimonies for each row execute function public.ed_touch();
+alter table public.ed_testimonies enable row level security;
+revoke all on public.ed_testimonies from anon;
+drop policy if exists ed_testimonies_all on public.ed_testimonies;
+create policy ed_testimonies_all on public.ed_testimonies for all to authenticated using (public.ed_is_member(org_id))
+  with check (public.ed_is_member(org_id) and (event_id is null or exists (select 1 from public.ed_events e where e.id = event_id and e.org_id = ed_testimonies.org_id)));
+grant select, insert, update, delete on public.ed_testimonies to authenticated;
+
+create or replace function public.ed_testify(p_slug text, p_name text, p_anonymous boolean, p_body text, p_share boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare ev public.ed_events; bd text := ed_clip(p_body, 4000);
+begin
+  select * into ev from public.ed_events where slug = lower(trim(p_slug));
+  if ev.id is null then raise exception 'This event was not found.'; end if;
+  if bd = '' then raise exception 'Please write your testimony.'; end if;
+  if (select count(*) from public.ed_testimonies where event_id = ev.id and created_at > now() - interval '1 minute') > 30 then
+    raise exception 'Lots of testimonies are coming in. Please try again in a minute.';
+  end if;
+  insert into public.ed_testimonies (org_id, event_id, name, anonymous, body, share)
+    values (ev.org_id, ev.id, case when coalesce(p_anonymous, false) then '' else ed_clip(p_name, 80) end, coalesce(p_anonymous, false) or ed_clip(p_name, 80) = '', bd,
+            case when coalesce(p_share, false) then 'yes' else 'no' end);
+end $$;
+revoke all on function public.ed_testify(text, text, boolean, text, boolean) from public;
+grant execute on function public.ed_testify(text, text, boolean, text, boolean) to anon, authenticated;

@@ -75,7 +75,7 @@ function mailStyleWarn(st) {
   if (mailContrast(st.text, '#ffffff') < 4.5) return 'The text color is too light to read on a white page. Pick a darker one.';
   return '';
 }
-var MAIL_LINKS = [['r', 'RSVP page'], ['v', 'Volunteer sign-up'], ['e', 'Event page (RSVP and volunteer)'], ['give', 'Online giving link']];
+var MAIL_LINKS = [['r', 'RSVP page'], ['v', 'Volunteer sign-up'], ['e', 'Event page (RSVP and volunteer)'], ['t', 'Share a testimony page'], ['give', 'Online giving link']];
 var MAIL_RED = '#D7131D', MAIL_INK = '#121417', MAIL_MUTED = '#5E6570';
 
 function mailEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -124,6 +124,13 @@ function mailHtml(tpl, d) {
     var w = Math.floor((536 - 8 * (list.length - 1)) / list.length);
     return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px"><tr>' + list.map(function (u, i) { return '<td width="' + Math.round(100 / list.length) + '%" valign="top" style="padding-' + (i ? 'left' : 'right') + ':' + (i && i < list.length - 1 ? '4px;padding-right:4px' : '4px') + '">' + img(u, w) + '</td>'; }).join('') + '</tr></table>';
   };
+  // Testimonies the sender ticked, as quotes.
+  var tms = function () {
+    var l = (d.testimonies || []).filter(function (x) { return x && x.body; }); if (!l.length) return '';
+    return '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + accText + ';text-align:center;margin:6px 0 12px">' + (l.length > 1 ? 'Testimonies' : 'A Testimony') + '</div>' + l.map(function (x) {
+      return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td width="4" bgcolor="' + acc + '" style="width:4px;background:' + acc + ';font-size:0;line-height:0">&nbsp;</td><td bgcolor="' + tint + '" style="background:' + tint + ';padding:14px 16px">' +
+        '<div style="' + serif + 'font-size:16px;line-height:1.55;font-style:italic;color:' + ink + '">“' + mailEsc(x.body).replace(/\n+/g, '<br>') + '”</div><div style="' + sans + 'font-size:13px;font-weight:bold;color:' + MAIL_MUTED + ';margin-top:8px">' + mailEsc(x.name || 'Anonymous') + '</div></td></tr></table>'; }).join('') + '<div style="height:8px;line-height:8px;font-size:0">&nbsp;</div>';
+  };
   var body = 'font-size:16px;line-height:1.6;color:' + bodyCol + ';' + sans, h1 = function (color, size) { return '<h1 style="margin:0 0 12px;' + serif + 'font-size:' + (size || 30) + 'px;line-height:1.2;font-weight:bold;color:' + (color || ink) + '">' + mailEsc(d.headline || e.title) + '</h1>'; };
   var eyebrow = function (t, color) { return '<div style="' + sans + 'font-size:12px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:' + (color || accText) + ';margin:0 0 8px">' + mailEsc(t) + '</div>'; };
   var top = '', inner = '', bare = false;
@@ -161,7 +168,7 @@ function mailHtml(tpl, d) {
     inner = h1(null, 30) + (ph[0] ? '<div style="margin:4px 0 20px">' + img(ph[0], 536) + '</div>' : '') + mailParas(d.message, body) + photoRow(ph.slice(1)) + btn();
   } else if (MAIL_PRO[tpl]) {
     bare = true;
-    top = mailPro(tpl, d, { sans: sans, serif: serif, acc: acc, ink: ink, onAcc: onAcc, onInk: onInk, tint: tint, accText: accText, bodyCol: bodyCol, blush: mailMix(acc, 0.66), details: details, btn: btn,
+    top = mailPro(tpl, d, { sans: sans, serif: serif, acc: acc, ink: ink, onAcc: onAcc, onInk: onInk, tint: tint, accText: accText, bodyCol: bodyCol, blush: mailMix(acc, 0.66), details: function () { return tms() + details(); }, btn: btn,
       logoImg: function (h) { return st.logo && o.logo ? logo(h) : ''; }, logoBand: function (h) { return logo(h, true) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + onAcc + '">' + mailEsc(o.name) + '</span>'; } });
   } else if (tpl === 'custom') {
     var lg = logo(52) || '<span style="' + serif + 'font-size:22px;font-weight:bold;color:' + ink + '">' + mailEsc(o.name) + '</span>';
@@ -183,7 +190,7 @@ function mailHtml(tpl, d) {
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + mailEsc(d.subject || d.headline || e.title) + '</title></head>' +
     '<body style="margin:0;padding:0;background:#F5F3F0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F3F0" style="background:#F5F3F0"><tr><td align="center" style="padding:24px 12px">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden">' + top +
-    (bare ? '' : '<tr><td style="padding:28px 32px 30px">' + inner + '</td></tr>') + '</table>' +
+    (bare ? '' : '<tr><td style="padding:28px 32px 30px">' + inner + '</td></tr>' + (tms() ? '<tr><td style="padding:0 32px 22px">' + tms() + '</td></tr>' : '')) + '</table>' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:18px 24px;' + sans + 'font-size:12px;line-height:1.6;color:' + MAIL_MUTED + '">' + foot +
     '<br>You’re getting this because you’re in our contacts. <a href="{{unsub_url}}" style="color:' + MAIL_MUTED + ';text-decoration:underline">Unsubscribe</a></td></tr></table>' +
     '</td></tr></table></body></html>';
@@ -289,6 +296,7 @@ function mailRead() {
   m.fields.link = root.querySelector('#ml_link').value;
   var g = function (id) { return root.querySelector(id); };
   if (g('#ml_top')) { m.fields.top = g('#ml_top').value; m.fields.collage = g('#ml_collage').value; m.fields.note = g('#ml_note').value.trim(); }
+  if (root.querySelector('[data-tm]')) m.fields.tms = Array.prototype.slice.call(root.querySelectorAll('[data-tm]:checked')).map(function (x) { return x.getAttribute('data-tm'); }).slice(0, 6);
   if (g('#ml_button2')) { m.fields.button2 = g('#ml_button2').value.trim(); m.fields.link2 = g('#ml_link2').value; m.fields.qr = g('#ml_qr').checked; }
   if (MAIL_PRO[m.template] && root.querySelector('[data-sec-t],[data-sec-x]')) { m.fields.secs = mailSecs(m).map(function (sc, i) { var a = root.querySelector('[data-sec-t="' + i + '"]'), b = root.querySelector('[data-sec-x="' + i + '"]'); return { t: a ? a.value.trim() : sc.t, x: b ? b.value.trim() : sc.x }; }); }
   if (g('#ml_font')) { var def = mailStyle((MAIL_PRO[m.template] || {}).look || {}); var st = { logo: g('#ml_logo').checked, font: g('#ml_font').value, fill: mailHex(g('#ml_fill').value, def.fill), text: mailHex(g('#ml_text').value, def.text) };
@@ -298,7 +306,7 @@ function mailRead() {
 function mailQrData(text) { try { var q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createDataURL(6, 2); } catch (er) { return ''; } }
 function mailQrs(m, e, forSend) {
   if (!m.fields.qr) return [];
-  var names = { r: 'Scan to RSVP', v: 'Scan to volunteer', e: 'Scan for the event page', give: 'Scan to give' };
+  var names = { r: 'Scan to RSVP', v: 'Scan to volunteer', e: 'Scan for the event page', t: 'Scan to share a testimony', give: 'Scan to give' };
   return [m.fields.button ? m.fields.link || 'r' : '', m.fields.button2 ? m.fields.link2 : ''].filter(function (k, i, a) { return k && a.indexOf(k) === i; }).map(function (k) {
     var url = mailLink(e, k).replace(/\{\{guest\}\}/g, ''); if (!url) return null;
     return { label: names[k] || 'Scan to open', img: forSend ? ((m._qr || {})[k] || '') : mailQrData(url) };
@@ -308,8 +316,9 @@ function mailData(m, forSend) {
   var e = byId('ed_events', m.event_id) || S.ev, o = org() || {};
   return { org: { name: o.name, logo: forSend && m._logo ? m._logo : o.logo, address: o.address, email: o.email, phone: o.phone, website: o.website }, ev: mailEvData(e),
     subject: m.subject, headline: m.fields.headline, message: m.fields.message, button: m.fields.button, url: mailLink(e, m.fields.link || 'r'), photos: m.fields.photos || [],
-    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: mailLook(m), secs: mailSecs(m), art: MAIL_PRO[m.template] ? (forSend && m._art ? m._art : mailArtNow(m) || {}) : {}, parts: mailParts(m.fields), top: m.fields.top || 'band', note: m.fields.note || '', collage: m.template === 'custom' ? (forSend && m._collage ? m._collage : mailCollageNow(m)) : '', month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
+    button2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? m.fields.button2 || '' : '', url2: m.fields.link2 && m.fields.link2 !== (m.fields.link || 'r') ? mailLink(e, m.fields.link2) : '', qrs: mailQrs(m, e, forSend), style: mailLook(m), testimonies: mailTms(m), secs: mailSecs(m), art: MAIL_PRO[m.template] ? (forSend && m._art ? m._art : mailArtNow(m) || {}) : {}, parts: mailParts(m.fields), top: m.fields.top || 'band', note: m.fields.note || '', collage: m.template === 'custom' ? (forSend && m._collage ? m._collage : mailCollageNow(m)) : '', month: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
 }
+function mailTms(m) { var ids = m.fields.tms || []; return ids.map(function (id) { return byId('ed_testimonies', id); }).filter(function (x) { return x && x.share === 'yes' && x.status === 'approved'; }).map(function (x) { return { name: tmName(x), body: x.body }; }); }
 function mailPreviewHtml(m) {
   var me = myMember(), first = String(me.name || 'Friend').split(' ')[0];
   return mailHtml(m.template, mailData(m)).replace(/\{\{first_name\}\}/g, mailEsc(first)).replace(/\{\{guest\}\}/g, '').replace(/\{\{unsub_url\}\}/g, '#');
@@ -380,6 +389,7 @@ function mailSheet() {
       '<span class="hint">Fill is the color of the top band and the buttons. Words on it turn light or dark on their own so they stay readable. <button type="button" class="link inline" data-a="mail-look-reset">Back To Our Colors</button></span></fieldset>'; })() +
     '<fieldset class="fld"' + (mailMaxPhotos(m) ? '' : ' hidden') + '><legend>Photos (' + (MAIL_PRO[m.template] ? ph.slice(0, mailMaxPhotos(m)).length + ' Of ' + mailMaxPhotos(m) + ' Needed' : 'Up To ' + mailMaxPhotos(m)) + ')</legend><div class="mailphotos">' + ph.slice(0, mailMaxPhotos(m)).map(function (u, i) { return '<span class="mph"><img src="' + esc(u) + '" alt="Photo ' + (i + 1) + '"><button type="button" class="mph-x" data-a="mail-photo-x" data-id="' + i + '" aria-label="Remove photo ' + (i + 1) + '">' + IC.close + '</button></span>'; }).join('') +
       (ph.length < mailMaxPhotos(m) ? '<label class="mph add">' + IC.plus + '<span>Add</span><input type="file" accept="image/*" data-mail-photo hidden></label>' : '') + '</div>' + (m.template === 'custom' && mailCollageNow(m) ? '<img class="collageprev" src="' + mailCollageNow(m) + '" alt="How the collage will look">' : '') + '<span class="hint">' + (MAIL_PRO[m.template] ? 'In this order: ' + MAIL_PRO[m.template].photos.join(', ').toLowerCase() + '. Each photo is cropped to fit its place.' : m.template === 'custom' ? 'Up to six photos, arranged as one collage. The first photo is the large one.' : 'Last year’s photos work well. The first one is the large photo in Photo Story.') + '</span></fieldset>' +
+    (function () { var l = tmReady(), on = m.fields.tms || []; return '<fieldset class="fld"><legend>Testimonies To Include</legend>' + (l.length ? '<div class="multi one tmpick">' + l.slice(0, 30).map(function (x) { return '<label class="cbx"><input type="checkbox" data-tm="' + x.id + '"' + (on.indexOf(x.id) >= 0 ? ' checked' : '') + '><span><b>' + esc(tmName(x)) + '</b><br><span class="small muted">' + esc(x.body.length > 90 ? x.body.slice(0, 90).trim() + '…' : x.body) + '</span></span></label>'; }).join('') + '</div><span class="hint">Tick up to six. Only approved testimonies from people who said yes to sharing are listed.</span>' : '<span class="hint">None yet. Approved testimonies show up here. To gather them, set a button to open “Share a testimony page”.</span>') + '</fieldset>'; })() +
     '<div class="fld"><label>Send To</label><button type="button" class="sendto" data-a="mail-view" data-id="pick"><span class="st-main"><b>' + (picked.length ? esc(plural(picked.length, 'person', 'people')) : 'Choose who gets this') + '</b><span>' + (picked.length ? esc(picked.slice(0, 3).map(function (r) { return r.name; }).join(', ') + (picked.length > 3 ? ' and ' + (picked.length - 3) + ' more' : '')) : 'Pick one person, a few, a whole group, or everyone.') + '</span></span>' + IC.down + '</button></div></div>' +
     (S.mailNote ? '<p class="mailnote" role="status">' + esc(S.mailNote) + '</p>' : '') +
     '<div class="acts mailacts">' + (m.id ? '<button class="btn ghost" data-a="mail-del">Delete</button>' : '') + '<span class="grow"></span><button class="btn plain" data-a="mail-view" data-id="preview">Preview</button><button class="btn plain" data-a="mail-test">Send Me A Test</button><button class="btn" data-save data-a="mail-send">Send…</button></div>' +
