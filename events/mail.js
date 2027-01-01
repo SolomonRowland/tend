@@ -528,7 +528,7 @@ document.addEventListener('change', function (ev) {
       var done = function (url) { S.mail.fields.photos = (S.mail.fields.photos || []).concat([url]).slice(0, mailMaxPhotos(S.mail)); mailBusy(false, ''); mailCollageDraw(); };
       if (DB.mode !== 'cloud') { done(c.toDataURL('image/jpeg', 0.8)); return; }
       mailBusy(true, 'Adding photo…');
-      c.toBlob(function (b) { DB.upload(org().id + '/' + uuid() + '.jpg', b).then(done, function (e) { mailBusy(false, ''); sheetErr('That photo didn’t upload. ' + errMsg(e)); }); }, 'image/jpeg', 0.82);
+      c.toBlob(function (b) { DB.upload(org().id + '/' + uuid() + '.jpg', b).then(done, function (e) { mailBusy(false, ''); sheetErr(/row-level security|policy|bucket/i.test(String(e && e.message)) ? 'That photo didn’t save because the database needs its newest setup. Run schema.sql again, then add the photo once more. Any photo is allowed.' : 'That photo didn’t upload. ' + errMsg(e)); }); }, 'image/jpeg', 0.82);
     };
     img.onerror = function () { toast('That image couldn’t be read.'); };
     img.src = rd.result;

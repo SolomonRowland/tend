@@ -1,4 +1,4 @@
--- Table & Task database (version 35).
+-- Table & Task database (version 36).
 -- Paste this whole file into Supabase: SQL Editor -> New query -> Run.
 -- It is safe to run more than once, and running it again never deletes data.
 -- Every table and function starts with "ed_".
@@ -1094,8 +1094,15 @@ begin
     drop policy if exists ed_mail_upload on storage.objects;
     create policy ed_mail_upload on storage.objects for insert to authenticated
       with check (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(objects.name))[1]));
+    -- version 36: saving a file checks whether one is already there, so members must be able to see their own folder
+    drop policy if exists ed_mail_see on storage.objects;
+    create policy ed_mail_see on storage.objects for select to authenticated
+      using (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(objects.name))[1]));
     drop policy if exists ed_mail_replace on storage.objects;
     create policy ed_mail_replace on storage.objects for update to authenticated
+      using (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(objects.name))[1]));
+    drop policy if exists ed_mail_remove on storage.objects;
+    create policy ed_mail_remove on storage.objects for delete to authenticated
       using (bucket_id = 'ed-mail' and exists (select 1 from public.ed_members m where m.user_id = auth.uid() and m.org_id::text = (storage.foldername(objects.name))[1]));
   end if;
 end $$;
